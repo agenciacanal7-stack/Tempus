@@ -26,7 +26,7 @@ function Copiar({ label, value }: { label: string; value: string }) {
 export function IAs() {
   const [key, setKey] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [aba, setAba] = useState<'claude' | 'chatgpt' | 'gemini'>('claude');
+  const [aba, setAba] = useState<'claude' | 'chatgpt' | 'gemini' | 'siri'>('claude');
 
   useEffect(() => {
     supabase.from('ai_keys').select('key').maybeSingle().then(({ data }) => { setKey(data?.key || null); setLoaded(true); });
@@ -59,9 +59,9 @@ export function IAs() {
       ) : (
         <>
           <div className="row" style={{ gap: 6 }}>
-            {(['claude', 'chatgpt', 'gemini'] as const).map((a) => (
+            {(['claude', 'chatgpt', 'gemini', 'siri'] as const).map((a) => (
               <button key={a} className={`btn ${aba === a ? 'primary' : 'ghost'}`} style={{ minHeight: 38, padding: '6px 14px', borderRadius: 999 }} onClick={() => setAba(a)}>
-                {a === 'claude' ? 'Claude' : a === 'chatgpt' ? 'ChatGPT' : 'Gemini'}
+                {a === 'claude' ? 'Claude' : a === 'chatgpt' ? 'ChatGPT' : a === 'gemini' ? 'Gemini' : 'Siri'}
               </button>
             ))}
           </div>
@@ -92,6 +92,21 @@ export function IAs() {
               </ol>
               <Copiar label="Link do esquema" value={`${BASE}/openapi.json`} />
               <Copiar label="Sua chave" value={key} />
+            </div>
+          )}
+
+          {aba === 'siri' && (
+            <div className="col" style={{ gap: 10 }}>
+              <div className="small">Diga <b>"E aí Siri, anota no Tempus"</b> e fale a tarefa. Ela cai na sua caixa de entrada. Monte uma vez no app <b>Atalhos</b> do iPhone:</div>
+              <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
+                <li>Abra <b>Atalhos</b> › <b>+</b> (novo atalho). Dê o nome <b>Anota no Tempus</b> (é o que você vai falar para a Siri).</li>
+                <li>Adicione a ação <b>Ditar Texto</b> (idioma: Português do Brasil).</li>
+                <li>Adicione <b>Obter Conteúdo do URL</b>. Cole o link abaixo no URL.</li>
+                <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Requisição <b>JSON</b>, adicione o campo de texto <b>titulo</b> com o valor <b>Texto Ditado</b>.</li>
+                <li>(Opcional) Adicione <b>Mostrar Notificação</b> com "Anotado no Tempus ✓".</li>
+                <li>Pronto. Teste falando: "E aí Siri, anota no Tempus".</li>
+              </ol>
+              <Copiar label="Link para o atalho" value={`${BASE}/api/tarefas?k=${key}`} />
             </div>
           )}
 

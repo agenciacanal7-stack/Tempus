@@ -2,6 +2,10 @@ import { useState } from 'react';
 import { useTempus, PRIORIDADES, type Task, type Prioridade, type Subtarefa } from '../store';
 import { useAssistente, falar } from '../ia';
 import { toast } from './Toast';
+import { fotoPequena } from '../screens/Gaveta';
+import { supabase } from '../supabase';
+import { useItensCompartilhado } from '../itens';
+import type { FotoTarefa } from './TaskRow';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const { updateTask, deleteTask } = useTempus();
@@ -15,6 +19,12 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const [tags, setTags] = useState((task.tags || []).join(', '));
   const [subs, setSubs] = useState<Subtarefa[]>(task.subtasks || []);
   const pedir = useAssistente();
+  const foto = useItensCompartilhado<FotoTarefa>('foto').find((x) => x.dados.task_id === task.id);
+  const anexar = async (f: File) => {
+    const dados = { task_id: task.id, foto: await fotoPequena(f) };
+    if (foto) await supabase.from('itens').update({ dados }).eq('id', foto.id); else await supabase.from('itens').insert({ tipo: 'foto', dados });
+    toast('Foto guardada na tarefa');
+  };
   const [iaOcupada, setIaOcupada] = useState('');
   const [iaTexto, setIaTexto] = useState('');
   const ajuda = async (acao: string) => {
@@ -84,6 +94,11 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
             <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : ''].filter(Boolean).join('. '))}>🔊 Ouvir</button>
           </div>
           {iaTexto && <div className="small muted">{iaTexto}</div>}
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <label className="btn ghost">📷 {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
+          {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
+          {foto && <button type="button" className="btn link" onClick={async () => { await supabase.from('itens').delete().eq('id', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
         </div>
         <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
         <div className="row">

@@ -1,8 +1,9 @@
 import { Vazio } from '../components/Vazio';
 import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
+import { SaidaDeCasa } from './Rotinas';
 import { HUMORES, useHumor } from '../humor';
-import { useTempus, todayTasks, lateTasks, inboxTasks, doneToday } from '../store';
+import { useTempus, todayTasks, lateTasks, inboxTasks, doneToday, rank } from '../store';
 import { Help } from '../components/Help';
 import { NextEvent } from '../components/NextEvent';
 import { Travei } from '../components/Travei';
@@ -19,6 +20,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const care = useCare();
   const { humor, mudar: mudarHumor, info: humorInfo } = useHumor();
   const [cheia, setCheia] = useState(false);
+  const [piloto, setPiloto] = useState(false);
+  const [saida, setSaida] = useState(false);
 
   const pool = [...todayTasks(tasks, badDay), ...(badDay ? [] : [...lateTasks(tasks), ...inboxTasks(tasks)])];
   const queue = [...pool.filter((t) => !skip.includes(t.id)), ...pool.filter((t) => skip.includes(t.id))];
@@ -64,6 +67,10 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="row" style={{ gap: 6 }}>
+          <button className="btn" onClick={() => setPiloto(true)}>🚀 Piloto automático</button>
+          <button className="btn" onClick={() => setSaida(true)}>🚪 Vou sair</button>
+        </div>
+        <div className="row" style={{ gap: 6 }}>
           <button className="btn" onClick={() => setTravei(true)}>Travei</button>
           <Help label="O que é o botão Travei?">Empacou? Toque em Travei e escolha um passo bem pequeno, de 2 minutos, para começar.</Help>
         </div>
@@ -104,6 +111,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       </div>
 
       {cheia && <UmaPorVez fila={queue} onFechar={() => setCheia(false)} />}
+      {piloto && <UmaPorVez fila={[...pool].sort((a, b) => rank(a) - rank(b))} piloto onFechar={() => setPiloto(false)} />}
+      {saida && <SaidaDeCasa onClose={() => setSaida(false)} />}
       {travei && <Travei task={now || null} onClose={() => setTravei(false)} onStart={() => go('foco', now ? now.id + ':2' : ':2')} />}
     </>
   );

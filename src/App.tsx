@@ -19,6 +19,10 @@ import { notify, once } from './notify';
 import { pushOn } from './push';
 import { toast } from './components/Toast';
 import { Assistente } from './screens/Assistente';
+import { Habitos } from './screens/Habitos';
+import { Gaveta } from './screens/Gaveta';
+import { Visoes } from './screens/Visoes';
+import { Rotinas } from './screens/Rotinas';
 import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
 import { todayTasks } from './store';
 
@@ -32,9 +36,13 @@ export const GRUPOS: { nome: string; itens: { id: string; name: string; desc: st
   { nome: 'Organizar', itens: [
     { id: 'tarefas', name: 'Tarefas', desc: 'Listas, anotações e guardadas' },
     { id: 'ia', name: 'Assistente', desc: 'A IA planeja, destrava e conversa' },
+    { id: 'visoes', name: 'Visões', desc: 'Ilhas, matriz, raio-x e metas' },
+    { id: 'gaveta', name: 'Minha Gaveta', desc: 'Filmes, livros, lugares e ideias' },
   ] },
   { nome: 'Cuidar de mim', itens: [
-    { id: 'cuidados', name: 'Cuidados', desc: 'Água, remédios e hábitos' },
+    { id: 'cuidados', name: 'Cuidados', desc: 'Água e remédios' },
+    { id: 'habitos', name: 'Hábitos', desc: 'Sequências que perdoam' },
+    { id: 'rotinas', name: 'Rotinas', desc: 'Manhã, saída de casa, viagem e cartas' },
     { id: 'foco', name: 'Foco', desc: 'Pomodoro e hiperfoco' },
   ] },
   { nome: 'Conquistas', itens: [
@@ -140,6 +148,10 @@ export function App() {
         {s === 'ajustes' && <Ajustes />}
         {s === 'cuidados' && <CuidadosTela />}
         {s === 'ia' && <Assistente go={go} />}
+        {s === 'habitos' && <Habitos />}
+        {s === 'gaveta' && <Gaveta />}
+        {s === 'visoes' && <Visoes />}
+        {s === 'rotinas' && <Rotinas />}
         {s === 'mais' && (
           <>
             <h1 className="title">Tudo do Tempus</h1>

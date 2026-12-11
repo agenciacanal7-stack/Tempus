@@ -5,6 +5,7 @@ import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
 import { CuidadosResumo } from '../components/Cuidados';
 import { AjudaDoDia } from '../components/AjudaDoDia';
+import { Surpresas } from '../components/Surpresas';
 import { toast } from '../components/Toast';
 import { Vazio } from '../components/Vazio';
 import { useLeitura } from '../leitura';
@@ -63,6 +64,7 @@ export function Hoje() {
       <Dump />
       <CuidadosResumo />
       <AjudaDoDia />
+      <Surpresas diaCalmo={list.length <= 2} />
 
       {late.length > 0 && !badDay && (
         <div className="row revisar">

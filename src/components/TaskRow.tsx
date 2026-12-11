@@ -7,6 +7,11 @@ import { fmtDuration, shortDate } from '../dates';
 import { quebrarLinhas } from '../linhas';
 import { listaVisual } from '../listas';
 import { falar } from '../ia';
+import { useItensCompartilhado } from '../itens';
+import { ymd } from '../dates';
+
+export type FotoTarefa = { task_id: string; foto: string };
+function faltam(d: string) { const n = Math.round((new Date(d + 'T12:00').getTime() - new Date(ymd() + 'T12:00').getTime()) / 864e5); return n >= 2 && n <= 14 ? `⏳ em ${n} dias` : null; }
 
 // Notas viram tópicos curtos: respeita as linhas; se for um bloco só, quebra nas frases.
 export function topicos(txt: string): string[] {
@@ -21,6 +26,8 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
   const [edit, setEdit] = useState(false);
   const [abrirSubs, setAbrirSubs] = useState(false);
   const subs = task.subtasks || [];
+  const foto = useItensCompartilhado<FotoTarefa>('foto').find((f) => f.dados.task_id === task.id);
+  const [verFoto, setVerFoto] = useState(false);
   const feitas = subs.filter((x) => x.done).length;
   const prio = PRIORIDADES.find((p) => p.id === (task.priority || (task.essential ? 'essencial' : 'normal')));
   const marcarSub = (k: number) => updateTask(task.id, { subtasks: subs.map((x, i) => (i === k ? { ...x, done: !x.done } : x)) });
@@ -28,7 +35,9 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
   const meta = [
     showDate && task.due_date ? shortDate(task.due_date) : null,
     task.due_time ? task.due_time.slice(0, 5) : null,
+    !done && task.due_date ? faltam(task.due_date) : null,
     task.minutes ? fmtDuration(task.minutes) : null,
+    (task.tags || []).includes('chata') ? '🗝️ tesouro +15 XP' : null,
     task.list && task.list !== 'Geral' ? `${listaVisual(task.list).icone} ${task.list}` : null,
     task.kind === 'compromisso' ? '📅 Agenda' : null,
     task.repeat ? '↻' : null,
@@ -54,6 +63,8 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
           </div>
           {meta && <div className="small muted">{meta}</div>}
         </button>
+        {foto && <button type="button" className="tag add" onClick={() => setVerFoto(!verFoto)}>📷 {verFoto ? 'esconder foto' : 'ver foto'}</button>}
+        {foto && verFoto && <img src={foto.dados.foto} alt={`Foto de ${task.title}`} style={{ maxWidth: 260, borderRadius: 12, marginTop: 6, display: 'block' }} />}
         {task.kind === 'nota' && task.notes && (
           <ul className="nota-topicos">{topicos(task.notes).map((x, k) => <li key={k}>{x}</li>)}</ul>
         )}
@@ -83,7 +94,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
 
 // Menu "⋯" de cada tarefa: Editar, Arquivar, Não farei, Apagar.
 export function MenuTarefa({ task, onEdit }: { task: Task; onEdit: () => void }) {
-  const { setStatus, deleteTask, addTask } = useTempus();
+  const { setStatus, deleteTask, addTask, updateTask } = useTempus();
   const [aberto, setAberto] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -115,6 +126,7 @@ export function MenuTarefa({ task, onEdit }: { task: Task; onEdit: () => void })
         <div className="menu" role="menu">
           <button type="button" role="menuitem" onClick={() => { setAberto(false); onEdit(); }}>✏️ Editar</button>
           <button type="button" role="menuitem" onClick={() => { setAberto(false); falar([task.title, task.first_step ? `Primeiro passo: ${task.first_step}` : '', task.notes || ''].filter(Boolean).join('. ')); }}>🔊 Ouvir</button>
+          <button type="button" role="menuitem" onClick={() => { setAberto(false); const tem = (task.tags || []).includes('chata'); updateTask(task.id, { tags: tem ? (task.tags || []).filter((g) => g !== 'chata') : [...(task.tags || []), 'chata'] }); toast(tem ? 'Não é mais tesouro' : '🗝️ Virou tesouro: vale +15 XP'); }}>🗝️ {(task.tags || []).includes('chata') ? 'Não é chata' : 'É chata (vira tesouro)'}</button>
           <button type="button" role="menuitem" onClick={() => guardar('arquivada')}>🗂️ Arquivar</button>
           <button type="button" role="menuitem" onClick={() => guardar('nao_farei')}>🙅 Não farei</button>
           <button type="button" role="menuitem" className={confirmar ? 'perigo' : ''} onClick={apagar}>🗑️ {confirmar ? 'Toque de novo para apagar' : 'Apagar'}</button>

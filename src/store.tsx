@@ -277,7 +277,8 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [tasks, pushToGoogle]);
 
   const completeTask = useCallback(async (t: Task) => {
-    const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0);
+    const chata = (t.tags || []).includes('chata');
+    const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0) + (chata ? 15 : 0);
     await updateTask(t.id, { done_at: new Date().toISOString() });
     // Tarefas que se repetem: já cria a próxima.
     if (t.repeat) {
@@ -288,7 +289,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       const { data } = await supabase.from('tasks').insert({ title: t.title, notes: t.notes, first_step: t.first_step, list: t.list, due_date: next, due_time: t.due_time, minutes: t.minutes, essential: t.essential, repeat: t.repeat, source: t.source || 'app', tags: t.tags || [], priority: t.priority || 'normal', kind: t.kind || 'tarefa', subtasks: (t.subtasks || []).map((x) => ({ t: x.t, done: false })) }).select().single();
       if (data) setTasks((ts) => [...ts, data as Task]);
     }
-    await addXp(points, t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
+    await addXp(points, chata ? 'Tesouro: tarefa chata vencida' : t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
     setCelebrate((c) => c + 1);
     return points;
   }, [updateTask, addXp]);
