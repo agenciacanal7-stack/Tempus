@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useItens } from '../itens';
 import { viagemAtiva, type Viagem } from './Rotinas';
@@ -46,10 +47,7 @@ export function Habitos() {
 
   return (
     <>
-      <div>
-        <h1 className="title">Hábitos</h1>
-        <div className="muted">Pequenas coisas que se repetem. A sequência não quebra em dia de folga nem em viagem.</div>
-      </div>
+      <Titulo id="habitos" />
       <form className="card col" onSubmit={async (e) => { e.preventDefault(); if (!novo.trim()) return; await criar({ nome: novo.trim(), icone, dias: [0, 1, 2, 3, 4, 5, 6], feitos: [] }); setNovo(''); }}>
         <div className="row" style={{ gap: 8 }}>
           <input className="input grow" value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="Novo hábito. Ex.: beber água ao acordar" />

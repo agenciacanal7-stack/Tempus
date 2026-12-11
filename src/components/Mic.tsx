@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from './Toast';
 
 type SRResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
@@ -19,14 +19,14 @@ function pickMime() {
 
 // Botão de ditado: grava o áudio (para a IA entender bem) e mostra uma prévia ao vivo,
 // com uma linha por frase, para dar para acompanhar.
-export function Mic({ onText, onFinal }: { onText: (t: string) => void; onFinal: (d: Ditado) => void }) {
+export function Mic({ onText, onFinal, autoStart = false }: { onText: (t: string) => void; onFinal: (d: Ditado) => void; autoStart?: boolean }) {
   const [on, setOn] = useState(false);
   const rec = useRef<SR | null>(null);
   const media = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const text = useRef('');
   const pending = useRef(0);
-  if (!dictationSupported) return null;
+  const iniciou = useRef(false);
 
   const finish = () => {
     pending.current -= 1;
@@ -73,6 +73,10 @@ export function Mic({ onText, onFinal }: { onText: (t: string) => void; onFinal:
     try { rec.current?.stop(); } catch { /* já parou */ }
     if (media.current && media.current.state !== 'inactive') media.current.stop();
   };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (autoStart && dictationSupported && !iniciou.current) { iniciou.current = true; start(); } }, []);
+  if (!dictationSupported) return null;
 
   return (
     <button type="button" onClick={() => (on ? stop() : start())} aria-label={on ? 'Parar de gravar' : 'Ditar por voz'} aria-pressed={on}

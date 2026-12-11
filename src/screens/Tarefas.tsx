@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, setAsideTasks, notesOf, type Task } from '../store';
 import { Dump } from '../components/Dump';
@@ -35,8 +36,7 @@ export function Tarefas() {
 
   return (
     <>
-      <h1 className="title">Tarefas</h1>
-      <Dump />
+      <Titulo id="tarefas" />
       <div className="pills" style={{ alignItems: 'center' }}>
         {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}><span aria-hidden="true">{listaVisual(l).icone}</span> {l}</button>)}
         <Help label="Como funcionam as listas?">Para pôr uma tarefa numa lista, toque nela e escreva o nome da lista. Ex.: Trabalho, Casa, Saúde.</Help>

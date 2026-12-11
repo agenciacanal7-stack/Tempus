@@ -302,3 +302,50 @@ html[data-humor="pesado"] body { background: linear-gradient(180deg, color-mix(i
 @keyframes respira-fogo { 50% { opacity: .7; transform: translateX(-50%) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .gotas { display: none; } }
 html[data-movimento="reduzido"] .gotas { display: none; }
+/* Cabeçalho das telas */
+.titulo-tela { display: flex; align-items: center; gap: 14px; }
+.titulo-icone { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.titulo-tela .title { margin: 0; }
+/* Navegação nova: favoritos, mais telas, busca e cor por assunto */
+.nav .nav-icone { width: 30px; height: 30px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--cor, var(--muted)); background: color-mix(in srgb, var(--cor, var(--muted)) 14%, transparent); flex: none; }
+.nav.on .nav-icone { background: var(--cor, var(--primary)); color: #fff; }
+.nav.on { box-shadow: inset 3px 0 0 var(--cor, var(--primary)); }
+.nav-mais { all: unset; cursor: pointer; display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 10px 14px 4px; }
+.nav-subtitulo { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 8px 14px 2px; opacity: .9; }
+.busca-botao { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 12px; padding: 9px 12px; margin: 4px 0 10px; font-weight: 600; cursor: pointer; }
+.busca-botao kbd { margin-left: auto; font-size: 11px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; font-family: inherit; }
+.busca-fundo { align-items: flex-start; padding-top: 12vh; }
+.busca { max-width: 560px; gap: 10px; }
+.busca-lista { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; }
+.busca-item { all: unset; cursor: pointer; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; }
+.busca-item.on { background: var(--soft); }
+.busca-icone { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.mais-icone { width: 42px; height: 42px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
+/* Anotar flutuante */
+.fab { position: fixed; right: 24px; bottom: 24px; z-index: 45; display: flex; gap: 10px; align-items: center; }
+.fab button { border: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.fab-mais { background: var(--primary); color: var(--onP); height: 56px; padding: 0 22px; border-radius: 999px; font-weight: 800; font-size: 16px; }
+.fab-mic { background: var(--card); color: var(--text); width: 52px; height: 52px; border-radius: 99px; border: 1px solid var(--line) !important; }
+@media (max-width: 760px) { .fab { bottom: calc(env(safe-area-inset-bottom) + 84px); right: 16px; } .fab-mais span { display: none; } .fab-mais { width: 58px; padding: 0; } }
+.main { padding-bottom: 120px; }
+/* Tour e check-in */
+.tour { position: fixed; z-index: 80; left: 50%; bottom: 110px; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); background: var(--card); border: 2px solid var(--primary); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.25); }
+.checkin { max-width: 460px; }
+/* Um botão principal por tela: dentro dos cartões, "primary" vira contorno; só .principal fica cheio */
+.main .card .btn.primary:not(.principal), .main .pills .btn.primary, .main .row > .btn.primary.seg { background: var(--soft); color: var(--text); box-shadow: inset 0 0 0 2px var(--primary); }
+.btn.principal { background: var(--primary); color: var(--onP); }
+/* Formato e tamanho dos botões (Ajustes) */
+html[data-botoes="redondo"] .btn, html[data-botoes="redondo"] .input { border-radius: 999px; }
+html[data-botoes="redondo"] textarea.input { border-radius: 18px; }
+html[data-botoes="quadrado"] .btn, html[data-botoes="quadrado"] .input, html[data-botoes="quadrado"] .card { border-radius: 8px; }
+html[data-tamanho="grande"] .btn { min-height: 54px; font-size: 17px; padding: 14px 22px; }
+html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humor button { min-height: 46px; font-size: 16px; }
+/* iPhone: alvos de toque maiores */
+@media (max-width: 760px) {
+  .btn { min-height: 48px; }
+  .segmentos button, .humor button { min-height: 44px; padding: 8px 14px; }
+  .tag.add, .subs-toggle { min-height: 36px; padding: 6px 12px; }
+  .check { width: 30px; height: 30px; }
+  .menu-tarefa .mais { width: 44px; height: 44px; }
+  .titulo-icone { width: 38px; height: 38px; }
+}

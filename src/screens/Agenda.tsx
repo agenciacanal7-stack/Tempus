@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, type Task } from '../store';
 import { TaskRow } from '../components/TaskRow';
@@ -48,10 +49,7 @@ export function Agenda() {
 
   return (
     <>
-      <div>
-        <h1 className="title">Agenda</h1>
-        <div className="muted">{google.connected ? 'Com os eventos do seu Google Agenda.' : 'Conecte o Google Agenda em Ajustes para ver seus eventos aqui.'} {vista !== 'lista' && 'Arraste uma tarefa para mudar o dia.'}</div>
-      </div>
+      <Titulo id="agenda" extra={<>{google.connected ? 'Com os eventos do seu Google Agenda.' : 'Conecte o Google Agenda em Ajustes para ver seus eventos aqui.'} {vista !== 'lista' && 'Arraste uma tarefa para mudar o dia.'}</>} />
       <div className="row" style={{ gap: 8 }}>
         <div className="segmentos">{[['lista', 'Próximos dias'], ['semana', 'Semana'], ['mes', 'Mês']].map(([v, n]) => <button key={v} type="button" className={vista === v ? 'on' : ''} onClick={() => setVista(v)}>{n}</button>)}</div>
         {vista !== 'lista' && (

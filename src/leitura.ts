@@ -15,9 +15,11 @@ export type Leitura = {
   movimento: 'normal' | 'reduzido';
   regua: boolean;
   contagem: boolean;
+  botoes: 'suave' | 'redondo' | 'quadrado';
+  tamanhoBotao: 'normal' | 'grande';
 };
 
-export const LEITURA_PADRAO: Leitura = { fonte: 'padrao', tamanho: 'm', espaco: 'normal', densidade: 'normal', movimento: 'normal', regua: false, contagem: false };
+export const LEITURA_PADRAO: Leitura = { fonte: 'padrao', tamanho: 'm', espaco: 'normal', densidade: 'normal', movimento: 'normal', regua: false, contagem: false, botoes: 'suave', tamanhoBotao: 'normal' };
 
 export const FONTES: { id: Leitura['fonte']; nome: string; desc: string; css: string }[] = [
   { id: 'padrao', nome: 'Nunito', desc: 'Arredondada, a padrão do Tempus', css: 'Nunito, system-ui, sans-serif' },
@@ -40,6 +42,8 @@ export function aplicarLeitura(l: Leitura) {
   r.dataset.densidade = l.densidade;
   r.dataset.movimento = l.movimento;
   r.dataset.regua = l.regua ? 'sim' : 'nao';
+  r.dataset.botoes = l.botoes;
+  r.dataset.tamanho = l.tamanhoBotao;
 }
 
 export function useLeitura() {

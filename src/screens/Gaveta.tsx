@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useItens } from '../itens';
 import { Vazio } from '../components/Vazio';
@@ -31,10 +32,7 @@ export function Gaveta() {
 
   return (
     <>
-      <div>
-        <h1 className="title">Minha Gaveta</h1>
-        <div className="muted">Coisas boas para curtir quando der. Sem prazo, sem cobrança.</div>
-      </div>
+      <Titulo id="gaveta" />
       <section className="card col">
         <div className="pills">{CATS.map((c) => <button key={c.id} className={`btn ${aba === c.id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => setAba(c.id)}>{c.nome}</button>)}</div>
         <form className="row" style={{ gap: 8 }} onSubmit={async (e) => { e.preventDefault(); if (!texto.trim()) return; await gaveta.criar({ categoria: aba, texto: texto.trim() }); setTexto(''); }}>

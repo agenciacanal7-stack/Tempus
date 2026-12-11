@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store';
 import { Dump } from '../components/Dump';
@@ -63,10 +64,7 @@ export function Hoje() {
 
   return (
     <>
-      <div>
-        <h1 className="title">Hoje</h1>
-        <div className="muted">{longDate()}</div>
-      </div>
+      <Titulo id="hoje" extra={longDate()} />
       <Dump />
       <Caminho feitas={done.length} total={done.length + list.length} />
       <CuidadosResumo />

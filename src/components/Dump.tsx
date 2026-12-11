@@ -19,7 +19,7 @@ function split(text: string): string[] {
 }
 
 // Despejo mental: escreve ou fala, e vira tarefa. Entende "amanhã às 15h", "sexta", "30 min".
-export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
+export function Dump({ autoFocus = false, onDone, autoMic = false }: { autoFocus?: boolean; onDone?: () => void; autoMic?: boolean }) {
   const { addTask } = useTempus();
   const [text, setText] = useState('');
   const [ditado, setDitado] = useState<Ditado | null>(null);
@@ -55,7 +55,7 @@ export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDon
         onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`; }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const t = text; save(t, t.includes('\n')); (e.target as HTMLTextAreaElement).style.height = 'auto'; } }} />
       <button type="button" className="modo-ditado" onClick={() => setModo(modo === 'organizar' ? 'anotar' : 'organizar')} title={modo === 'organizar' ? 'O ditado passa pela IA, que organiza na agenda. Toque para só anotar.' : 'O ditado é só anotado, sem IA. Toque para a IA organizar.'} aria-label={modo === 'organizar' ? 'Modo: IA organiza' : 'Modo: só anotar'}>{modo === 'organizar' ? '✦ IA' : '✎ Só anotar'}</button>
-      <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); if (EDITAR.test(d.text.trim())) return editar(d.text.trim()); if (modo === 'anotar') { save(d.text, true); return; } setDitado(d); }} />
+      <Mic autoStart={autoMic} onText={setOuvindo} onFinal={(d) => { setOuvindo(''); if (EDITAR.test(d.text.trim())) return editar(d.text.trim()); if (modo === 'anotar') { save(d.text, true); return; } setDitado(d); }} />
       {ouvindo && (
         <div className="ouvindo" aria-live="polite">
           <div className="small muted">Ouvindo… toque no quadrado para terminar.</div>

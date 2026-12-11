@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, openTasks, type Task } from '../store';
@@ -36,10 +37,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
 
   return (
     <>
-      <div>
-        <h1 className="title">Assistente</h1>
-        <div className="muted">A IA olha seu dia e sugere. Você sempre decide o que aplicar.</div>
-      </div>
+      <Titulo id="ia" />
 
       <section className="card col ia-grupo">
         <h2 className="h2">🗓️ Planejar</h2>

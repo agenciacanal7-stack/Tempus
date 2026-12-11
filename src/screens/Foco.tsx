@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, openTasks } from '../store';
 import { Help } from '../components/Help';
@@ -93,7 +94,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
 
   return (
     <>
-      <h1 className="title">Foco</h1>
+      <Titulo id="foco" />
       <div className="row" style={{ alignItems: 'stretch', gap: 20 }}>
         <section className="card col" style={{ flex: '3 1 380px', alignItems: 'center', gap: 16, padding: 30, borderRadius: 28 }} aria-label="Timer">
           <div className="muted">Focando em</div>

@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, type Task } from '../store';
 import { useItens } from '../itens';
@@ -15,10 +16,7 @@ export function Visoes() {
   const mudar = (a: string) => { setAba(a); localStorage.setItem('tempus.visao', a); };
   return (
     <>
-      <div>
-        <h1 className="title">Visões</h1>
-        <div className="muted">Suas tarefas vistas de outro ângulo.</div>
-      </div>
+      <Titulo id="visoes" />
       <div className="pills">{ABAS.map(([id, n]) => <button key={id} className={`btn ${aba === id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => mudar(id)}>{n}</button>)}</div>
       {aba === 'ilhas' && <Ilhas />}
       {aba === 'matriz' && <Matriz />}

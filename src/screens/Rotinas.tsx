@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useItens, type Item } from '../itens';
@@ -73,10 +74,7 @@ export function Rotinas() {
 
   return (
     <>
-      <div>
-        <h1 className="title">Rotinas</h1>
-        <div className="muted">Listas que se repetem, viagens e cartas para o futuro.</div>
-      </div>
+      <Titulo id="rotinas" />
 
       <section className="card col">
         <h2 className="h2">🔁 Minhas rotinas</h2>

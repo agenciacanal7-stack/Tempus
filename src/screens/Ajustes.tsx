@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { connectGoogle } from '../google';
 import { enablePush, pushActive, pushSupported, testPush } from '../push';
@@ -16,7 +17,10 @@ import { FONTES, useLeitura, type Leitura } from '../leitura';
 import { PERSONALIDADES, VOZES, useIAConfig, falar } from '../ia';
 import { MASCOTES, MascoteSVG, useMascote } from '../components/Mascote';
 import { SONS_CONCLUIR, lerSom, mudarSom } from '../sons';
-import { estiloIcone, type EstiloIcone } from '../components/Icon';
+import { estiloIcone, ESTILOS_ICONE, Icon, type EstiloIcone } from '../components/Icon';
+import { TELAS, GRUPO_INFO, useNav } from '../navegacao';
+import { abrirTour } from '../components/Tour';
+import { abrirCheckIn } from '../components/CheckIn';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
@@ -40,6 +44,7 @@ export function Ajustes() {
   const { leitura, mudar } = useLeitura();
   const { ia, mudar: mudarIA } = useIAConfig();
   const { mascote, mudar: mudarMascote } = useMascote();
+  const { nav, mudar: mudarNav, alternarFavorito } = useNav();
   const [som, setSom] = useState(lerSom);
   const [icones, setIcones] = useState<EstiloIcone>(estiloIcone);
   const comprados = useItens<{ item: string }>('compra').itens.map((x) => x.dados.item);
@@ -50,7 +55,7 @@ export function Ajustes() {
   const num = (v: string, min: number) => Math.max(min, Number(v) || min);
   return (
     <>
-      <h1 className="title">Ajustes</h1>
+      <Titulo id="ajustes" />
 
       <div className="pills" role="tablist">
         {[['personalizar', 'Personalizar'], ['rotina', 'Rotina e cuidados'], ['avisos', 'Notificações'], ['conexoes', 'Conexões e IAs'], ['conta', 'Conta e diagnóstico']].map(([id, n]) => (
@@ -65,6 +70,21 @@ export function Ajustes() {
           <label className="col grow">Como quer ser chamado<input className="input" value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Seu nome" /></label>
           <button className="btn primary" style={{ alignSelf: 'flex-end' }}>Salvar</button>
         </form>
+      </section>
+
+      <section className="card col">
+        <h2 className="h2">Menu</h2>
+        <b>Quantas telas mostrar</b>
+        <div className="segmentos">{([['simples', 'Simples (só o essencial)'], ['completo', 'Completo (todas as telas)']] as const).map(([m, n]) => <button key={m} type="button" className={nav.modo === m ? 'on' : ''} onClick={() => mudarNav({ modo: m })}>{n}</button>)}</div>
+        <b>Favoritos (até 5, aparecem fixos no menu)</b>
+        <div className="segmentos">
+          {TELAS.filter((t) => t.id !== 'ajustes').map((t) => <button key={t.id} type="button" className={nav.favoritos.includes(t.id) ? 'on' : ''} style={{ borderColor: GRUPO_INFO[t.grupo].cor }} onClick={() => { if (!alternarFavorito(t.id)) toast('No máximo 5 favoritos. Tire um antes.'); }}>{nav.favoritos.includes(t.id) ? '★ ' : '☆ '}{t.name}</button>)}
+        </div>
+        <div className="small muted">No iPhone, os 4 primeiros favoritos vão para a barra de baixo.</div>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn ghost" onClick={abrirTour}>🧭 Ver o tour de novo</button>
+          <button className="btn ghost" onClick={abrirCheckIn}>☀️ Fazer o check-in do dia</button>
+        </div>
       </section>
 
       <section className="card col">
@@ -98,7 +118,12 @@ export function Ajustes() {
           ))}
         </div>
         <b>Estilo dos ícones</b>
-        <div className="segmentos">{([['arredondado', 'Arredondados'], ['fino', 'Traço fino'], ['preenchido', 'Preenchidos']] as const).map(([id, n]) => <button key={id} type="button" className={icones === id ? 'on' : ''} onClick={() => { localStorage.setItem('tempus.icones', id); setIcones(id); window.dispatchEvent(new Event('tempus-leitura')); }}>{n}</button>)}</div>
+        <div className="segmentos">{ESTILOS_ICONE.map(([id, n]) => <button key={id} type="button" className={icones === id ? 'on' : ''} onClick={() => { localStorage.setItem('tempus.icones', id); setIcones(id); window.dispatchEvent(new Event('tempus-leitura')); window.dispatchEvent(new Event('tempus-nav')); }}><span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>{n}</span></button>)}</div>
+        <div className="row" style={{ gap: 12 }}>{['hoje', 'tarefas', 'ia', 'foco', 'cuidados', 'arcade'].map((n) => <Icon key={n + icones} name={n} size={26} color="var(--primary)" />)}</div>
+        <b>Formato dos botões</b>
+        <Seg k="botoes" op={[['suave', 'Suave'], ['redondo', 'Redondo'], ['quadrado', 'Quadrado']]} />
+        <b>Tamanho dos botões</b>
+        <Seg k="tamanhoBotao" op={[['normal', 'Normal'], ['grande', 'Grande (mais fácil de tocar)']]} />
       </section>
 
       <section className="card col">

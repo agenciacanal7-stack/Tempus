@@ -18,6 +18,10 @@ import { minutesUntil, today } from './dates';
 import { notify, once } from './notify';
 import { pushOn } from './push';
 import { toast } from './components/Toast';
+import { TELAS, GRUPO_INFO, useNav, type Grupo } from './navegacao';
+import { Busca } from './components/Busca';
+import { Tour } from './components/Tour';
+import { CheckIn } from './components/CheckIn';
 import { Assistente } from './screens/Assistente';
 import { Habitos } from './screens/Habitos';
 import { Gaveta } from './screens/Gaveta';
@@ -26,30 +30,7 @@ import { Rotinas } from './screens/Rotinas';
 import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
 import { todayTasks } from './store';
 
-// Menu separado por assunto, para não virar bagunça.
-export const GRUPOS: { nome: string; itens: { id: string; name: string; desc: string }[] }[] = [
-  { nome: 'Meu dia', itens: [
-    { id: 'agora', name: 'Agora', desc: 'Só a próxima coisa' },
-    { id: 'hoje', name: 'Hoje', desc: 'O plano do dia e os horários' },
-    { id: 'agenda', name: 'Agenda', desc: 'Os próximos dias' },
-  ] },
-  { nome: 'Organizar', itens: [
-    { id: 'tarefas', name: 'Tarefas', desc: 'Listas, anotações e guardadas' },
-    { id: 'ia', name: 'Assistente', desc: 'A IA planeja, destrava e conversa' },
-    { id: 'visoes', name: 'Visões', desc: 'Ilhas, matriz, raio-x e metas' },
-    { id: 'gaveta', name: 'Minha Gaveta', desc: 'Filmes, livros, lugares e ideias' },
-  ] },
-  { nome: 'Cuidar de mim', itens: [
-    { id: 'cuidados', name: 'Cuidados', desc: 'Água e remédios' },
-    { id: 'habitos', name: 'Hábitos', desc: 'Sequências que perdoam' },
-    { id: 'rotinas', name: 'Rotinas', desc: 'Manhã, saída de casa, viagem e cartas' },
-    { id: 'foco', name: 'Foco', desc: 'Pomodoro e hiperfoco' },
-  ] },
-  { nome: 'Conquistas', itens: [
-    { id: 'arcade', name: 'Arcade', desc: 'XP, níveis e conquistas' },
-  ] },
-];
-const SCREENS = [...GRUPOS.flatMap((g) => g.itens), { id: 'ajustes', name: 'Ajustes', desc: '' }];
+const SCREENS = TELAS;
 
 function readHash() {
   const [s, param] = window.location.hash.replace('#', '').split('/');
@@ -59,7 +40,10 @@ function readHash() {
 export function App() {
   const { session, loading, tasks, xp } = useTempus();
   const [route, setRoute] = useState(readHash);
-  const [quick, setQuick] = useState(false);
+  const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
+  const [busca, setBusca] = useState(false);
+  const { nav, outras } = useNav();
+  const [maisAberto, setMaisAberto] = useState(() => localStorage.getItem('tempus.mais') === '1');
 
   useEffect(() => { const on = () => setRoute(readHash()); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   const go = (s: string, param?: string) => { window.location.hash = param ? `${s}/${param}` : s; window.scrollTo(0, 0); };
@@ -68,8 +52,10 @@ export function App() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setBusca(true); return; }
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.metaKey || e.ctrlKey) return;
-      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setQuick(true); }
+      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setQuick('texto'); }
+      if (e.key === '/') { e.preventDefault(); setBusca(true); }
       if (e.key === 'Escape') setQuick(false);
     };
     window.addEventListener('keydown', on);
@@ -102,7 +88,7 @@ export function App() {
     return () => clearInterval(id);
   }, [tasks, badDay]);
   useEffect(() => onTrayAction((a) => {
-    if (a === 'nova') setQuick(true);
+    if (a === 'nova') setQuick('texto');
     else if (a === 'foco') go('foco');
     else if (a === 'hoje') go('hoje');
   }), []);
@@ -116,22 +102,38 @@ export function App() {
     <div className="app">
       <nav className="side" aria-label="Menu">
         <div className="brand"><Icon name="logo" size={28} color="var(--primary)" />Tempus</div>
+        <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />Buscar<kbd>⌘K</kbd></button>
         <div className="side-scroll">
-          {GRUPOS.map((g) => (
-            <div key={g.nome} className="nav-grupo">
-              <div className="nav-titulo">{g.nome}</div>
-              {g.itens.map((x) => (
-                <button key={x.id} className={`nav ${s === x.id ? 'on' : ''}`} onClick={() => go(x.id)} aria-current={s === x.id ? 'page' : undefined}>
-                  <Icon name={x.id} />{x.name}
-                </button>
-              ))}
+          <div className="nav-grupo">
+            {nav.favoritos.map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return (
+              <button key={id} className={`nav ${s === id ? 'on' : ''}`} onClick={() => go(id)} aria-current={s === id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
+                <span className="nav-icone"><Icon name={id} /></span>{t.name}
+              </button>
+            ); })}
+          </div>
+          {outras.length > 0 && (
+            <div className="nav-grupo">
+              <button className="nav-titulo nav-mais" aria-expanded={maisAberto} onClick={() => { setMaisAberto(!maisAberto); localStorage.setItem('tempus.mais', maisAberto ? '0' : '1'); }}>{maisAberto ? '▾' : '▸'} Mais telas</button>
+              {maisAberto && (Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
+                const xs = outras.filter((t) => t.grupo === g);
+                if (!xs.length) return null;
+                return (
+                  <div key={g}>
+                    <div className="nav-subtitulo" style={{ color: GRUPO_INFO[g].cor }}>{GRUPO_INFO[g].nome}</div>
+                    {xs.map((t) => (
+                      <button key={t.id} className={`nav ${s === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={s === t.id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
+                        <span className="nav-icone"><Icon name={t.id} /></span>{t.name}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          )}
           <button className={`nav ${s === 'ajustes' ? 'on' : ''}`} onClick={() => go('ajustes')} aria-current={s === 'ajustes' ? 'page' : undefined} style={{ marginTop: 8 }}>
-            <Icon name="ajustes" />Ajustes
+            <span className="nav-icone"><Icon name="ajustes" /></span>Ajustes
           </button>
         </div>
-        <button className="btn primary" onClick={() => setQuick(true)} style={{ marginBottom: 12 }}>+ Anotar (tecla N)</button>
         <button className="card col" onClick={() => go('arcade')} style={{ border: 0, textAlign: 'left', gap: 8, padding: 14, borderRadius: 16 }}>
           <span className="row small" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>Nível {level}</span><span className="muted">{inLevel} / {need} XP</span></span>
           <span className="bar" style={{ display: 'block' }}><span style={{ display: 'block', width: `${(inLevel / need) * 100}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} /></span>
@@ -154,42 +156,49 @@ export function App() {
         {s === 'rotinas' && <Rotinas />}
         {s === 'mais' && (
           <>
-            <h1 className="title">Tudo do Tempus</h1>
-            {GRUPOS.map((g) => (
-              <section key={g.nome} className="col" style={{ gap: 8 }}>
-                <div className="nav-titulo">{g.nome}</div>
-                {g.itens.map((x) => (
-                  <button key={x.id} className="card row mais-item" onClick={() => go(x.id)}>
-                    <span className="mais-icone"><Icon name={x.id} size={22} color="var(--primary)" /></span>
-                    <span className="grow col" style={{ gap: 2 }}><strong>{x.name}</strong><span className="small muted">{x.desc}</span></span>
-                  </button>
-                ))}
-              </section>
-            ))}
-            <button className="card row mais-item" onClick={() => go('ajustes')}>
-              <span className="mais-icone"><Icon name="ajustes" size={22} color="var(--primary)" /></span>
-              <span className="grow col" style={{ gap: 2 }}><strong>Ajustes</strong><span className="small muted">Aparência, leitura, avisos e conexões</span></span>
-            </button>
+            <div className="row" style={{ gap: 10 }}><h1 className="title grow">Tudo do Tempus</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> Buscar</button></div>
+            {(Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
+              const xs = TELAS.filter((t) => t.grupo === g && (nav.modo === 'completo' || t.simples));
+              if (!xs.length) return null;
+              return (
+                <section key={g} className="col" style={{ gap: 8 }}>
+                  <div className="nav-titulo" style={{ color: GRUPO_INFO[g].cor }}>{GRUPO_INFO[g].icone} {GRUPO_INFO[g].nome}</div>
+                  {xs.map((x) => (
+                    <button key={x.id} className="card row mais-item" onClick={() => go(x.id)}>
+                      <span className="mais-icone" style={{ background: GRUPO_INFO[g].cor }}><Icon name={x.id} size={22} color="#fff" /></span>
+                      <span className="grow col" style={{ gap: 2 }}><strong>{x.name}</strong><span className="small muted">{x.desc}</span></span>
+                    </button>
+                  ))}
+                </section>
+              );
+            })}
+            {nav.modo === 'simples' && <div className="small muted">Modo simples: algumas telas estão escondidas. Mostre todas em Ajustes › Personalizar › Menu.</div>}
           </>
         )}
       </main>
 
       <nav className="tabbar" aria-label="Menu">
-        {[['agora', 'Agora'], ['hoje', 'Hoje']].map(([id, n]) => <button key={id} className={`tab ${s === id ? 'on' : ''}`} onClick={() => go(id)}><Icon name={id} size={22} />{n}</button>)}
-        <button className="tabplus" aria-label="Anotar algo" onClick={() => setQuick(true)}><Icon name="plus" size={26} width={2.6} /></button>
-        <button className={`tab ${s === 'tarefas' ? 'on' : ''}`} onClick={() => go('tarefas')}><Icon name="tarefas" size={22} />Tarefas</button>
-        <button className={`tab ${!['agora', 'hoje', 'tarefas'].includes(s) ? 'on' : ''}`} onClick={() => go('mais')}><Icon name="mais" size={22} />Mais</button>
+        {nav.favoritos.slice(0, 4).map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return <button key={id} className={`tab ${s === id ? 'on' : ''}`} onClick={() => go(id)}><Icon name={id} size={22} />{t.name}</button>; })}
+        <button className={`tab ${s === 'mais' || !nav.favoritos.slice(0, 4).includes(s) ? 'on' : ''}`} onClick={() => go('mais')}><Icon name="mais" size={22} />Mais</button>
       </nav>
+
+      <div className="fab" role="group" aria-label="Anotar">
+        <button className="fab-mic" aria-label="Anotar falando" onClick={() => setQuick('voz')}><Icon name="mic" size={22} /></button>
+        <button className="fab-mais" aria-label="Anotar (tecla N)" onClick={() => setQuick('texto')}><Icon name="plus" size={24} width={2.6} /><span>Anotar</span></button>
+      </div>
 
       {quick && (
         <div className="overlay" onClick={() => setQuick(false)}>
           <div className="modal" role="dialog" aria-label="Despejo mental" onClick={(e) => e.stopPropagation()}>
             <h2 className="h2">O que está na sua cabeça?</h2>
             <div className="small muted">Pode escrever do seu jeito: "ligar pro banco amanhã às 15h".</div>
-            <Dump autoFocus onDone={() => setQuick(false)} />
+            <Dump autoFocus={quick === 'texto'} autoMic={quick === 'voz'} onDone={() => setQuick(false)} />
           </div>
         </div>
       )}
+      {busca && <Busca onClose={() => setBusca(false)} go={go} />}
+      <CheckIn />
+      <Tour go={go} />
       <Confetti />
       <Toaster />
     </div>

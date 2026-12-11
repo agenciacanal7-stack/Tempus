@@ -1,3 +1,4 @@
+import { Titulo } from '../components/Titulo';
 import { Vazio } from '../components/Vazio';
 import { useTempus, levelInfo, streak } from '../store';
 import { Help } from '../components/Help';
@@ -24,7 +25,7 @@ export function Arcade() {
   ];
   return (
     <>
-      <h1 className="title">Arcade</h1>
+      <Titulo id="arcade" />
       <section className="card row" style={{ gap: 14 }}>
         <span style={{ fontSize: 36 }}>🔄</span>
         <div className="grow"><b style={{ fontSize: 22 }}>{recomecos(tasks)} recomeços</b><div className="small muted">Cada vez que você voltou depois de uns dias parado. Voltar é o que importa, não a sequência perfeita.</div></div>
