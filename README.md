@@ -30,3 +30,5 @@ Na Vercel, as mesmas duas variáveis vão em Settings › Environment Variables.
 - 1.1: notificações com o app fechado (enviadas pelo servidor).
 - 2: Google Agenda nos dois sentidos e as portas de IA (Claude, ChatGPT, Gemini).
 - 3: missões, loja de recompensas, chefão da semana e outros extras.
+
+<!-- deploy 2026-12-11T17:03:44Z -->
