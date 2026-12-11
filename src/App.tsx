@@ -18,6 +18,7 @@ import { minutesUntil, today } from './dates';
 import { notify, once } from './notify';
 import { pushOn } from './push';
 import { toast } from './components/Toast';
+import { Assistente } from './screens/Assistente';
 import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
 import { todayTasks } from './store';
 
@@ -30,6 +31,7 @@ export const GRUPOS: { nome: string; itens: { id: string; name: string; desc: st
   ] },
   { nome: 'Organizar', itens: [
     { id: 'tarefas', name: 'Tarefas', desc: 'Listas, anotações e guardadas' },
+    { id: 'ia', name: 'Assistente', desc: 'A IA planeja, destrava e conversa' },
   ] },
   { nome: 'Cuidar de mim', itens: [
     { id: 'cuidados', name: 'Cuidados', desc: 'Água, remédios e hábitos' },
@@ -137,6 +139,7 @@ export function App() {
         {s === 'arcade' && <Arcade />}
         {s === 'ajustes' && <Ajustes />}
         {s === 'cuidados' && <CuidadosTela />}
+        {s === 'ia' && <Assistente go={go} />}
         {s === 'mais' && (
           <>
             <h1 className="title">Tudo do Tempus</h1>

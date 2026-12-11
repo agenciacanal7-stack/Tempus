@@ -12,6 +12,7 @@ import { toast } from '../components/Toast';
 import { IAs } from '../components/IAs';
 import { isDesktop, registerDesktop } from '../desktop';
 import { FONTES, useLeitura, type Leitura } from '../leitura';
+import { PERSONALIDADES, VOZES, useIAConfig, falar } from '../ia';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
@@ -33,6 +34,8 @@ export function Ajustes() {
     </div>
   );
   const { leitura, mudar } = useLeitura();
+  const { ia, mudar: mudarIA } = useIAConfig();
+  const [glos, setGlos] = useState(ia.glossario);
   const Seg = <K extends keyof Leitura>({ k, op }: { k: K; op: [Leitura[K], string][] }) => (
     <div className="segmentos" role="radiogroup">{op.map(([v, n]) => <button key={String(v)} type="button" role="radio" aria-checked={leitura[k] === v} className={leitura[k] === v ? 'on' : ''} onClick={() => mudar({ [k]: v } as Partial<Leitura>)}>{n}</button>)}</div>
   );
@@ -150,6 +153,24 @@ export function Ajustes() {
       </>)}
 
       {aba === 'conexoes' && (<>
+      <section className="card col">
+        <h2 className="h2">Jeito da IA</h2>
+        <b>Personalidade</b>
+        <div className="grid3">
+          {PERSONALIDADES.map((p) => (
+            <button key={p.id} type="button" className={`fonte-op ${ia.personalidade === p.id ? 'on' : ''}`} aria-pressed={ia.personalidade === p.id} onClick={() => mudarIA({ personalidade: p.id })}><b>{p.nome}</b><span className="small muted">{p.desc}</span></button>
+          ))}
+        </div>
+        <b>Voz</b>
+        <div className="segmentos">
+          {VOZES.map((v) => <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{v.nome}</button>)}
+        </div>
+        <label className="row"><input type="checkbox" checked={ia.vozNatural} onChange={(e) => mudarIA({ vozNatural: e.target.checked })} style={{ width: 22, height: 22 }} />Voz natural do Gemini (desligado usa a voz do aparelho)</label>
+        <b>Seu jeito de falar</b>
+        <div className="small muted">Ensine expressões suas, uma por linha. Ex.: "aquele negócio do Carisma = artes do Instagram do cliente Carisma".</div>
+        <textarea className="input" rows={4} value={glos} onChange={(e) => setGlos(e.target.value)} placeholder="expressão = o que significa" />
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { mudarIA({ glossario: glos.trim() }); toast('Guardei. A IA vai usar isso.'); }}>Salvar</button>
+      </section>
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Seus eventos do Google aparecem no Hoje, na Agenda e no aviso de próximo compromisso. Tarefas com horário vão para uma agenda chamada Tempus no seu Google. Assim, o que o Gemini marcar no Google também aparece aqui.</Help></div>
         {google.connected ? (

@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './supabase';
+import { useTempus, openTasks, doneToday, type Task } from './store';
+import { addDays, today, ymd } from './dates';
+
+// Tudo o que é "IA do Tempus" no app: preferências, retrato do dia, chamada ao assistente e voz.
+
+export type Personalidade = 'calma' | 'animada' | 'direta';
+export type IAConfig = { personalidade: Personalidade; glossario: string; voz: string; vozNatural: boolean };
+const PADRAO: IAConfig = { personalidade: 'calma', glossario: '', voz: 'Sulafat', vozNatural: true };
+export const PERSONALIDADES: { id: Personalidade; nome: string; desc: string }[] = [
+  { id: 'calma', nome: '🌿 Calma', desc: 'Acolhedora e tranquila' },
+  { id: 'animada', nome: '☀️ Animada', desc: 'Calorosa, com energia' },
+  { id: 'direta', nome: '🎯 Direta', desc: 'Curta e prática' },
+];
+export const VOZES: { id: string; nome: string }[] = [
+  { id: 'Sulafat', nome: 'Calorosa' }, { id: 'Achird', nome: 'Amigável' }, { id: 'Vindemiatrix', nome: 'Gentil' },
+  { id: 'Aoede', nome: 'Leve' }, { id: 'Puck', nome: 'Animada' }, { id: 'Charon', nome: 'Informativa' },
+];
+
+export function lerIA(): IAConfig {
+  try { return { ...PADRAO, ...JSON.parse(localStorage.getItem('tempus.ia') || '{}') }; } catch { return PADRAO; }
+}
+export function useIAConfig() {
+  const [c, setC] = useState<IAConfig>(lerIA);
+  useEffect(() => { const on = () => setC(lerIA()); window.addEventListener('tempus-ia', on); return () => window.removeEventListener('tempus-ia', on); }, []);
+  const mudar = (p: Partial<IAConfig>) => { localStorage.setItem('tempus.ia', JSON.stringify({ ...lerIA(), ...p })); window.dispatchEvent(new Event('tempus-ia')); };
+  return { ia: c, mudar };
+}
+
+// Retrato curto do que está acontecendo, para a IA entender o contexto.
+export function retrato(tasks: Task[], events: { date: string; time?: string | null; end?: string | null; title: string }[]) {
+  const d0 = today();
+  const d7 = ymd(addDays(new Date(), 7));
+  const linha = (t: Task) => `[${t.id}] ${t.title}${t.due_date ? ` · ${t.due_date}${t.due_time ? ' ' + t.due_time.slice(0, 5) : ''}` : ' · sem data'}${t.minutes ? ` · ${t.minutes}min` : ''}${t.priority && t.priority !== 'normal' ? ` · ${t.priority}` : ''}${t.list && t.list !== 'Geral' ? ` · lista ${t.list}` : ''}${t.postponed ? ` · adiada ${t.postponed}x` : ''}${t.repeat ? ` · repete ${t.repeat}` : ''}${t.notes ? ` · notas: ${t.notes.slice(0, 120)}` : ''}`;
+  const abertas = openTasks(tasks).filter((t) => !t.due_date || t.due_date <= d7).slice(0, 120).map(linha);
+  const feitas = doneToday(tasks).map((t) => `✓ ${t.title}`);
+  const semana = tasks.filter((t) => t.done_at && t.done_at.slice(0, 10) >= ymd(addDays(new Date(), -7))).map((t) => `✓ ${t.done_at?.slice(0, 10)} ${t.title}`).slice(0, 60);
+  const agenda = events.filter((e) => e.date >= d0 && e.date <= d7).map((e) => `${e.date} ${e.time || 'dia todo'}${e.end ? '-' + e.end : ''} compromisso: ${e.title}`).slice(0, 80);
+  return `TAREFAS ABERTAS:\n${abertas.join('\n') || '(nenhuma)'}\n\nFEITAS HOJE:\n${feitas.join('\n') || '(nada ainda)'}\n\nFEITAS NOS ÚLTIMOS 7 DIAS:\n${semana.join('\n') || '(nada)'}\n\nAGENDA (próximos 7 dias):\n${agenda.join('\n') || '(nada)'}`;
+}
+
+export type Mudanca = { id: string; data: string; hora: string; titulo: string; motivo: string };
+export type Nova = { titulo: string; data: string; hora: string; duracao_min: number; repetir: string };
+export type RespostaIA = { texto: string; carga: string; mudancas: Mudanca[]; novas: Nova[]; subtarefas: string[]; perguntas: { pergunta: string; opcoes: string[] }[]; escolha: string; titulo: string; _ms?: number };
+
+async function token() { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; }
+
+export function useAssistente() {
+  const { tasks, events, settings, name } = useTempus();
+  const { ia } = useIAConfig();
+  return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
+    const r = await fetch('/api/assistente', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` },
+      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
+    return j as RespostaIA;
+  }, [tasks, events, settings.daily_limit, name, ia.personalidade, ia.glossario]);
+}
+
+// Voz: tenta a voz natural do Gemini; se não der, usa a voz do aparelho em português.
+let tocando: HTMLAudioElement | null = null;
+export function pararVoz() { tocando?.pause(); tocando = null; window.speechSynthesis?.cancel(); }
+export async function falar(texto: string): Promise<'natural' | 'aparelho'> {
+  pararVoz();
+  const c = lerIA();
+  if (c.vozNatural) {
+    try {
+      const r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz }) });
+      const j = await r.json();
+      if (r.ok && j.audio) {
+        tocando = new Audio(`data:${j.mime};base64,${j.audio}`);
+        await tocando.play();
+        return 'natural';
+      }
+    } catch { /* cai para a voz do aparelho */ }
+  }
+  const u = new SpeechSynthesisUtterance(texto);
+  u.lang = 'pt-BR';
+  const v = speechSynthesis.getVoices().filter((x) => x.lang.startsWith('pt'));
+  u.voice = v.find((x) => /natural|premium|enhanced|luciana|francisca/i.test(x.name)) || v[0] || null;
+  u.rate = 1;
+  speechSynthesis.speak(u);
+  return 'aparelho';
+}

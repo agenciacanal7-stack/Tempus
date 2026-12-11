@@ -66,15 +66,19 @@ export default async function handler(req: Req, res: Res) {
   const { data: u } = await db.auth.getUser(auth);
   if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
 
-  const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; audio?: string; mime?: string; agenda?: string; limite?: number };
+  const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; audio?: string; arquivo?: string; mime?: string; agenda?: string; limite?: number; glossario?: string };
+  const glos = body?.glossario ? `\nJeito de falar da pessoa (use para entender expressões dela):\n${String(body.glossario).slice(0, 2000)}\n` : '';
   const agenda = String(body?.agenda || '').slice(0, 12000);
   const limite = Math.max(1, Math.min(20, Number(body?.limite) || 5));
   const parts: unknown[] = [];
-  if (body?.audio) {
-    parts.push({ text: prompt(body.texto ? `Uma prévia automática (pode ter erros) do que foi dito: "${body.texto.slice(0, 4000)}". Use o ÁUDIO como fonte principal.` : 'A fala está no áudio a seguir.', agenda, limite) });
+  if (body?.arquivo) {
+    parts.push({ text: prompt(`O conteúdo está na imagem ou documento a seguir (foto, print de conversa, PDF). Leia tudo e extraia as tarefas, compromissos e notas. Em "transcricao", resuma o que o arquivo mostra em poucas linhas.${body.texto ? ` A pessoa comentou: "${body.texto.slice(0, 1000)}".` : ''}${glos}`, agenda, limite) });
+    parts.push({ inline_data: { mime_type: (body.mime || 'image/jpeg').split(';')[0], data: body.arquivo } });
+  } else if (body?.audio) {
+    parts.push({ text: prompt(body.texto ? `Uma prévia automática (pode ter erros) do que foi dito: "${body.texto.slice(0, 4000)}". Use o ÁUDIO como fonte principal.${glos}` : `A fala está no áudio a seguir.${glos}`, agenda, limite) });
     parts.push({ inline_data: { mime_type: (body.mime || 'audio/webm').split(';')[0], data: body.audio } });
   } else if (body?.texto) {
-    parts.push({ text: prompt(`Texto ditado (reconhecimento automático, sem pontuação): "${body.texto.slice(0, 8000)}"`, agenda, limite) });
+    parts.push({ text: prompt(`Texto ditado (reconhecimento automático, sem pontuação): "${body.texto.slice(0, 8000)}"${glos}`, agenda, limite) });
   } else return res.status(400).json({ erro: 'Nada para organizar.' });
 
   const t0 = Date.now();

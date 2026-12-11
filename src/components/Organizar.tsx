@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 import { toast } from './Toast';
 import { shortDate, today } from '../dates';
 import type { Ditado } from './Mic';
+import { lerIA } from '../ia';
 
 export type Proposta = { tipo: 'tarefa' | 'compromisso' | 'nota'; titulo: string; data: string; hora: string; duracao_min: number; repetir: string; prioridade: Prioridade; tags: string[]; subtarefas: string[]; essencial: boolean; notas: string; sugerido?: boolean; on: boolean };
 
@@ -39,7 +40,9 @@ export function Organizar({ ditado, onClose, fallback }: { ditado: Ditado; onClo
         ].sort().slice(0, 150).join('\n');
         const { data } = await supabase.auth.getSession();
         const body: Record<string, unknown> = { texto: ditado.text, agenda: busy, limite: settings.daily_limit };
-        if (ditado.audio && ditado.audio.size > 1000 && ditado.audio.size < 15_000_000) { body.audio = await toBase64(ditado.audio); body.mime = ditado.audio.type; }
+        const g = lerIA().glossario; if (g) body.glossario = g;
+        if (ditado.arquivo) { if (ditado.arquivo.size > 15_000_000) throw new Error('Arquivo grande demais (máx. 15 MB).'); body.arquivo = await toBase64(ditado.arquivo); body.mime = ditado.arquivo.type || 'application/pdf'; }
+        else if (ditado.audio && ditado.audio.size > 1000 && ditado.audio.size < 15_000_000) { body.audio = await toBase64(ditado.audio); body.mime = ditado.audio.type; }
         const r = await fetch('/api/organizar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);

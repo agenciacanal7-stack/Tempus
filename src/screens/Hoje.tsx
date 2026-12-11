@@ -4,6 +4,7 @@ import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
 import { CuidadosResumo } from '../components/Cuidados';
+import { AjudaDoDia } from '../components/AjudaDoDia';
 import { toast } from '../components/Toast';
 import { Vazio } from '../components/Vazio';
 import { useLeitura } from '../leitura';
@@ -61,6 +62,7 @@ export function Hoje() {
       </div>
       <Dump />
       <CuidadosResumo />
+      <AjudaDoDia />
 
       {late.length > 0 && !badDay && (
         <div className="row revisar">

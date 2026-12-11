@@ -9,7 +9,7 @@ const Ctor = (window as unknown as { SpeechRecognition?: new () => SR; webkitSpe
 const canRecord = typeof window !== 'undefined' && 'MediaRecorder' in window && !!navigator.mediaDevices?.getUserMedia;
 export const dictationSupported = Boolean(Ctor) || canRecord;
 
-export type Ditado = { text: string; audio: Blob | null };
+export type Ditado = { text: string; audio: Blob | null; arquivo?: File | null };
 
 function pickMime() {
   const opts = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'];

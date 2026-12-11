@@ -1,0 +1,104 @@
+// Assistente do Tempus: todas as ações de IA que olham o dia/semana da pessoa.
+// O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
+// Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
+import { createClient } from '@supabase/supabase-js';
+
+export const config = { maxDuration: 60 };
+
+type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
+type Res = { status: (n: number) => { json: (b: unknown) => void } };
+
+const TZ = 'America/Sao_Paulo';
+const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const agora = () => new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
+
+const ITEM_MUDA = { type: 'OBJECT', properties: { id: { type: 'STRING' }, data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio' }, hora: { type: 'STRING', description: 'HH:MM ou vazio' }, titulo: { type: 'STRING', description: 'novo título, ou vazio para manter' }, motivo: { type: 'STRING' } }, required: ['id', 'data', 'hora', 'titulo', 'motivo'] };
+const ITEM_NOVA = { type: 'OBJECT', properties: { titulo: { type: 'STRING' }, data: { type: 'STRING' }, hora: { type: 'STRING' }, duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] } }, required: ['titulo', 'data', 'hora', 'duracao_min', 'repetir'] };
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    texto: { type: 'STRING', description: 'A resposta para a pessoa. Curta, calma, frases simples, sem markdown.' },
+    carga: { type: 'STRING', enum: ['leve', 'equilibrado', 'pesado', 'nao_se_aplica'] },
+    mudancas: { type: 'ARRAY', items: ITEM_MUDA },
+    novas: { type: 'ARRAY', items: ITEM_NOVA },
+    subtarefas: { type: 'ARRAY', items: { type: 'STRING' } },
+    perguntas: { type: 'ARRAY', items: { type: 'OBJECT', properties: { pergunta: { type: 'STRING' }, opcoes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['pergunta', 'opcoes'] } },
+    escolha: { type: 'STRING' },
+    titulo: { type: 'STRING' },
+  },
+  required: ['texto', 'carga', 'mudancas', 'novas', 'subtarefas', 'perguntas', 'escolha', 'titulo'],
+};
+
+const TOM: Record<string, string> = {
+  calma: 'Tom calmo, acolhedor e gentil, como um amigo tranquilo.',
+  animada: 'Tom animado e caloroso, com energia, mas sem exagero nem muitos emojis (no máximo 1).',
+  direta: 'Tom direto e prático: frases curtas, sem rodeios, ainda gentil.',
+};
+
+const ACOES: Record<string, (e: string) => string> = {
+  manha: () => 'COACH DA MANHÃ. Em no máximo 3 linhas curtas (separadas por \\n), diga por onde começar hoje: 1) a primeira coisa, 2) o que é essencial, 3) uma dica de ritmo. Avalie a carga de hoje em "carga" (leve, equilibrado, pesado) considerando tarefas, durações e compromissos. Se estiver pesado, sugira em "mudancas" o que adiar (só tarefas que NÃO são essenciais; data = um dia com folga nos próximos 7 dias; hora vazia; motivo curto). Se não, mudancas vazio.',
+  atrasei: (e) => `A pessoa ATRASOU: "${e}". Reorganize o resto de HOJE a partir de agora + o atraso. Em "mudancas", dê nova hora às tarefas de hoje que ainda não foram feitas; o que não couber até 22:00 vai para amanhã ou depois (data nova). Essenciais ficam hoje se possível. Em "texto", explique em 2 frases calmas.`,
+  semana: () => 'PLANEJAR A SEMANA (próximos 7 dias). Distribua as tarefas abertas sem data e as dos dias cheios, respeitando os compromissos e o limite por dia. Deixe ~20% do dia livre como folga para imprevistos. Nada entre 22:00 e 07:00. Em "mudancas" (id, data, hora). Em "texto", resuma em até 4 linhas como ficou a semana, dia a dia, bem curto. Avalie "carga" da semana.',
+  horario: (e) => `ACHAR HORÁRIO. Pedido: "${e}". Encontre horários livres na agenda (sem conflito, entre 07:00 e 22:00, com folga de 15 min) e crie em "novas" as tarefas/blocos pedidos (titulo, data, hora, duracao_min). Em "texto", diga em 1-2 frases os horários escolhidos.`,
+  travado: (e) => `A pessoa está TRAVADA na tarefa: "${e}". Em "texto": primeiro o menor passo possível, de 2 minutos, bem concreto e físico ("abra o arquivo X", "pegue o papel"), depois \\n e uma frase curta de encorajamento. Em "subtarefas", 3 a 5 passos pequenos para depois.`,
+  decidir: (e) => `COPILOTO DE DECISÃO. Dúvida: "${e}". Pese energia necessária, prazo e impacto, usando a agenda e as tarefas. Em "escolha", a opção recomendada (curta). Em "texto", 2 a 3 frases explicando o porquê, sem julgamento.`,
+  detetive: () => 'DETETIVE DE PROCRASTINAÇÃO E AMIGO HONESTO. Olhe as tarefas com "adiada Nx" e as antigas. Em "texto": 1) qual padrão você nota no que é adiado (tipo de tarefa, horário, tamanho), em 1 frase; 2) um truque prático para isso; 3) para a tarefa mais empurrada, uma pergunta carinhosa sobre o que está travando e ofereça quebrar em passos. Se nada é adiado, diga isso com carinho. Em "subtarefas", passos pequenos para a tarefa mais empurrada (ou vazio).',
+  celebrar: () => 'IA QUE CELEBRA. Olhe o que foi feito HOJE. Escreva em "texto" um elogio ESPECÍFICO (cite 1 ou 2 coisas reais que a pessoa fez e por que importam), em 2 frases. Se nada foi feito, acolha sem culpa e valorize o descanso ou o que ela conseguiu de cuidado.',
+  rotina: (e) => `ASSISTENTE DE ROTINA. ${e ? `Pedido: "${e}".` : ''} Olhe as tarefas que se repetem ou são parecidas e monte uma rotina simples (manhã, tarde ou noite) a partir do que a pessoa JÁ faz. Em "novas", os passos da rotina com hora e repetir (diario ou dias_uteis), data = hoje. Em "texto", explique em 2 frases.`,
+  resumo: () => 'RESUMO DO DIA FALADO, como um podcast de 1 minuto. Será lido em voz alta: escreva em "texto" um parágrafo corrido e natural (sem listas, sem símbolos, horas por extenso como "às duas da tarde"), cerca de 120 palavras: cumprimente pelo nome, diga os compromissos, o essencial, uma sugestão de ordem e termine com algo encorajador.',
+  conversa: (e) => `CONVERSA POR VOZ. A pessoa perguntou: "${e}". Responda em "texto" de forma curta e falada (até 3 frases, sem listas nem símbolos), usando as tarefas e a agenda. Se ela pedir para criar algo, ponha em "novas"; se pedir para mudar algo existente, ponha em "mudancas".`,
+  revisao_perguntas: () => 'REVISÃO SEMANAL GUIADA. Crie 5 perguntas de MÚLTIPLA ESCOLHA sobre a semana da pessoa (o que funcionou, energia, o que travou, prioridade da próxima semana, um cuidado consigo), cada uma com 3 a 4 opções curtas, usando o que ela fez e adiou. Em "texto", uma frase de abertura acolhedora.',
+  revisao_fim: (e) => `FIM DA REVISÃO SEMANAL. Respostas da pessoa: ${e}. Em "texto": um resumo da semana em 3 linhas curtas e 3 sugestões práticas para a próxima semana (uma por linha, começando com "•"). Em "novas", até 3 tarefas que fazem sentido criar (data na próxima semana).`,
+  editar: (e) => `DITADO QUE EDITA. Comando: "${e}". Ache a tarefa ou compromisso a que a pessoa se refere (pelo sentido, não só pela palavra exata) e coloque em "mudancas" (id, nova data/hora/título; deixe vazio o que não muda). Em "texto", confirme em 1 frase o que vai mudar. Se não achar, diga isso em "texto" e deixe mudancas vazio.`,
+  encurtar: (e) => `TÍTULO CURTO. Tarefa: "${e}". Em "titulo", reescreva com até 6 palavras, começando com verbo, sem perder o sentido. Em "texto", só "Sugestão de título mais curto".`,
+  ideias: (e) => `IDEIAS DE PARTIDA para a tarefa criativa: "${e}". Em "subtarefas", 4 ideias curtas e concretas para começar (não passos burocráticos). Em "texto", uma frase de incentivo.`,
+  contexto: (e) => `LEMBRETE COM CONTEXTO. Tarefa: "${e}". Em "subtarefas", o que a pessoa vai precisar ter em mãos ou lembrar na hora (contato, documento, assunto a falar, perguntas), 3 a 5 itens curtos. Use as notas da tarefa e as outras tarefas se houver pistas. Em "texto", 1 frase.`,
+  passos: (e) => `QUEBRAR EM PASSOS. Tarefa: "${e}". Em "subtarefas", 3 a 6 passos pequenos e concretos, em ordem. Em "texto", 1 frase.`,
+};
+
+export default async function handler(req: Req, res: Res) {
+  if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST.' });
+  const gkey = process.env.GEMINI_API_KEY || '';
+  if (!gkey) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY na Vercel.' });
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const sk = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const db = createClient(url, sk, { auth: { persistSession: false } });
+  const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
+  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
+
+  const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string; glossario?: string; limite?: number };
+  const acao = ACOES[String(b?.acao || '')];
+  if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
+  const entrada = String(b.entrada || '').slice(0, 4000);
+  const prompt = `Você é o assistente do app Tempus, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil.
+${TOM[b.personalidade || 'calma'] || TOM.calma}
+Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
+${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
+TAREFA AGORA: ${acao(entrada)}
+Campos que não se aplicam: arrays vazios, strings vazias, carga "nao_se_aplica". Use apenas ids que aparecem abaixo.
+
+Retrato atual (tarefas com [id]; "adiada Nx" = quantas vezes foi empurrada):
+${String(b.contexto || '(vazio)').slice(0, 14000)}`;
+
+  const model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+  const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
+  });
+  const t0 = Date.now();
+  let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
+  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 0 } });
+  if (r.status === 400) r = await chamar({});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return res.status(502).json({ erro: `A IA não respondeu: ${j?.error?.message || r.status}` });
+  const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+  try {
+    const out = JSON.parse(txt);
+    for (const n of out.novas || []) if (n.repetir === 'nao') n.repetir = '';
+    out._ms = Date.now() - t0;
+    return res.status(200).json(out);
+  } catch {
+    return res.status(502).json({ erro: 'A IA respondeu num formato estranho. Tente de novo.' });
+  }
+}

@@ -6,6 +6,7 @@ import { toast } from './Toast';
 import { fmtDuration, shortDate } from '../dates';
 import { quebrarLinhas } from '../linhas';
 import { listaVisual } from '../listas';
+import { falar } from '../ia';
 
 // Notas viram tópicos curtos: respeita as linhas; se for um bloco só, quebra nas frases.
 export function topicos(txt: string): string[] {
@@ -113,6 +114,7 @@ export function MenuTarefa({ task, onEdit }: { task: Task; onEdit: () => void })
       {aberto && (
         <div className="menu" role="menu">
           <button type="button" role="menuitem" onClick={() => { setAberto(false); onEdit(); }}>✏️ Editar</button>
+          <button type="button" role="menuitem" onClick={() => { setAberto(false); falar([task.title, task.first_step ? `Primeiro passo: ${task.first_step}` : '', task.notes || ''].filter(Boolean).join('. ')); }}>🔊 Ouvir</button>
           <button type="button" role="menuitem" onClick={() => guardar('arquivada')}>🗂️ Arquivar</button>
           <button type="button" role="menuitem" onClick={() => guardar('nao_farei')}>🙅 Não farei</button>
           <button type="button" role="menuitem" className={confirmar ? 'perigo' : ''} onClick={apagar}>🗑️ {confirmar ? 'Toque de novo para apagar' : 'Apagar'}</button>

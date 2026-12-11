@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useTempus, PRIORIDADES, type Task, type Prioridade, type Subtarefa } from '../store';
+import { useAssistente, falar } from '../ia';
+import { toast } from './Toast';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const { updateTask, deleteTask } = useTempus();
@@ -12,6 +14,21 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const [tipo, setTipo] = useState(task.kind || 'tarefa');
   const [tags, setTags] = useState((task.tags || []).join(', '));
   const [subs, setSubs] = useState<Subtarefa[]>(task.subtasks || []);
+  const pedir = useAssistente();
+  const [iaOcupada, setIaOcupada] = useState('');
+  const [iaTexto, setIaTexto] = useState('');
+  const ajuda = async (acao: string) => {
+    setIaOcupada(acao); setIaTexto('');
+    try {
+      const r = await pedir(acao, `${f.title}${f.notes ? ` (notas: ${f.notes})` : ''}`);
+      if (acao === 'encurtar' && r.titulo) setF((x) => ({ ...x, title: r.titulo }));
+      if (r.subtarefas.length) {
+        if (acao === 'contexto') setF((x) => ({ ...x, notes: [x.notes, ...r.subtarefas.map((t) => `• ${t}`)].filter(Boolean).join('\n') }));
+        else setSubs((xs) => [...xs, ...r.subtarefas.map((t) => ({ t, done: false }))]);
+      }
+      setIaTexto(acao === 'encurtar' ? 'Título encurtado. Confira e salve.' : acao === 'contexto' ? 'Coloquei nas notas o que você vai precisar.' : r.texto);
+    } catch (e) { toast(`A IA não conseguiu agora: ${(e as Error).message}`); } finally { setIaOcupada(''); }
+  };
   const save = async () => {
     await updateTask(task.id, {
       title: f.title.trim() || task.title, first_step: f.first_step || null, notes: f.notes || null, list: f.list || 'Geral',
@@ -57,6 +74,16 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
             ))}
           </ul>
           <button type="button" className="tag add" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs([...subs, { t: '', done: false }])}>+ subtarefa</button>
+        </div>
+        <div className="col ia-ajuda">
+          <span className="small" style={{ fontWeight: 700 }}>✦ Ajuda da IA</span>
+          <div className="row" style={{ gap: 6 }}>
+            {[['encurtar', '✂️ Título mais curto'], ['passos', '🪜 Quebrar em passos'], ['ideias', '💡 Ideias para começar'], ['contexto', '🧾 O que vou precisar']].map(([a, n]) => (
+              <button key={a} type="button" className="tag add" disabled={!!iaOcupada} onClick={() => ajuda(a)}>{iaOcupada === a ? '✦ …' : n}</button>
+            ))}
+            <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : ''].filter(Boolean).join('. '))}>🔊 Ouvir</button>
+          </div>
+          {iaTexto && <div className="small muted">{iaTexto}</div>}
         </div>
         <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
         <div className="row">

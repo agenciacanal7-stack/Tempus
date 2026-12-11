@@ -7,6 +7,11 @@ import { toast } from './Toast';
 import { parseTask } from '../parse';
 import { shortDate } from '../dates';
 import { quebrarLinhas } from '../linhas';
+import { useAssistente } from '../ia';
+import { RespostaCard, useChamada } from './RespostaIA';
+
+// Frases que pedem para mudar algo que já existe, em vez de criar.
+const EDITAR = /^(remarca|remarcar|muda|mudar|troca|trocar|passa|passar|adia|adiar|move|mover|renomeia|renomear|desmarca|cancela)\b/i;
 
 // Separa um ditado em várias tarefas: "ligar pro banco e também comprar pão amanhã".
 function split(text: string): string[] {
@@ -19,7 +24,13 @@ export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDon
   const [text, setText] = useState('');
   const [ditado, setDitado] = useState<Ditado | null>(null);
   const [ouvindo, setOuvindo] = useState('');
+  const [modo, setModoState] = useState<'organizar' | 'anotar'>(() => (localStorage.getItem('tempus.ditado') === 'anotar' ? 'anotar' : 'organizar'));
+  const setModo = (m: 'organizar' | 'anotar') => { setModoState(m); localStorage.setItem('tempus.ditado', m); toast(m === 'anotar' ? 'Ditado: só anotar, sem IA' : 'Ditado: a IA organiza na agenda'); };
+  const pedir = useAssistente();
+  const edicao = useChamada();
+  const editar = (t: string) => { setText(''); edicao.rodar('editar', () => pedir('editar', t)); };
   const save = async (raw: string, many = false) => {
+    if (EDITAR.test(raw.trim())) return editar(raw.trim());
     const parts = many ? split(raw) : [raw.trim()];
     if (!parts[0]) return;
     setText('');
@@ -43,11 +54,18 @@ export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDon
       <textarea id="dump" rows={1} autoFocus={autoFocus} value={text} placeholder="Anote ou fale o que vier à cabeça…" autoComplete="off"
         onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`; }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const t = text; save(t, t.includes('\n')); (e.target as HTMLTextAreaElement).style.height = 'auto'; } }} />
-      <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); setDitado(d); }} />
+      <button type="button" className="modo-ditado" onClick={() => setModo(modo === 'organizar' ? 'anotar' : 'organizar')} title={modo === 'organizar' ? 'O ditado passa pela IA, que organiza na agenda. Toque para só anotar.' : 'O ditado é só anotado, sem IA. Toque para a IA organizar.'} aria-label={modo === 'organizar' ? 'Modo: IA organiza' : 'Modo: só anotar'}>{modo === 'organizar' ? '✦ IA' : '✎ Só anotar'}</button>
+      <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); if (EDITAR.test(d.text.trim())) return editar(d.text.trim()); if (modo === 'anotar') { save(d.text, true); return; } setDitado(d); }} />
       {ouvindo && (
         <div className="ouvindo" aria-live="polite">
           <div className="small muted">Ouvindo… toque no quadrado para terminar.</div>
           <ul>{quebrarLinhas(ouvindo).map((l, i) => <li key={i}>{l}</li>)}</ul>
+        </div>
+      )}
+      {(edicao.carregando || edicao.resposta) && (
+        <div className="ouvindo">
+          {edicao.carregando ? <div className="small muted">✦ Procurando o que mudar…</div> : edicao.resposta && <RespostaCard r={edicao.resposta.r} onFeito={() => setTimeout(edicao.limpar, 1200)} />}
+          {edicao.resposta && <button type="button" className="btn link" onClick={edicao.limpar}>Fechar</button>}
         </div>
       )}
       {ditado && <Organizar ditado={ditado} onClose={() => setDitado(null)} fallback={(t) => save(t, true)} />}
