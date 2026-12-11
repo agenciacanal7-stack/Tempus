@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTempus, type Task } from '../store';
 import { TimerTarefa } from './Timer';
 import { toast } from './Toast';
+import { ContinuarDepois } from './ContinuarDepois';
 
 // Tela cheia com uma tarefa só: o título, o primeiro passo e três botões grandes.
 export function UmaPorVez({ fila, onFechar, piloto = false }: { fila: Task[]; onFechar: () => void; piloto?: boolean }) {
   const [bora, setBora] = useState(!piloto);
   const { completeTask, reopenTask } = useTempus();
   const [pular, setPular] = useState<string[]>([]);
+  const [cont, setCont] = useState(false);
   const t = fila.find((x) => !pular.includes(x.id)) || null;
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
@@ -33,7 +35,11 @@ export function UmaPorVez({ fila, onFechar, piloto = false }: { fila: Task[]; on
           <TimerTarefa task={t} onFim={() => toast('O tempo acabou. Como foi?')} />
           <div className="row" style={{ justifyContent: 'center', gap: 12 }}>
             <button className="btn big primary" onClick={async () => { const p = await completeTask(t); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(t) }); if (piloto) setBora(false); }}>✓ Feito</button>
+            <button className="btn big" onClick={() => setCont(true)}>◐ Continuar depois</button>
             <button className="btn big ghost" onClick={() => { setPular([...pular, t.id]); if (piloto) setBora(false); }}>↷ Depois</button>
+          </div>
+          <div>
+            {cont && <ContinuarDepois task={t} onClose={() => setCont(false)} onFeito={() => { setPular((p) => [...p, t.id]); if (piloto) setBora(false); }} />}
           </div>
         </div>
       ) : (

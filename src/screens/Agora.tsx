@@ -2,6 +2,8 @@ import { Vazio } from '../components/Vazio';
 import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
 import { SaidaDeCasa } from './Rotinas';
+import { ContinuarDepois, useProgresso } from '../components/ContinuarDepois';
+import { abrirCheckIn } from '../components/CheckIn';
 import { Ninho } from '../components/Ninho';
 import { MascoteFala, useMascote } from '../components/Mascote';
 import { HUMORES, ENERGIAS, useHumor, useEnergia, type Energia } from '../humor';
@@ -39,93 +41,80 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const next = queue.slice(1, 3);
   const done = doneToday(tasks);
 
+  const prog = useProgresso(now?.id || '');
+  const [continuar, setContinuar] = useState(false);
+  const [socorro, setSocorro] = useState(false);
+  const [fora, setFora] = useState(false);
+  const status = [humorInfo ? `${humorInfo.icone} ${humorInfo.nome}` : null, energia ? ENERGIAS.find((x) => x.id === energia)?.nome : null].filter(Boolean).join(' · ');
+  const SOCORRO: [string, string, () => void][] = [
+    ['🪜', 'Travei: me dá um passo pequeno', () => setTravei(true)],
+    ['🌧️', badDay ? 'Sair do dia ruim' : 'Dia ruim: só o essencial', () => { setBadDay(!badDay); toast(badDay ? 'Dia normal de novo' : 'Guardei o resto. Só o essencial hoje.'); }],
+    ['🚀', 'Piloto automático: escolhe por mim', () => setPiloto(true)],
+    ['⛶', 'Tela cheia: só esta tarefa', () => setCheia(true)],
+    ['🪺', 'Modo ninho: chuva ou lareira', () => setNinho(true)],
+    ['🚪', 'Vou sair: checklist de saída', () => setSaida(true)],
+    ['☀️', 'Refazer o check-in', () => abrirCheckIn()],
+  ];
+
   return (
     <>
       <NextEvent />
       {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
-      <div className="humor" aria-label="Como você está hoje?">
-        <span className="small muted" style={{ fontWeight: 700 }}>Como você está?</span>
-        {HUMORES.map((h) => <button key={h.id} type="button" className={humor === h.id ? 'on' : ''} aria-pressed={humor === h.id} onClick={() => { mudarHumor(humor === h.id ? null : h.id); if (h.id === 'pesado' && humor !== 'pesado' && !badDay) toast('Quer deixar só o essencial hoje?', { label: 'Dia ruim', run: () => setBadDay(true) }); }}>{h.icone} {h.nome}</button>)}
-      </div>
-      <div className="humor" aria-label="Sua energia agora">
-        <span className="small muted" style={{ fontWeight: 700 }}>Energia agora:</span>
-        {ENERGIAS.map((x) => <button key={x.id} type="button" className={energia === x.id ? 'on' : ''} aria-pressed={energia === x.id} onClick={() => { const n = energia === x.id ? null : x.id; mudarEnergia(n); if (n) { logEnergia.criar({ quando: new Date().toISOString(), nivel: n }).catch(() => {}); toast(n === 'baixa' ? 'Coloquei as tarefas leves primeiro.' : n === 'alta' ? 'Energia boa! As mais pesadas vieram primeiro.' : 'Ordem normal.'); } }}>{x.nome}</button>)}
-        {horasBoas.length > 0 && <span className="small muted">· seus horários de energia alta: {horasBoas.join(' e ')}</span>}
-      </div>
 
-      <section className="card col" style={{ padding: '36px 40px', gap: 16, borderRadius: 28 }} aria-label="Tarefa de agora">
-        <div className="label">Agora</div>
+      <section className="card col agora-heroi" aria-label="Tarefa de agora">
+        <div className="row" style={{ gap: 8 }}>
+          <div className="label grow">Agora</div>
+          <button type="button" className="status-dia" onClick={abrirCheckIn} title="Refazer o check-in">{status || '☀️ Fazer check-in'}</button>
+        </div>
         {now ? (
           <>
-            <h1 style={{ fontSize: 38, lineHeight: 1.15, fontWeight: 800 }}>{now.title}</h1>
-            <div className="muted" style={{ fontSize: 18 }}>{now.first_step ? `Primeiro passo: ${now.first_step}` : 'Qual o primeiro passo? Se travar, aperte "Travei".'}</div>
+            <h1 className="agora-titulo">{now.title}</h1>
+            <div className="muted" style={{ fontSize: 18 }}>{now.first_step ? (now.first_step.startsWith('Continuar de:') ? `▸ ${now.first_step}` : `Primeiro passo: ${now.first_step}`) : 'Qual o primeiro passo? Se travar, toque em "Preciso de…".'}</div>
             <div className="row" style={{ gap: 8 }}>
+              {prog && <span className="chip">◐ {prog.dados.pct}% feito</span>}
               {now.minutes ? <span className="chip">{fmtDuration(now.minutes)}</span> : null}
               <span className="chip">+{10 + (now.postponed > 0 ? 5 : 0)} XP</span>
               {now.list && now.list !== 'Geral' ? <span className="chip">{now.list}</span> : null}
               {now.due_date && now.due_date < today() ? <span className="chip">De outro dia</span> : null}
             </div>
-            <div className="row" style={{ paddingTop: 6 }}>
-              <button className="btn big primary" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
-              <button className="btn big" onClick={() => go('foco', now.id)}>▶ Começar foco</button>
-              <button className="btn big" onClick={() => setCheia(true)}>⛶ Tela cheia</button>
+            <div className="row agora-botoes">
+              <button className="btn big primary principal" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
+              <button className="btn big" onClick={() => setContinuar(true)}>◐ Continuar depois</button>
               <button className="btn big ghost" onClick={() => { setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn ghost pequeno" onClick={() => go('foco', now.id)}>▶ Começar foco</button>
+              <button className="btn ghost pequeno" onClick={() => setCheia(true)}>⛶ Tela cheia</button>
             </div>
           </>
         ) : (
-          <>
-            <Vazio desenho="xicara" titulo="Nada pendente agora." texto="Respira. Se lembrar de algo, anote aqui embaixo." />
-            <Dump />
-          </>
+          <Vazio desenho="xicara" titulo="Nada pendente agora." texto="Respira. Se lembrar de algo, toque em + Anotar." />
         )}
       </section>
 
-      <div className="row" style={{ alignItems: 'flex-start' }}>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="btn" onClick={() => setPiloto(true)}>🚀 Piloto automático</button>
-          <button className="btn" onClick={() => setSaida(true)}>🚪 Vou sair</button>
-          <button className="btn" onClick={() => setNinho(true)}>🪺 Modo ninho</button>
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="btn" onClick={() => setTravei(true)}>Travei</button>
-          <Help label="O que é o botão Travei?">Empacou? Toque em Travei e escolha um passo bem pequeno, de 2 minutos, para começar.</Help>
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button className={`btn ${badDay ? 'primary' : ''}`} onClick={() => { setBadDay(!badDay); toast(badDay ? 'Dia normal de novo' : 'Guardei o resto. Só o essencial hoje.'); }}>{badDay ? 'Sair do dia ruim' : 'Dia ruim'}</button>
-          <Help label="O que é o botão Dia ruim?">Dia difícil? O Tempus esconde o que pode esperar e mostra só as tarefas marcadas como essenciais. Sem culpa. Amanhã tudo volta.</Help>
-        </div>
+      <div className="row" style={{ gap: 8 }}>
+        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}>🆘 Preciso de…</button>
+        {badDay && <span className="chip">🌧️ Dia ruim ativo</span>}
       </div>
-
-      <div className="grid3">
-        <div className="card col" style={{ gap: 8 }}>
-          <div className="small muted" style={{ fontWeight: 800 }}>Depois</div>
-          {next.length ? next.map((t) => <div key={t.id}>{t.title}</div>) : <div className="muted">Nada na fila.</div>}
-          <button className="btn link" style={{ alignSelf: 'flex-start', padding: 0, minHeight: 0 }} onClick={() => go('hoje')}>Ver o dia</button>
+      {socorro && (
+        <div className="socorro" role="menu">
+          {SOCORRO.map(([i, n, f]) => <button key={n} role="menuitem" className="socorro-item" onClick={() => { setSocorro(false); f(); }}><span>{i}</span>{n}</button>)}
         </div>
-        <div className="card col" style={{ gap: 8 }}>
-          <div className="row" style={{ gap: 6 }}>
-            <div className="small muted grow" style={{ fontWeight: 800 }}>Feito hoje</div>
-            <Help label="O que é o Feito hoje?">Tudo o que você fez hoje, até o que não estava planejado. Anote aqui e ganhe XP.</Help>
-          </div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: 'var(--primary)' }}>{done.length}</div>
-          <form className="row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (!unplanned.trim()) return; await logUnplanned(unplanned.trim()); setUnplanned(''); toast('Registrado! +5 XP'); }}>
-            <input className="input grow" style={{ minHeight: 40, padding: '8px 12px' }} placeholder="Fiz algo fora do plano..." value={unplanned} onChange={(e) => setUnplanned(e.target.value)} />
+      )}
+
+      <div className="linha-discreta">
+        <span>⏭️ Depois: {next.length ? next.map((t) => t.title).join(' · ') : 'nada na fila'}</span>
+        <button className="btn link" onClick={() => go('hoje')}>ver o dia</button>
+        <span>✓ Feito hoje: <b>{done.length}</b></span>
+        {fora ? (
+          <form className="row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (!unplanned.trim()) return; await logUnplanned(unplanned.trim()); setUnplanned(''); setFora(false); toast('Registrado! +5 XP'); }}>
+            <input autoFocus className="input" style={{ minHeight: 38, padding: '6px 10px', width: 220 }} placeholder="O que você fez?" value={unplanned} onChange={(e) => setUnplanned(e.target.value)} />
           </form>
-        </div>
-        <div className="card col" style={{ gap: 8 }}>
-          <div className="small muted" style={{ fontWeight: 800 }}>Cuidado</div>
-          {care.pending ? (
-            <>
-              <div>{care.pending.text}</div>
-              <div className="row" style={{ gap: 6 }}>
-                <button className="btn" onClick={care.done}>{care.pending.doneLabel}</button>
-                <button className="btn link" onClick={care.snooze}>Daqui a pouco</button>
-              </div>
-            </>
-          ) : <div className="muted">Tudo em dia. Você está se cuidando.</div>}
-        </div>
+        ) : <button className="btn link" onClick={() => setFora(true)}>+ fiz algo fora do plano</button>}
+        {care.pending && <span>💧 {care.pending.text} <button className="btn link" onClick={care.done}>{care.pending.doneLabel}</button></span>}
       </div>
 
+      {continuar && now && <ContinuarDepois task={now} onClose={() => setContinuar(false)} />}
       {cheia && <UmaPorVez fila={queue} onFechar={() => setCheia(false)} />}
       {piloto && <UmaPorVez fila={[...pool].sort((a, b) => rank(a) - rank(b))} piloto onFechar={() => setPiloto(false)} />}
       {saida && <SaidaDeCasa onClose={() => setSaida(false)} />}
