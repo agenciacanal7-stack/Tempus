@@ -61,78 +61,130 @@ export function MusicaFoco() {
   const usos = Array.from(new Set(lib.itens.flatMap((i) => i.dados.usos || [])));
   const generos = Array.from(new Set(lib.itens.map((i) => i.dados.genero)));
   const visiveis = lib.itens.filter((i) => !filtro || i.dados.genero === filtro || (i.dados.usos || []).includes(filtro));
-  const tocarItem = (x: Musica) => tocar({ nome: x.nome, list: x.list, v: x.v });
-  const surpresa = () => { if (!visiveis.length) return; tocarItem(visiveis[Math.floor(Math.random() * visiveis.length)].dados); };
+  const [tocandoId, setTocandoIdState] = useState(() => localStorage.getItem('tempus.musica.fita') || '');
+  const setTocandoId = (id: string) => { setTocandoIdState(id); localStorage.setItem('tempus.musica.fita', id); };
+  const tocarItem = (id: string, x: Musica) => { setTocandoId(id); tocar({ nome: x.nome, list: x.list, v: x.v }); };
+  const surpresa = () => { if (!visiveis.length) return; const i = visiveis[Math.floor(Math.random() * visiveis.length)]; tocarItem(i.id, i.dados); };
 
+  const atual = lib.itens.find((i) => i.id === tocandoId)?.dados || null;
+  const cor = corFita(atual?.genero || '');
+  const pct = m.duracao ? Math.min(100, ((arrastando ?? m.tempo) / m.duracao) * 100) : 0;
   return (
     <section className="card col musica" aria-label="Música do foco">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow">🎵 Música</h2>
-        <Help label="Como funciona a biblioteca?">Cole o link de uma playlist ou música do YouTube Music (ou YouTube) uma vez só. A IA lê, dá um nome, pega a capa e separa por estilo e para que serve. Depois é só tocar. A biblioteca aparece em todos os seus aparelhos.</Help>
+        <h2 className="h2 grow">📼 Toca-fitas</h2>
+        <Help label="Como funciona?">Cada playlist vira uma fita na estante. Toque numa fita para colocar no toca-fitas. Para guardar uma nova, cole o link do YouTube Music (ou YouTube) uma vez só: a IA dá nome, capa, estilo e para que serve. A estante aparece em todos os seus aparelhos.</Help>
       </div>
 
-      {m.ativo && (
-        <div className="col" style={{ gap: 10 }}>
-          <div className="col" style={{ gap: 0 }}>
-            <strong className="musica-titulo">{m.titulo || 'Carregando…'}</strong>
-            {m.autor && <span className="small muted">{m.autor}</span>}
+      <div className="tocafitas">
+        <div className={`deck ${m.ativo ? 'com-fita' : ''} ${m.tocando ? 'rodando' : ''}`}>
+          <div className="deck-janela">
+            {m.ativo ? <Fita cor={cor} nome={atual?.nome || m.titulo || 'Fita'} emoji={atual?.emoji || '🎵'} progresso={pct} /> : <div className="deck-vazio">Escolha uma fita na estante 👇</div>}
           </div>
-          <div className="row musica-barra" style={{ gap: 8, flexWrap: 'nowrap' }}>
-            <span className="small muted">{mmss(arrastando ?? m.tempo)}</span>
-            <input type="range" className="grow" min={0} max={Math.max(1, Math.floor(m.duracao))} value={Math.floor(arrastando ?? m.tempo)} aria-label="Posição da música"
-              onChange={(e) => setArrastando(Number(e.target.value))} onPointerUp={() => { if (arrastando != null) controles.ir(arrastando); setArrastando(null); }} onKeyUp={() => { if (arrastando != null) controles.ir(arrastando); setArrastando(null); }} />
-            <span className="small muted">{mmss(m.duracao)}</span>
+          <div className="deck-info">
+            <div className="deck-visor" aria-live="polite">
+              <span className="deck-led" aria-hidden="true" />
+              <span className="deck-titulo">{m.ativo ? (m.titulo || 'Carregando…') : 'Sem fita'}</span>
+              {m.ativo && m.autor && <span className="deck-autor">{m.autor}</span>}
+            </div>
+            <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+              <span className="deck-tempo">{mmss(arrastando ?? m.tempo)}</span>
+              <input type="range" className="grow deck-barra" disabled={!m.ativo} min={0} max={Math.max(1, Math.floor(m.duracao))} value={Math.floor(arrastando ?? m.tempo)} aria-label="Posição da música"
+                onChange={(e) => setArrastando(Number(e.target.value))} onPointerUp={() => { if (arrastando != null) controles.ir(arrastando); setArrastando(null); }} onKeyUp={() => { if (arrastando != null) controles.ir(arrastando); setArrastando(null); }} />
+              <span className="deck-tempo">{mmss(m.duracao)}</span>
+            </div>
+            <div className="deck-teclas" role="group" aria-label="Controles">
+              <button type="button" aria-label="Música anterior" disabled={!m.ativo} onClick={controles.anterior}>⏮</button>
+              <button type="button" className="tecla-play" aria-label={m.tocando ? 'Pausar' : 'Tocar'} disabled={!m.ativo} onClick={m.tocando ? controles.pausa : controles.play}>{m.tocando ? '❚❚' : '▶'}</button>
+              <button type="button" aria-label="Próxima música" disabled={!m.ativo} onClick={controles.proxima}>⏭</button>
+              <button type="button" className={aleatorio ? 'on' : ''} aria-pressed={aleatorio} aria-label="Ordem aleatória" disabled={!m.ativo} onClick={() => { controles.aleatorio(!aleatorio); setAleatorio(!aleatorio); }}>🔀</button>
+              <button type="button" aria-label="Tirar a fita" disabled={!m.ativo} onClick={() => { controles.parar(); setTocandoId(''); }}>⏏</button>
+            </div>
+            <label className="row deck-volume" style={{ gap: 8, flexWrap: 'nowrap' }}><span aria-hidden="true">🔈</span><input type="range" className="grow" min={0} max={100} value={m.volume} onChange={(e) => controles.volume(Number(e.target.value))} aria-label="Volume" /><span aria-hidden="true">🔊</span></label>
+            {m.erro && <div className="small warn">{m.erro}</div>}
           </div>
-          <div className="row musica-controles" style={{ gap: 8, justifyContent: 'center' }}>
-            <button type="button" className={`btn ghost ${aleatorio ? 'on' : ''}`} aria-pressed={aleatorio} aria-label="Ordem aleatória" onClick={() => { controles.aleatorio(!aleatorio); setAleatorio(!aleatorio); }}>🔀</button>
-            <button type="button" className="btn ghost" aria-label="Música anterior" onClick={controles.anterior}>⏮</button>
-            <button type="button" className="btn primary" aria-label={m.tocando ? 'Pausar música' : 'Tocar música'} onClick={m.tocando ? controles.pausa : controles.play}>{m.tocando ? '❚❚ Pausar' : '▶ Tocar'}</button>
-            <button type="button" className="btn ghost" aria-label="Próxima música" onClick={controles.proxima}>⏭</button>
-            <button type="button" className="btn ghost" aria-label="Parar e fechar" onClick={controles.parar}>⏹</button>
-          </div>
-          <label className="row small" style={{ gap: 8, flexWrap: 'nowrap' }}>🔈<input type="range" className="grow" min={0} max={100} value={m.volume} onChange={(e) => controles.volume(Number(e.target.value))} aria-label="Volume" />🔊</label>
-          {m.erro && <div className="small warn">{m.erro}</div>}
         </div>
+      </div>
+
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <h3 className="estante-titulo grow">Estante de fitas {lib.itens.length ? <span className="small muted">· {lib.itens.length}</span> : null}</h3>
+        {lib.itens.length > 1 && <button type="button" className="btn ghost pequeno" onClick={surpresa}>🎲 Qualquer uma{filtro ? ` de ${filtro}` : ''}</button>}
+        <button type="button" className="btn pequeno" onClick={() => setAddAberto(!addAberto)}>{addAberto ? 'Fechar' : '+ Nova fita'}</button>
+      </div>
+
+      {(addAberto || lib.itens.length === 0) && (
+        <form className="col nova-fita" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); const r = await adicionar(links.split(/\s+/)); if (r.length) { setLinks(''); setAddAberto(false); } }}>
+          <span className="small">Cole um ou vários links do YouTube Music (um por linha). A IA monta a fita sozinha.</span>
+          <textarea className="input" rows={2} value={links} onChange={(e) => setLinks(e.target.value)} placeholder="https://music.youtube.com/playlist?list=…" />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn primary principal" disabled={!links.trim() || lendo}>{lendo ? '✦ Gravando a fita…' : '✦ Guardar na estante'}</button>
+            <a className="small" href="https://music.youtube.com/library/playlists" target="_blank" rel="noreferrer">Abrir o YouTube Music ›</a>
+          </div>
+        </form>
       )}
 
       {lib.itens.length > 0 && (
         <>
-          <div className="segmentos" role="tablist" aria-label="Filtrar biblioteca">
-            <button type="button" className={!filtro ? 'on' : ''} onClick={() => setFiltro('')}>Todas</button>
-            {usos.map((u) => <button key={u} type="button" className={filtro === u ? 'on' : ''} onClick={() => setFiltro(u)}>{u}</button>)}
-            {generos.filter((g) => !usos.includes(g)).map((g) => <button key={g} type="button" className={filtro === g ? 'on' : ''} onClick={() => setFiltro(g)}>{g}</button>)}
-          </div>
-          <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={surpresa}>🎲 Tocar qualquer uma{filtro ? ` de ${filtro}` : ''}</button>
-          <div className="musica-biblioteca">
+          {(usos.length + generos.length) > 1 && (
+            <div className="segmentos" role="tablist" aria-label="Filtrar fitas">
+              <button type="button" className={!filtro ? 'on' : ''} onClick={() => setFiltro('')}>Todas</button>
+              {usos.map((u) => <button key={u} type="button" className={filtro === u ? 'on' : ''} onClick={() => setFiltro(u)}>{u}</button>)}
+              {generos.filter((g) => !usos.includes(g)).map((g) => <button key={g} type="button" className={filtro === g ? 'on' : ''} onClick={() => setFiltro(g)}>{g}</button>)}
+            </div>
+          )}
+          <div className="estante">
             {visiveis.map((x) => (
-              <div key={x.id} className="musica-cartao">
-                <button type="button" className="musica-capa" onClick={() => tocarItem(x.dados)} aria-label={`Tocar ${x.dados.nome}`}>
-                  <span className="musica-emoji">{x.dados.emoji}</span>{x.dados.capa && <img src={x.dados.capa} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-                  <span className="musica-play" aria-hidden="true">▶</span>
+              <div key={x.id} className={`fita-cartao ${tocandoId === x.id ? 'no-deck' : ''}`}>
+                <button type="button" className="fita-botao" onClick={() => tocarItem(x.id, x.dados)} aria-label={`Tocar a fita ${x.dados.nome}`}>
+                  <Fita cor={corFita(x.dados.genero)} nome={x.dados.nome} emoji={x.dados.emoji} capa={x.dados.capa} pequena />
                 </button>
-                <div className="col" style={{ gap: 2, minWidth: 0 }}>
-                  <strong className="musica-nome">{x.dados.emoji} {x.dados.nome}</strong>
-                  <span className="small muted">{[x.dados.genero, ...(x.dados.usos || [])].join(' · ')}</span>
-                  {x.dados.descricao && <span className="small muted">{x.dados.descricao}</span>}
+                <div className="fita-texto">
+                  <strong>{x.dados.nome}</strong>
+                  <span className="small muted">{[x.dados.genero, ...(x.dados.usos || []).slice(0, 2)].join(' · ')}</span>
+                  {tocandoId === x.id && <span className="small ok">● no toca-fitas</span>}
                 </div>
-                <button type="button" className="musica-tirar" aria-label={`Tirar ${x.dados.nome} da biblioteca`} onClick={() => { lib.apagar(x.id); toast(`Tirei "${x.dados.nome}"`, { label: 'Desfazer', run: () => { lib.criar(x.dados); } }); }}>×</button>
+                <button type="button" className="fita-tirar" aria-label={`Tirar ${x.dados.nome} da estante`} onClick={() => { lib.apagar(x.id); toast(`Tirei "${x.dados.nome}"`, { label: 'Desfazer', run: () => { lib.criar(x.dados); } }); }}>×</button>
               </div>
             ))}
           </div>
         </>
       )}
-
-      {lib.itens.length === 0 || addAberto ? (
-        <form className="col" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); const r = await adicionar(links.split(/\s+/)); if (r.length) { setLinks(''); setAddAberto(false); if (!m.ativo) tocarItem(r[0]); } }}>
-          <span className="small muted">Cole um ou vários links (um por linha). A IA organiza sozinha.</span>
-          <textarea className="input" rows={2} value={links} onChange={(e) => setLinks(e.target.value)} placeholder="https://music.youtube.com/playlist?list=…" />
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn primary principal" disabled={!links.trim() || lendo}>{lendo ? '✦ Lendo os links…' : '✦ Guardar na biblioteca'}</button>
-            {lib.itens.length > 0 && <button type="button" className="btn ghost" onClick={() => setAddAberto(false)}>Cancelar</button>}
-          </div>
-          <a className="small" href="https://music.youtube.com/library/playlists" target="_blank" rel="noreferrer">Abrir o YouTube Music para copiar o link ›</a>
-        </form>
-      ) : <button type="button" className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setAddAberto(true)}>+ Adicionar música ou playlist</button>}
     </section>
+  );
+}
+
+const CORES: Record<string, string> = { Jazz: '#C99A3A', 'Lo-fi': '#8C7AA8', Clássica: '#A88B6E', Ambiente: '#6E8FB0', Natureza: '#5E8C73', Piano: '#7A8794', Pop: '#D07A8C', Rock: '#B5574B', Eletrônica: '#4F8FA8', MPB: '#C8834B', Sertanejo: '#A87C4F', Funk: '#C2577E', Gospel: '#8FA05A', 'Hip-hop': '#6B6B8C', 'Trilha sonora': '#5D7A8C', Podcast: '#8A93A6' };
+export const corFita = (g: string) => CORES[g] || '#7E8C84';
+
+// Desenho de uma fita cassete. Os rolos giram quando o toca-fitas está tocando.
+function Fita({ cor, nome, emoji, capa, progresso = 50, pequena = false }: { cor: string; nome: string; emoji: string; capa?: string; progresso?: number; pequena?: boolean }) {
+  const esq = 14 - (progresso / 100) * 6, dir = 8 + (progresso / 100) * 6; // fita passa de um rolo para o outro
+  const id = `capa-${Math.abs([...nome].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % 100000}`;
+  return (
+    <svg className={`fita ${pequena ? 'pequena' : ''}`} viewBox="0 0 240 152" role="img" aria-label={`Fita ${nome}`}>
+      <defs><clipPath id={id}><rect x="26" y="16" width="188" height="44" rx="6" /></clipPath></defs>
+      <rect x="2" y="2" width="236" height="148" rx="14" fill="#2F3432" />
+      <rect x="10" y="10" width="220" height="104" rx="9" fill={cor} />
+      <rect x="26" y="16" width="188" height="44" rx="6" fill="#FBF7EF" />
+      {capa && <image href={capa} x="26" y="16" width="60" height="44" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id})`} />}
+      <text x={capa ? 94 : 36} y="35" fontSize="15" fontWeight="800" fill="#2C3430">{emoji} {nome.length > (capa ? 14 : 20) ? nome.slice(0, capa ? 13 : 19) + '…' : nome}</text>
+      <line x1={capa ? 94 : 36} y1="46" x2="204" y2="46" stroke="#D9D2C5" strokeWidth="1.5" />
+      <line x1={capa ? 94 : 36} y1="53" x2="204" y2="53" stroke="#D9D2C5" strokeWidth="1.5" />
+      <rect x="58" y="68" width="124" height="38" rx="19" fill="#1E2220" />
+      <rect x="92" y="72" width="56" height="30" rx="4" fill="#3A2F27" opacity=".9" />
+      <g className="rolo" style={{ transformOrigin: '80px 87px' }}>
+        <circle cx="80" cy="87" r={esq + 4} fill="#5A4636" />
+        <circle cx="80" cy="87" r="9" fill="#F3EDE4" />
+        {[0, 60, 120].map((a) => <rect key={a} x="78.5" y="79" width="3" height="16" fill="#2F3432" transform={`rotate(${a} 80 87)`} />)}
+      </g>
+      <g className="rolo" style={{ transformOrigin: '160px 87px' }}>
+        <circle cx="160" cy="87" r={dir + 4} fill="#5A4636" />
+        <circle cx="160" cy="87" r="9" fill="#F3EDE4" />
+        {[0, 60, 120].map((a) => <rect key={a} x="158.5" y="79" width="3" height="16" fill="#2F3432" transform={`rotate(${a} 160 87)`} />)}
+      </g>
+      <path d="M52 150 L66 122 H174 L188 150 Z" fill="#3B403D" />
+      {[84, 120, 156].map((x) => <circle key={x} cx={x} cy="137" r="4" fill="#1E2220" />)}
+      <circle cx="20" cy="138" r="4" fill="#4A504C" /><circle cx="220" cy="138" r="4" fill="#4A504C" />
+    </svg>
   );
 }

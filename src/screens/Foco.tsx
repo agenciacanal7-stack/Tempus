@@ -137,8 +137,6 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             ) : <div className="muted">{t.sessionStart ? `Sessão de ${sessionMin} min até agora.` : 'Tudo tranquilo.'}</div>}
           </section>
 
-          <MusicaFoco />
-
           <EstatisticasFoco sessoes={sessoes.itens.map((x) => x.dados)} />
 
           <section className="card col" aria-label="Pausas boas">
@@ -155,6 +153,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
           </section>
         </div>
       </div>
+      <MusicaFoco />
     </>
   );
 }
