@@ -32,7 +32,6 @@ const SCHEMA = {
         required: ['titulo', 'data', 'hora', 'duracao_min', 'repetir', 'essencial', 'notas', 'sugerido'],
       },
     },
-  },
     plano: { type: 'STRING', description: 'Explicação curta (2 a 4 frases, tom calmo) de como você encaixou as tarefas na agenda e por quê.' },
   },
   required: ['transcricao', 'tarefas', 'plano'],
