@@ -160,7 +160,7 @@ export function MusicaFoco() {
           )}
           <div className="estante">
             {visiveis.map((x) => (
-              <div key={x.id} data-linha={x.id} className={`fita-cartao ${tocandoId === x.id ? 'no-deck' : ''}`}>
+              <div key={x.id} data-linha={x.id} className={`fita-cartao ${m.ativo && tocandoId === x.id ? 'no-deck' : ''}`}>
                 <button type="button" className="fita-botao" onPointerDown={(e) => aoApertar(e, x.id)} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onContextMenu={(e) => e.preventDefault()}
                   onClick={() => { if (segurar.current?.ok) { segurar.current = null; return; } tocarItem(x.id, x.dados); }} aria-label={`Tocar a fita ${x.dados.nome}`} title="Toque para tocar ou arraste até o toca-fitas">
                   <Fita cor={corFita(x.dados.genero)} nome={x.dados.nome} emoji={x.dados.emoji} capa={x.dados.capa} pequena />
@@ -180,7 +180,7 @@ export function MusicaFoco() {
                     </span>
                   )}
                   <span className="small muted">{[x.dados.genero, ...(x.dados.usos || []).slice(0, 2)].join(' · ')}</span>
-                  {tocandoId === x.id && <span className="small ok">● no toca-fitas</span>}
+                  {m.ativo && tocandoId === x.id && <span className="small ok">● no toca-fitas</span>}
                 </div>
                 <button type="button" className="fita-tirar" aria-label={`Tirar ${x.dados.nome} da estante`} onClick={() => { lib.apagar(x.id); toast(`Tirei "${x.dados.nome}"`, { label: 'Desfazer', run: () => { lib.criar(x.dados); } }); }}>×</button>
               </div>
