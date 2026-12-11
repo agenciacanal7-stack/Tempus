@@ -197,7 +197,7 @@ export const corFita = (g: string) => CORES[g] || '#7E8C84';
 
 // Desenho de uma fita cassete. Os rolos giram quando o toca-fitas está tocando.
 function Fita({ cor, nome, emoji, capa, progresso = 50, pequena = false }: { cor: string; nome: string; emoji: string; capa?: string; progresso?: number; pequena?: boolean }) {
-  const esq = 14 - (progresso / 100) * 6, dir = 8 + (progresso / 100) * 6; // fita passa de um rolo para o outro
+  const esq = 15 - (progresso / 100) * 7, dir = 8 + (progresso / 100) * 7; // fita passa de um rolo para o outro
   const id = `capa-${Math.abs([...nome].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % 100000}`;
   return (
     <svg className={`fita ${pequena ? 'pequena' : ''}`} viewBox="0 0 240 152" role="img" aria-label={`Fita ${nome}`}>
@@ -219,9 +219,9 @@ function Fita({ cor, nome, emoji, capa, progresso = 50, pequena = false }: { cor
         const fs = maior <= cabe ? 14 : Math.max(8, Math.floor((14 * cabe) / maior));
         return <text x={x} y={ls.length > 1 ? 33 : 42} fontSize={fs} fontWeight="800" fill="#2C3430">{ls.map((l, i) => <tspan key={i} x={x} dy={i ? fs + 3 : 0}>{l}</tspan>)}</text>;
       })()}
-      <rect x="58" y="68" width="124" height="38" rx="19" fill="#1E2220" />
+      <rect x="58" y="68" width="124" height="38" rx="19" fill="#2B2724" />
       <rect x="92" y="72" width="56" height="30" rx="4" fill="#3A2F27" opacity=".9" />
-      <line className="fita-fio" x1="80" y1={87 + esq + 4} x2="160" y2={87 + dir + 4} stroke="#4A3A2C" strokeWidth="2" strokeDasharray="4 3" />
+      <line className="fita-fio" x1="80" y1={87 + esq + 4} x2="160" y2={87 + dir + 4} stroke="#7A5236" strokeWidth="2.2" strokeDasharray="4 3" />
       <Rolo cx={80} r={esq + 4} />
       <Rolo cx={160} r={dir + 4} />
       <path d="M52 150 L66 122 H174 L188 150 Z" fill="#3B403D" />
@@ -236,9 +236,9 @@ function Rolo({ cx, r }: { cx: number; r: number }) {
   const cy = 87;
   return (
     <g className="rolo" style={{ transformOrigin: `${cx}px ${cy}px`, ['--dur' as string]: `${(0.9 + r * 0.09).toFixed(2)}s` }}>
-      <circle cx={cx} cy={cy} r={r} fill="#4A3628" />
-      {[0.55, 0.75, 0.92].map((k) => <circle key={k} cx={cx} cy={cy} r={r * k} fill="none" stroke="#5E4634" strokeWidth="0.8" />)}
-      <path d={`M${cx} ${cy - r + 1.5} A${r - 1.5} ${r - 1.5} 0 0 1 ${cx + r * 0.55} ${cy - r * 0.78}`} fill="none" stroke="#7A5C44" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r={r} fill="#7A5236" />
+      {[0.55, 0.75, 0.92].map((k) => <circle key={k} cx={cx} cy={cy} r={r * k} fill="none" stroke="#94694A" strokeWidth="0.9" />)}
+      <path d={`M${cx} ${cy - r + 1.5} A${r - 1.5} ${r - 1.5} 0 0 1 ${cx + r * 0.55} ${cy - r * 0.78}`} fill="none" stroke="#B88A63" strokeWidth="1.6" strokeLinecap="round" />
       <circle cx={cx} cy={cy} r="9.5" fill="#F3EDE4" />
       {[0, 60, 120, 180, 240, 300].map((ang) => <rect key={ang} x={cx - 1.4} y={cy - 9.5} width="2.8" height="3.2" rx=".6" fill="#2F3432" transform={`rotate(${ang} ${cx} ${cy})`} />)}
       <circle cx={cx} cy={cy} r="3.2" fill="#2F3432" />
