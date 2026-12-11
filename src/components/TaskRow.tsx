@@ -7,6 +7,7 @@ import { fmtDuration, shortDate } from '../dates';
 import { quebrarLinhas } from '../linhas';
 import { listaVisual } from '../listas';
 import { ContinuarDepois, useProgresso } from './ContinuarDepois';
+import { EstenderTempo } from './EstenderTempo';
 import { useItensCompartilhado } from '../itens';
 import { fator, type Tempo } from '../estimativa';
 import { ymd } from '../dates';
@@ -27,6 +28,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
   const { completeTask, reopenTask, updateTask } = useTempus();
   const [edit, setEdit] = useState(false);
   const [continuar, setContinuar] = useState(false);
+  const [estender, setEstender] = useState(false);
   const prog = useProgresso(task.id);
   // Deslizar no celular: direita conclui, esquerda abre "Continuar depois".
   const [dx, setDx] = useState(0);
@@ -112,16 +114,17 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
         )}
       </div>
       {!done && task.kind !== 'nota' && <TimerTarefa task={task} onFim={async () => { const pts = await completeTask(task); toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) }); }} />}
-      <MenuTarefa task={task} onEdit={() => setEdit(true)} onContinuar={done ? undefined : () => setContinuar(true)} />
+      <MenuTarefa task={task} onEdit={() => setEdit(true)} onContinuar={done ? undefined : () => setContinuar(true)} onEstender={done ? undefined : () => setEstender(true)} />
       {edit && <TaskEditor task={task} onClose={() => setEdit(false)} />}
       {continuar && <ContinuarDepois task={task} onClose={() => setContinuar(false)} />}
+      {estender && <EstenderTempo task={task} onClose={() => setEstender(false)} />}
     </div>
     </div>
   );
 }
 
 // Menu "⋯" curto: Continuar depois, Editar, Guardar (arquivar / não farei), Apagar.
-export function MenuTarefa({ task, onEdit, onContinuar }: { task: Task; onEdit: () => void; onContinuar?: () => void }) {
+export function MenuTarefa({ task, onEdit, onContinuar, onEstender }: { task: Task; onEdit: () => void; onContinuar?: () => void; onEstender?: () => void }) {
   const { setStatus, deleteTask, addTask } = useTempus();
   const [guardarAberto, setGuardarAberto] = useState(false);
   const [aberto, setAberto] = useState(false);
@@ -154,8 +157,9 @@ export function MenuTarefa({ task, onEdit, onContinuar }: { task: Task; onEdit: 
       {aberto && (
         <div className="menu" role="menu">
           {onContinuar && <button type="button" role="menuitem" onClick={() => { setAberto(false); onContinuar(); }}>◐ Continuar depois</button>}
+          {onEstender && <button type="button" role="menuitem" onClick={() => { setAberto(false); onEstender(); }}>⏱️ Estender o tempo</button>}
           <button type="button" role="menuitem" onClick={() => { setAberto(false); onEdit(); }}>✏️ Editar</button>
-          {!guardarAberto ? <button type="button" role="menuitem" onClick={() => setGuardarAberto(true)}>🗂️ Guardar…</button> : <>
+          {!guardarAberto ? <button type="button" role="menuitem" onClick={() => setGuardarAberto(true)}>🗂️ Guardar ▸</button> : <>
             <button type="button" role="menuitem" className="sub" onClick={() => guardar('arquivada')}>🗂️ Arquivar (ver depois)</button>
             <button type="button" role="menuitem" className="sub" onClick={() => guardar('nao_farei')}>🙅 Não vou fazer</button>
           </>}

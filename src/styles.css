@@ -272,9 +272,9 @@ html[data-humor="pesado"] body { background: linear-gradient(180deg, color-mix(i
 .semana-dia.hoje, .mes-dia.hoje { border-color: var(--primary); }
 .semana-dia.sobre, .mes-dia.sobre { background: var(--soft); border-style: dashed; border-color: var(--primary); }
 .semana-topo { display: flex; gap: 6px; align-items: baseline; }
-.chip-tarefa { all: unset; cursor: grab; display: block; background: var(--soft); border-left: 4px solid var(--primary); border-radius: 8px; padding: 5px 8px; font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.chip-tarefa { all: unset; cursor: grab; display: block; background: var(--soft); border-left: 4px solid var(--primary); border-radius: 8px; padding: 5px 8px; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
 .chip-tarefa:active { cursor: grabbing; }
-.chip-evento { font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chip-evento { font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; color: var(--muted); overflow-wrap: anywhere; }
 .mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .mes-cab { text-align: center; font-weight: 700; }
 .mes-dia { background: var(--card); border-radius: 14px; padding: 6px; min-height: 96px; display: flex; flex-direction: column; gap: 4px; border: 2px solid transparent; overflow: hidden; }
@@ -399,3 +399,18 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .hoje-blocos { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
 .hoje-proximo { border-left: 4px solid var(--primary); }
 @media (max-width: 760px) { .hoje-blocos { grid-template-columns: 1fr; } }
+
+/* Nunca cortar texto de botão: quebra a linha em vez de esconder */
+.btn, .tag, .menu button, .segmentos button, .tabbar button, .nav button { white-space: normal; overflow: visible; text-overflow: clip; height: auto; overflow-wrap: break-word; text-align: center; }
+.menu button, .nav button { text-align: left; }
+.grade-opcoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.ia-abas { flex-wrap: wrap; }
+.ia-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.ia-cartao { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 18px; background: var(--card); border: 2px solid transparent; }
+.ia-cartao:hover { border-color: var(--line); }
+.ia-cartao:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.ia-cartao.on { border-color: var(--primary); }
+.ia-cartao-icone { font-size: 26px; }
+.ia-cartao-nome { font-weight: 800; font-size: 17px; }
+.ia-cartao-faz { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.ia-area { border-left: 4px solid var(--primary); }

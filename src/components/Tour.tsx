@@ -4,7 +4,7 @@ import { useTempus } from '../store';
 import { MascoteSVG, useMascote } from './Mascote';
 
 const PASSOS = [
-  { tela: 'agora', titulo: 'Agora', texto: 'Aqui fica só a próxima coisa. Se travar, o botão "Preciso de…" ajuda.' },
+  { tela: 'agora', titulo: 'Agora', texto: 'Aqui fica só a próxima coisa. Se travar, o botão "Preciso de ajuda" mostra caminhos.' },
   { tela: 'hoje', titulo: 'Hoje', texto: 'O plano do dia em 3 partes, sempre na mesma ordem: Próximo, Lista e Agenda.' },
   { tela: 'tarefas', titulo: 'Tarefas', texto: 'Tudo o que você anotou, em listas. Toque numa tarefa para editar.' },
   { tela: 'ia', titulo: 'Assistente', texto: 'A IA planeja, destrava e conversa com você. Ela só sugere: quem decide é você.' },

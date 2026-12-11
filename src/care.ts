@@ -24,11 +24,11 @@ export function useCare() {
   let pending: Care | null = null;
 
   if (Date.now() >= snoozeUntil) {
-    for (const r of settings.remedios || []) { for (const t of r.horarios) if (t <= now && !checked.includes(`remedio-${r.nome}@${t}`)) { pending = { kind: `remedio-${r.nome}@${t}`, text: `Hora do remédio: ${r.nome}${r.dose ? ` (${r.dose})` : ''}.`, doneLabel: 'Tomei' }; break; } if (pending) break; }
-    if (!pending) for (const t of times(settings.meal_times)) if (t <= now && !checked.includes(`comida-${t}`)) { pending = { kind: `comida-${t}`, text: 'Hora de comer alguma coisa.', doneLabel: 'Comi' }; break; }
+    for (const r of settings.remedios || []) { for (const t of r.horarios) if (t <= now && !checked.includes(`remedio-${r.nome}@${t}`)) { pending = { kind: `remedio-${r.nome}@${t}`, text: `Hora do remédio: ${r.nome}${r.dose ? ` (${r.dose})` : ''}.`, doneLabel: 'Já tomei' }; break; } if (pending) break; }
+    if (!pending) for (const t of times(settings.meal_times)) if (t <= now && !checked.includes(`comida-${t}`)) { pending = { kind: `comida-${t}`, text: 'Hora de comer alguma coisa.', doneLabel: 'Já comi' }; break; }
     if (!pending && settings.water_every_min > 0) {
       const last = Number(localStorage.getItem('tempus.agua') || 0);
-      if (Date.now() - last > settings.water_every_min * 60000) pending = { kind: 'agua', text: 'Hora de beber água.', doneLabel: 'Bebi' };
+      if (Date.now() - last > settings.water_every_min * 60000) pending = { kind: 'agua', text: 'Hora de beber água.', doneLabel: 'Já bebi' };
     }
   }
 

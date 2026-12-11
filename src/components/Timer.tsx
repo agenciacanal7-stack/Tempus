@@ -59,3 +59,11 @@ export function TimerTarefa({ task, onFim }: { task: Task; onFim: () => void }) 
     </div>
   );
 }
+
+// Dá mais tempo para um timer que está rodando (ou já acabou).
+export function estenderTimer(id: string, minutos: number) {
+  const e = ler(id); if (!e) return false;
+  localStorage.removeItem(`${chave(id)}.fim`);
+  gravar(id, { ...e, dur: e.dur + minutos * 60 });
+  return true;
+}

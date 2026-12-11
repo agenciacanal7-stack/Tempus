@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
 import { SaidaDeCasa } from './Rotinas';
 import { ContinuarDepois, useProgresso } from '../components/ContinuarDepois';
+import { EstenderTempo } from '../components/EstenderTempo';
 import { abrirCheckIn } from '../components/CheckIn';
 import { Ninho } from '../components/Ninho';
 import { MascoteFala, useMascote } from '../components/Mascote';
@@ -42,6 +43,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const done = doneToday(tasks);
 
   const prog = useProgresso(now?.id || '');
+  const [estender, setEstender] = useState(false);
   const [continuar, setContinuar] = useState(false);
   const [socorro, setSocorro] = useState(false);
   const [fora, setFora] = useState(false);
@@ -69,7 +71,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         {now ? (
           <>
             <h1 className="agora-titulo">{now.title}</h1>
-            <div className="muted" style={{ fontSize: 18 }}>{now.first_step ? (now.first_step.startsWith('Continuar de:') ? `▸ ${now.first_step}` : `Primeiro passo: ${now.first_step}`) : 'Qual o primeiro passo? Se travar, toque em "Preciso de…".'}</div>
+            <div className="muted" style={{ fontSize: 18 }}>{now.first_step ? (now.first_step.startsWith('Continuar de:') ? `▸ ${now.first_step}` : `Primeiro passo: ${now.first_step}`) : 'Qual o primeiro passo? Se travar, toque em "Preciso de ajuda".'}</div>
             <div className="row" style={{ gap: 8 }}>
               {prog && <span className="chip">◐ {prog.dados.pct}% feito</span>}
               {now.minutes ? <span className="chip">{fmtDuration(now.minutes)}</span> : null}
@@ -84,6 +86,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
             </div>
             <div className="row" style={{ gap: 6 }}>
               <button className="btn ghost pequeno" onClick={() => go('foco', now.id)}>▶ Começar foco</button>
+              <button className="btn ghost pequeno" onClick={() => setEstender(true)}>⏱️ Estender o tempo</button>
               <button className="btn ghost pequeno" onClick={() => setCheia(true)}>⛶ Tela cheia</button>
             </div>
           </>
@@ -93,7 +96,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       </section>
 
       <div className="row" style={{ gap: 8 }}>
-        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}>🆘 Preciso de…</button>
+        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}>🆘 Preciso de ajuda {socorro ? '▴' : '▾'}</button>
         {badDay && <span className="chip">🌧️ Dia ruim ativo</span>}
       </div>
       {socorro && (
@@ -104,16 +107,17 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
       <div className="linha-discreta">
         <span>⏭️ Depois: {next.length ? next.map((t) => t.title).join(' · ') : 'nada na fila'}</span>
-        <button className="btn link" onClick={() => go('hoje')}>ver o dia</button>
+        <button className="btn link" onClick={() => go('hoje')}>Ver o dia ›</button>
         <span>✓ Feito hoje: <b>{done.length}</b></span>
         {fora ? (
           <form className="row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (!unplanned.trim()) return; await logUnplanned(unplanned.trim()); setUnplanned(''); setFora(false); toast('Registrado! +5 XP'); }}>
             <input autoFocus className="input" style={{ minHeight: 38, padding: '6px 10px', width: 220 }} placeholder="O que você fez?" value={unplanned} onChange={(e) => setUnplanned(e.target.value)} />
           </form>
-        ) : <button className="btn link" onClick={() => setFora(true)}>+ fiz algo fora do plano</button>}
-        {care.pending && <span>💧 {care.pending.text} <button className="btn link" onClick={care.done}>{care.pending.doneLabel}</button></span>}
+        ) : <button className="btn link" onClick={() => setFora(true)}>+ Fiz algo fora do plano</button>}
+        {care.pending && <span>💧 {care.pending.text} <button className="btn link" onClick={care.done}>✓ {care.pending.doneLabel}</button></span>}
       </div>
 
+      {estender && now && <EstenderTempo task={now} onClose={() => setEstender(false)} />}
       {continuar && now && <ContinuarDepois task={now} onClose={() => setContinuar(false)} />}
       {cheia && <UmaPorVez fila={queue} onFechar={() => setCheia(false)} />}
       {piloto && <UmaPorVez fila={[...pool].sort((a, b) => rank(a) - rank(b))} piloto onFechar={() => setPiloto(false)} />}
