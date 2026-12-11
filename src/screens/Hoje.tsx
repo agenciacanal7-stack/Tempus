@@ -2,12 +2,13 @@ import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store
 import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
+import { Cuidados } from '../components/Cuidados';
 import { toast } from '../components/Toast';
 import { longDate, today, tomorrow } from '../dates';
 
 export function Hoje() {
   const { tasks, settings, badDay, postpone, events, google } = useTempus();
-  const list = todayTasks(tasks, badDay);
+  const list = todayTasks(tasks, badDay).filter((t) => !(t.tags || []).includes('cuidado'));
   const late = lateTasks(tasks);
   const done = doneToday(tasks);
   const limit = settings.daily_limit;
@@ -56,7 +57,8 @@ export function Hoje() {
           <div>{list.length ? list.map((t) => <TaskRow key={t.id} task={t} />) : <div className="muted" style={{ padding: '8px 0' }}>Nada para hoje. Anote acima ou aproveite.</div>}</div>
         </section>
 
-        <section className="card col" style={{ flex: '2 1 260px', minWidth: 0 }} aria-label="Horários de hoje">
+        <div className="col" style={{ flex: '2 1 280px', minWidth: 0, gap: 20 }}>
+        <section className="card col" aria-label="Horários de hoje">
           <h2 className="h2">Horários</h2>
           <div className="small">{google.connected ? (google.error ? <span className="warn">Google Agenda com problema. Veja em Ajustes.</span> : <span className="ok">● Google Agenda conectado</span>) : <span className="muted">Conecte o Google Agenda em Ajustes.</span>}</div>
           {timed.length ? timed.map((t) => (
@@ -66,6 +68,8 @@ export function Hoje() {
             </div>
           )) : <div className="muted">Nada com horário hoje.</div>}
         </section>
+        <Cuidados />
+        </div>
       </div>
 
       <section className="card row" aria-label="Feito hoje">

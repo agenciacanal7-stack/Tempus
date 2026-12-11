@@ -4,6 +4,7 @@ import { enablePush, pushActive, pushSupported, testPush } from '../push';
 import { dictationSupported } from '../components/Mic';
 import { useTempus } from '../store';
 import { PALETTES, THEME_NAMES, type Mode, type ThemeId } from '../themes';
+import { intervaloAgua } from '../cuidados';
 import { Help } from '../components/Help';
 import { askPermission, canNotify, notify } from '../notify';
 import { supabase } from '../supabase';
@@ -79,9 +80,29 @@ export function Ajustes() {
       </section>
 
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Cuidados</h2><Help label="Como funcionam os cuidados?">Lembretes gentis de água, remédio e comida. Para desligar a água, coloque 0. Horários separados por vírgula, como 08:00, 20:00.</Help></div>
-        <label className="row">Água a cada <input className="input" style={{ width: 90 }} type="number" min={0} value={settings.water_every_min} onChange={(e) => saveSettings({ water_every_min: Math.max(0, Number(e.target.value) || 0) })} /> min</label>
-        <label className="col">Remédio nos horários<input className="input" value={settings.meds_times} onChange={(e) => saveSettings({ meds_times: e.target.value })} placeholder="08:00, 20:00" /></label>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Água</h2><Help label="Como funciona a meta de água?">Escolha quanto quer beber no dia e o tamanho do seu copo. O Tempus divide os lembretes entre 8h e 22h e para de avisar quando você bate a meta.</Help></div>
+        <div className="row" style={{ gap: 12 }}>
+          <label className="row">Meta do dia <input className="input" style={{ width: 100 }} type="number" min={0} step={250} value={settings.agua_meta_ml} onChange={(e) => { const m = Math.max(0, Number(e.target.value) || 0); saveSettings({ agua_meta_ml: m, water_every_min: m ? intervaloAgua(m, settings.agua_copo_ml) : 0 }); }} /> ml</label>
+          <label className="row">Copo de <input className="input" style={{ width: 90 }} type="number" min={50} step={50} value={settings.agua_copo_ml} onChange={(e) => { const c = Math.max(50, Number(e.target.value) || 250); saveSettings({ agua_copo_ml: c, water_every_min: settings.agua_meta_ml ? intervaloAgua(settings.agua_meta_ml, c) : 0 }); }} /> ml</label>
+        </div>
+        <div className="small muted">{settings.agua_meta_ml ? `Aviso a cada ${settings.water_every_min} min, das 8h às 22h. Coloque 0 na meta para desligar.` : 'Lembretes de água desligados.'}</div>
+      </section>
+
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Remédios</h2><Help label="Como funcionam os remédios?">Cadastre cada remédio com a dose e os horários. Eles aparecem separados em Hoje, com o botão Tomei, e o Tempus avisa na hora.</Help></div>
+        {(settings.remedios || []).map((r, i) => (
+          <div key={i} className="remedio-ed">
+            <input className="input" value={r.nome} placeholder="Nome do remédio" aria-label="Nome do remédio" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, nome: e.target.value } : x)) })} />
+            <input className="input" value={r.dose} placeholder="Dose (ex.: 10 mg)" aria-label="Dose" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, dose: e.target.value } : x)) })} />
+            <input className="input" value={r.horarios.join(', ')} placeholder="08:00, 20:00" aria-label="Horários" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, horarios: e.target.value.split(',').map((h) => h.trim()).filter((h) => /^\d{1,2}:\d{2}$/.test(h)).map((h) => h.padStart(5, '0')) } : x)) })} />
+            <button type="button" className="btn link" onClick={() => saveSettings({ remedios: settings.remedios.filter((_, k) => k !== i) })}>Tirar</button>
+          </div>
+        ))}
+        <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => saveSettings({ remedios: [...(settings.remedios || []), { nome: '', dose: '', horarios: ['08:00'] }] })}>+ Adicionar remédio</button>
+      </section>
+
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Comida</h2><Help label="Lembrete de comer">Horários separados por vírgula, como 12:30, 19:30. Deixe vazio para desligar.</Help></div>
         <label className="col">Comer nos horários<input className="input" value={settings.meal_times} onChange={(e) => saveSettings({ meal_times: e.target.value })} placeholder="12:30, 19:30" /></label>
       </section>
 

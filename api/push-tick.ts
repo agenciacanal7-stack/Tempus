@@ -37,13 +37,24 @@ export default async function handler(req: { headers: Record<string, string | un
     }
 
     const { data: st } = await db.from('settings').select('*').eq('user_id', userId).maybeSingle();
-    const s = st || { meds_times: '08:00', meal_times: '12:30, 19:30', water_every_min: 90 };
-    for (const t of list(s.meds_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `remedio-${t}`, title: 'Cuidado', body: 'Hora do remédio.' }); }
+    const s = st || { meds_times: '', meal_times: '12:30, 19:30', water_every_min: 105, remedios: [], agua_meta_ml: 2000, agua_copo_ml: 250 };
+    const { data: logs } = await db.from('cuidados_log').select('tipo,ref,ml').eq('user_id', userId).eq('dia', now.date);
+    const tomados = new Set((logs || []).filter((l) => l.tipo === 'remedio').map((l) => l.ref));
+    const remedios = (Array.isArray(s.remedios) ? s.remedios : []) as { nome: string; dose?: string; horarios: string[] }[];
+    for (const r of remedios) for (const h of r.horarios || []) {
+      const key = `${r.nome}@${h}`;
+      const d = now.min - toMin(h);
+      if (d >= 0 && d <= 2 && !tomados.has(key)) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Tomei no Tempus.` });
+      if (d >= 30 && d <= 32 && !tomados.has(key)) msgs.push({ key: `remedio2-${key}`, title: '💊 Lembrete gentil', body: `Já tomou ${r.nome}? Se sim, marque no Tempus.` });
+    }
     for (const t of list(s.meal_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `comida-${t}`, title: 'Cuidado', body: 'Hora de comer alguma coisa.' }); }
+    const meta = Number(s.agua_meta_ml) || 0;
+    const bebido = (logs || []).filter((l) => l.tipo === 'agua').reduce((a, l) => a + (Number(l.ml) || 0), 0);
     const w = Number(s.water_every_min) || 0;
-    if (w > 0 && now.min >= 8 * 60 && now.min <= 22 * 60) {
+    if (meta > 0 && bebido < meta && w > 0 && now.min >= 8 * 60 && now.min <= 22 * 60) {
       const slot = Math.floor((now.min - 8 * 60) / w);
-      if (slot > 0 && (now.min - 8 * 60) % w <= 2) msgs.push({ key: `agua-${slot}`, title: 'Cuidado', body: 'Hora de beber água.' });
+      const falta = ((meta - bebido) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+      if (slot > 0 && (now.min - 8 * 60) % w <= 2) msgs.push({ key: `agua-${slot}`, title: '💧 Hora da água', body: `Um copo agora. Faltam ${falta} L para a meta de hoje.` });
     }
 
     for (const m of msgs) {

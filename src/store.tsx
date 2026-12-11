@@ -33,6 +33,7 @@ export type Task = {
 };
 
 export type Subtarefa = { t: string; done: boolean };
+export type Remedio = { nome: string; dose: string; horarios: string[] };
 export type Prioridade = 'essencial' | 'importante' | 'normal' | 'pode_esperar';
 export const PRIORIDADES: { id: Prioridade; nome: string; cor: string }[] = [
   { id: 'essencial', nome: 'Essencial', cor: '#C8664C' },
@@ -51,11 +52,14 @@ export type Settings = {
   meds_times: string;
   meal_times: string;
   sounds: boolean;
+  remedios: Remedio[];
+  agua_meta_ml: number;
+  agua_copo_ml: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'calma', mode: 'claro', auto_mode: true, daily_limit: 5, hyperfocus_min: 120,
-  water_every_min: 90, meds_times: '08:00', meal_times: '12:30, 19:30', sounds: true,
+  water_every_min: 105, meds_times: '08:00', meal_times: '12:30, 19:30', sounds: true, remedios: [], agua_meta_ml: 2000, agua_copo_ml: 250,
 };
 
 type XpEvent = { points: number; reason: string; created_at: string };

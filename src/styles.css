@@ -116,3 +116,17 @@ h1, h2, h3 { margin: 0; }
 .subs button.caixinha { border: 2px solid var(--line); width: 18px; height: 18px; border-radius: 6px; padding: 0; }
 .subs button.caixinha.ok { background: var(--primary); border-color: var(--primary); }
 .nota-icone { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+/* Cuidados */
+.cuidados { gap: 18px; }
+.cuidado-bloco { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.cuidado-titulo { font-weight: 800; }
+.copos { display: flex; flex-wrap: wrap; gap: 6px; }
+.copos span { width: 22px; height: 28px; border: 2px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; position: relative; overflow: hidden; transition: background-color .6s ease; }
+.copos span.cheio { background: linear-gradient(180deg, transparent 18%, #7FB3D5 18%); border-color: #7FB3D5; }
+.doses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.doses li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--soft); }
+.doses li.agora { box-shadow: inset 3px 0 0 var(--primary); }
+.doses li.tomado { opacity: .7; }
+.dose-hora { font-weight: 800; font-variant-numeric: tabular-nums; width: 46px; }
+.remedio-ed { display: grid; grid-template-columns: 2fr 1fr 1.4fr auto; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .remedio-ed { grid-template-columns: 1fr 1fr; } .remedio-ed input:first-child { grid-column: 1 / -1; } }

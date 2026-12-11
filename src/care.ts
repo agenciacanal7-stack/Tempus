@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useTempus } from './store';
 import { notify, once } from './notify';
 import { pushOn } from './push';
+import { supabase } from './supabase';
+import { ymd } from './dates';
 
 export type Care = { kind: string; text: string; doneLabel: string };
 
@@ -22,7 +24,7 @@ export function useCare() {
   let pending: Care | null = null;
 
   if (Date.now() >= snoozeUntil) {
-    for (const t of times(settings.meds_times)) if (t <= now && !checked.includes(`remedio-${t}`)) { pending = { kind: `remedio-${t}`, text: 'Hora do remédio.', doneLabel: 'Tomei' }; break; }
+    for (const r of settings.remedios || []) { for (const t of r.horarios) if (t <= now && !checked.includes(`remedio-${r.nome}@${t}`)) { pending = { kind: `remedio-${r.nome}@${t}`, text: `Hora do remédio: ${r.nome}${r.dose ? ` (${r.dose})` : ''}.`, doneLabel: 'Tomei' }; break; } if (pending) break; }
     if (!pending) for (const t of times(settings.meal_times)) if (t <= now && !checked.includes(`comida-${t}`)) { pending = { kind: `comida-${t}`, text: 'Hora de comer alguma coisa.', doneLabel: 'Comi' }; break; }
     if (!pending && settings.water_every_min > 0) {
       const last = Number(localStorage.getItem('tempus.agua') || 0);
@@ -40,6 +42,9 @@ export function useCare() {
     if (!pending) return;
     if (pending.kind === 'agua') localStorage.setItem('tempus.agua', String(Date.now()));
     else localStorage.setItem(dayKey(), JSON.stringify([...checked, pending.kind]));
+    if (pending.kind === 'agua') await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'agua', ml: settings.agua_copo_ml || 250 });
+    else if (pending.kind.startsWith('remedio-')) await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'remedio', ref: pending.kind.slice(8) });
+    window.dispatchEvent(new Event('tempus-cuidados'));
     await addXp(2, 'Me cuidei');
     setTick((t) => t + 1);
   };
