@@ -27,6 +27,14 @@ export function MusicaFoco() {
   const [arrastando, setArrastando] = useState<number | null>(null);
   const [aleatorio, setAleatorio] = useState(false);
   const [addAberto, setAddAberto] = useState(false);
+  const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null);
+  const renomear = async () => {
+    if (!editando) return;
+    const i = lib.itens.find((x) => x.id === editando.id);
+    const nome = editando.nome.trim();
+    if (i && nome && nome !== i.dados.nome) { await lib.salvar(i.id, { ...i.dados, nome }); toast(`Fita renomeada: "${nome}"`); }
+    setEditando(null);
+  };
 
   const adicionar = async (lista: string[]) => {
     const novos = lista.map((x) => x.trim()).filter((x) => /youtu/.test(x) && !lib.itens.some((i) => i.dados.link === x));
@@ -158,7 +166,17 @@ export function MusicaFoco() {
                   <Fita cor={corFita(x.dados.genero)} nome={x.dados.nome} emoji={x.dados.emoji} capa={x.dados.capa} pequena />
                 </button>
                 <div className="fita-texto">
-                  <strong>{x.dados.nome}</strong>
+                  {editando?.id === x.id ? (
+                    <form className="row" style={{ gap: 4, flexWrap: 'nowrap' }} onSubmit={(e) => { e.preventDefault(); renomear(); }}>
+                      <input className="input fita-nome-input" autoFocus value={editando.nome} aria-label="Nome da fita" onChange={(e) => setEditando({ id: x.id, nome: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') setEditando(null); }} />
+                      <button className="btn primary pequeno" aria-label="Salvar nome">✓</button>
+                    </form>
+                  ) : (
+                    <span className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                      <strong className="grow">{x.dados.nome}</strong>
+                      <button type="button" className="fita-editar" aria-label={`Mudar o nome de ${x.dados.nome}`} title="Mudar o nome" onClick={() => setEditando({ id: x.id, nome: x.dados.nome })}>✏️</button>
+                    </span>
+                  )}
                   <span className="small muted">{[x.dados.genero, ...(x.dados.usos || []).slice(0, 2)].join(' · ')}</span>
                   {tocandoId === x.id && <span className="small ok">● no toca-fitas</span>}
                 </div>
