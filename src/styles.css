@@ -523,3 +523,6 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 @keyframes deck-vibra { 50% { box-shadow: inset 0 3px 10px rgba(0,0,0,.6), 0 0 18px rgba(230,199,122,.18); } }
 @media (prefers-reduced-motion: reduce) { .deck.rodando .fita-fio, .deck.rodando .deck-janela { animation: none; } }
 .arraste-fantasma.fita-cartao { padding: 0; width: 190px !important; }
+.fita-editar { border: 0; background: transparent; font-size: 15px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; flex: none; opacity: .7; }
+.fita-editar:hover, .fita-editar:focus-visible { opacity: 1; background: var(--soft); }
+.fita-nome-input { min-height: 38px; padding: 6px 10px; font-weight: 700; width: 100%; }
