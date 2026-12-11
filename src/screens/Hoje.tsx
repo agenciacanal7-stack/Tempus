@@ -98,7 +98,7 @@ export function Hoje() {
           <section className="card col" aria-label="Tarefas de hoje">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">{badDay ? 'Só o essencial' : proximo ? 'Depois dele' : 'Lista do dia'}</h2>
-              {conta && <span className="small muted">{list.length} de {limit}</span>}
+              {conta && <span className="small muted">{list.length} hoje · limite {limit}</span>}
               <Help label="O que é o limite do dia?">Dia cheio cansa. Quando passar do limite, o Tempus avisa e ajuda a mover o resto para amanhã. Você muda o limite em Ajustes. A maré (no check-in da manhã) também muda quantas aparecem.</Help>
             </div>
             {guardadasMare > 0 && <div className="small muted">🌊 Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}

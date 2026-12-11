@@ -62,7 +62,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     const lista = tags.split(',').map((x) => x.trim()).filter(Boolean);
     setTags((chata ? lista.filter((x) => x.replace(/^#/, '').toLowerCase() !== 'chata') : [...lista, 'chata']).join(', '));
   };
-  const temDetalhes = !!(f.first_step || f.notes || subs.length || tags || foto || premio || tipo !== 'tarefa');
+  const temDetalhes = !!(f.first_step || f.notes || subs.length || foto || premio);
   return (
     <div className="overlay painel-fundo" onClick={onClose} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div className="modal painel" role="dialog" aria-label="Editar tarefa" onClick={(e) => e.stopPropagation()}>
