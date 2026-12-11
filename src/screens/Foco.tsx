@@ -4,7 +4,8 @@ import { useTempus, openTasks } from '../store';
 import { Help } from '../components/Help';
 import { toast } from '../components/Toast';
 import { ding } from '../components/Confetti';
-import { AMBIENTES, ambienteAtual, pararAmbiente, tocarAmbiente, type Ambiente } from '../sons';
+import { MusicaFoco } from '../components/MusicaFoco';
+import { pararAmbiente } from '../sons';
 import { notify } from '../notify';
 import { useItens } from '../itens';
 import { listaVisual } from '../listas';
@@ -21,7 +22,6 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   const { tasks, settings, addXp } = useTempus();
   const [t, setT] = useState<Timer>(load);
   const [, tick] = useState(0);
-  const [rain, setRain] = useState<Ambiente | null>(ambienteAtual());
   const [pausas, setPausas] = useState<string[]>(() => JSON.parse(localStorage.getItem('tempus.pausas') || 'null') || PAUSAS_PADRAO);
   const [nova, setNova] = useState('');
   const alerted = useRef(false);
@@ -39,7 +39,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   }, [taskParam]);
 
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 1000); return () => { clearInterval(id); }; }, []);
-  useEffect(() => () => pararAmbiente(), []);
+  useEffect(() => { pararAmbiente(); }, []); // desliga os sons antigos, se algum ficou ligado
 
   const running = t.endAt !== null;
   const left = running ? Math.max(0, (t.endAt as number) - Date.now()) : t.leftMs;
@@ -121,11 +121,6 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             <span className="muted">Tempo:</span>
             {[2, 5, 15, 25, 50].map((m) => <button key={m} className={`btn ${m === t.length ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 999 }} onClick={() => setLen(m)} disabled={running}>{m}</button>)}
           </div>
-          <div className="row small" style={{ justifyContent: 'center', gap: 8 }}>
-            <span className="muted">Som:</span>
-            {AMBIENTES.map((a) => <button key={a.id} className={`btn ${rain === a.id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => { if (rain === a.id) { pararAmbiente(); setRain(null); } else { tocarAmbiente(a.id); setRain(a.id); } }}>{a.nome}</button>)}
-            <button className={`btn ${!rain ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => { pararAmbiente(); setRain(null); }}>🔇 Silêncio</button>
-          </div>
         </section>
 
         <div className="col" style={{ flex: '2 1 280px', minWidth: 0, gap: 20 }}>
@@ -141,6 +136,8 @@ export function Foco({ taskParam }: { taskParam?: string }) {
               </>
             ) : <div className="muted">{t.sessionStart ? `Sessão de ${sessionMin} min até agora.` : 'Tudo tranquilo.'}</div>}
           </section>
+
+          <MusicaFoco />
 
           <EstatisticasFoco sessoes={sessoes.itens.map((x) => x.dados)} />
 
