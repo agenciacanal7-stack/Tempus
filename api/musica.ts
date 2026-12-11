@@ -54,6 +54,19 @@ export default async function handler(req: Req, res: Res) {
     if (!titulo && list && v) {
       try { const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${v}`)}`); if (r.ok) { const j = await r.json(); titulo = j.title || ''; autor = j.author_name || ''; capa = j.thumbnail_url || capa; } } catch { /* nada */ }
     }
+    // Playlists automáticas do YouTube Music (RDCLAK…) não têm oEmbed: lê o título e a capa da página.
+    if (!titulo) {
+      try {
+        const r = await fetch(canon, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9', 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36' } });
+        const html = await r.text();
+        const meta = (p: string) => html.match(new RegExp(`<meta[^>]+(?:property|name)="${p}"[^>]+content="([^"]*)"`))?.[1] || '';
+        const dec = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+        titulo = dec(meta('og:title') || (html.match(/<title>([^<]*)<\/title>/)?.[1] || '').replace(/ - YouTube$/, ''));
+        if (titulo === 'YouTube') titulo = '';
+        capa = meta('og:image') || capa;
+        autor = autor || dec(html.match(/"ownerText":\{"runs":\[\{"text":"([^"]+)"/)?.[1] || '');
+      } catch { /* segue sem título */ }
+    }
     return { link, list, v, titulo, autor, capa };
   }));
   const validos = base.filter(Boolean) as NonNullable<(typeof base)[number]>[];

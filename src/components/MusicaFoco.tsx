@@ -8,6 +8,7 @@ import { toast } from './Toast';
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export type Musica = { link: string; list: string | null; v: string | null; nome: string; genero: string; usos: string[]; emoji: string; descricao: string; capa: string; autor: string; titulo: string };
 
+const relidos = new Set<string>();
 async function lerComIA(links: string[]): Promise<Musica[]> {
   const r = await fetch('/api/musica', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ links }) });
   const j = await r.json().catch(() => ({}));
@@ -46,6 +47,16 @@ export function MusicaFoco() {
     const ls = antigas.map((p: Playlist) => (p.list ? `https://www.youtube.com/playlist?list=${p.list}` : `https://www.youtube.com/watch?v=${p.v}`));
     adicionar(ls);
   }, [lib.pronto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Itens que a IA não conseguiu ler direito ganham uma segunda leitura (uma vez por sessão).
+  useEffect(() => {
+    const sem = lib.itens.filter((i) => !i.dados.titulo && !relidos.has(i.id));
+    if (!sem.length) return;
+    sem.forEach((i) => relidos.add(i.id));
+    lerComIA(sem.map((i) => i.dados.link)).then((xs) => {
+      xs.forEach((x) => { const i = sem.find((y) => y.dados.link === x.link); if (i && x.titulo) lib.salvar(i.id, x); });
+    }).catch(() => {});
+  }, [lib.itens]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const usos = Array.from(new Set(lib.itens.flatMap((i) => i.dados.usos || [])));
   const generos = Array.from(new Set(lib.itens.map((i) => i.dados.genero)));
