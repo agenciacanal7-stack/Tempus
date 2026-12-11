@@ -50,6 +50,11 @@ export default async function handler(req: { headers: Record<string, string | un
       const { error } = await db.from('push_log').insert({ user_id: userId, key: m.key, day: now.date });
       if (error) continue; // já avisado
       for (const sub of us!) {
+        if (String(sub.endpoint).startsWith('desktop:')) {
+          await db.from('desktop_queue').insert({ user_id: userId, endpoint: sub.endpoint, title: m.title, body: m.body });
+          sent += 1;
+          continue;
+        }
         try {
           await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ title: m.title, body: m.body, tag: m.key }));
           sent += 1;

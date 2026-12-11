@@ -14,6 +14,7 @@ export default async function handler(req: { headers: Record<string, string | un
   const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', u.user.id);
   let ok = 0;
   for (const s of subs || []) {
+    if (String(s.endpoint).startsWith('desktop:')) { await db.from('desktop_queue').insert({ user_id: u.user.id, endpoint: s.endpoint, title: 'Tempus', body: 'Teste: as notificações estão funcionando!' }); ok += 1; continue; }
     try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: 'Tempus', body: 'Teste: as notificações estão funcionando!' })); ok += 1; }
     catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('id', s.id); }
   }

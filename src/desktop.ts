@@ -6,6 +6,29 @@ const T = () => (window as unknown as TauriWin).__TAURI__;
 
 export const isDesktop = () => !!T();
 
+const call = <R,>(cmd: string, args?: Record<string, unknown>) => (T() ? (T()!.core.invoke(cmd, args) as Promise<R>) : Promise.resolve(null as R));
+
+// Login guardado também no disco do Mac (não sai nem reiniciando o computador).
+export function saveDesktopSession(s: { access_token: string; refresh_token: string } | null) {
+  if (!isDesktop()) return;
+  call('save_session', { data: s ? JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token }) : null }).catch(() => {});
+}
+export async function loadDesktopSession(): Promise<{ access_token: string; refresh_token: string } | null> {
+  if (!isDesktop()) return null;
+  try { const raw = await call<string | null>('load_session'); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+// Registra este Mac para receber avisos do servidor, mesmo com a janela fechada.
+export async function registerDesktop(upsert: (endpoint: string) => Promise<boolean>) {
+  if (!isDesktop()) return false;
+  let id = (await call<string | null>('get_device').catch(() => null)) || localStorage.getItem('tempus.device');
+  if (!id) id = crypto.randomUUID();
+  localStorage.setItem('tempus.device', id);
+  const ok = await upsert(`desktop:${id}`);
+  if (ok) { await call('set_device', { id }).catch(() => {}); localStorage.setItem('tempus.push', '1'); }
+  return ok;
+}
+
 export function desktopNotify(title: string, body: string) {
   T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
 }

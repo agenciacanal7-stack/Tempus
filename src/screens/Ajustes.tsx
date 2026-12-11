@@ -9,6 +9,7 @@ import { askPermission, canNotify, notify } from '../notify';
 import { supabase } from '../supabase';
 import { toast } from '../components/Toast';
 import { IAs } from '../components/IAs';
+import { isDesktop, registerDesktop } from '../desktop';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
@@ -16,9 +17,12 @@ export function Ajustes() {
   const [push, setPush] = useState(false);
   const [nm, setNm] = useState(name);
   const [busy, setBusy] = useState('');
-  useEffect(() => { pushActive().then(setPush); }, []);
+  useEffect(() => { if (isDesktop()) setPush(localStorage.getItem('tempus.push') === '1'); else pushActive().then(setPush); }, []);
   useEffect(() => { setNm(name); }, [name]);
-  const installed = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const desk = isDesktop();
+  const [aba, setAbaState] = useState<string>(() => localStorage.getItem('tempus.ajustes') || 'personalizar');
+  const setAba = (a: string) => { setAbaState(a); localStorage.setItem('tempus.ajustes', a); window.scrollTo(0, 0); };
+  const installed = desk || window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
   const todayEvents = events.filter((e) => e.date === new Date().toLocaleDateString('en-CA')).length;
   const Line = ({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) => (
     <div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -31,6 +35,13 @@ export function Ajustes() {
     <>
       <h1 className="title">Ajustes</h1>
 
+      <div className="row" role="tablist" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {[['personalizar', 'Personalizar'], ['rotina', 'Rotina e cuidados'], ['avisos', 'Notificações'], ['conexoes', 'Conexões e IAs'], ['conta', 'Conta e diagnóstico']].map(([id, n]) => (
+          <button key={id} role="tab" aria-selected={aba === id} className={`btn ${aba === id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => setAba(id)}>{n}</button>
+        ))}
+      </div>
+
+      {aba === 'personalizar' && (<>
       <section className="card col">
         <h2 className="h2">Você</h2>
         <form className="row" onSubmit={async (e) => { e.preventDefault(); await setName(nm); toast('Nome salvo'); }}>
@@ -39,6 +50,57 @@ export function Ajustes() {
         </form>
       </section>
 
+      <section className="card col">
+        <h2 className="h2">Aparência</h2>
+        <div className="grid3">
+          {(Object.keys(PALETTES) as ThemeId[]).flatMap((id) => (['claro', 'escuro'] as Mode[]).map((m) => {
+            const p = PALETTES[id][m];
+            const on = settings.theme === id && (settings.auto_mode || settings.mode === m);
+            return (
+              <button key={id + m} onClick={() => saveSettings({ theme: id, mode: m, auto_mode: false })} aria-pressed={on}
+                style={{ background: p.bg, color: p.text, border: `2px solid ${on ? p.primary : p.line}`, borderRadius: 18, padding: 14, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <b>{THEME_NAMES[id]}</b><span style={{ fontSize: 14, color: p.muted }}>{m === 'claro' ? 'Claro' : 'Escuro'}</span>
+                <span style={{ display: 'flex', gap: 6 }}>{[p.primary, p.accent, p.soft, p.card].map((c) => <i key={c} style={{ width: 22, height: 22, borderRadius: 99, background: c, border: `1px solid ${p.line}` }} />)}</span>
+              </button>
+            );
+          }))}
+        </div>
+        <label className="row"><input type="checkbox" checked={settings.auto_mode} onChange={(e) => saveSettings({ auto_mode: e.target.checked })} style={{ width: 22, height: 22 }} />Escurecer sozinho à noite (das 19h às 6h)</label>
+        <label className="row"><input type="checkbox" checked={settings.sounds} onChange={(e) => saveSettings({ sounds: e.target.checked })} style={{ width: 22, height: 22 }} />Sons suaves ao concluir</label>
+      </section>
+
+      </>)}
+
+      {aba === 'rotina' && (<>
+      <section className="card col">
+        <h2 className="h2">Ritmo do dia</h2>
+        <label className="row">Limite de tarefas por dia <input className="input" style={{ width: 90 }} type="number" min={1} value={settings.daily_limit} onChange={(e) => saveSettings({ daily_limit: num(e.target.value, 1) })} /></label>
+        <label className="row">Avisar de hiperfoco depois de <input className="input" style={{ width: 90 }} type="number" min={15} step={15} value={settings.hyperfocus_min} onChange={(e) => saveSettings({ hyperfocus_min: num(e.target.value, 15) })} /> min</label>
+      </section>
+
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Cuidados</h2><Help label="Como funcionam os cuidados?">Lembretes gentis de água, remédio e comida. Para desligar a água, coloque 0. Horários separados por vírgula, como 08:00, 20:00.</Help></div>
+        <label className="row">Água a cada <input className="input" style={{ width: 90 }} type="number" min={0} value={settings.water_every_min} onChange={(e) => saveSettings({ water_every_min: Math.max(0, Number(e.target.value) || 0) })} /> min</label>
+        <label className="col">Remédio nos horários<input className="input" value={settings.meds_times} onChange={(e) => saveSettings({ meds_times: e.target.value })} placeholder="08:00, 20:00" /></label>
+        <label className="col">Comer nos horários<input className="input" value={settings.meal_times} onChange={(e) => saveSettings({ meal_times: e.target.value })} placeholder="12:30, 19:30" /></label>
+      </section>
+
+      </>)}
+
+      {aba === 'avisos' && (<>
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Tempus por esse ícone e ative aqui.</Help></div>
+        <div>{push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Tempus fechado</span> : perm ? <span className="warn">Só com o Tempus aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
+        {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Tempus na Tela de Início.</div>}
+        <div className="row">
+          <button className="btn primary" onClick={async () => { setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{push ? 'Ativar de novo' : 'Ativar notificações'}</button>
+          <button className="btn" onClick={async () => { if (push) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
+        </div>
+      </section>
+
+      </>)}
+
+      {aba === 'conexoes' && (<>
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Seus eventos do Google aparecem no Hoje, na Agenda e no aviso de próximo compromisso. Tarefas com horário vão para uma agenda chamada Tempus no seu Google. Assim, o que o Gemini marcar no Google também aparece aqui.</Help></div>
         {google.connected ? (
@@ -60,62 +122,25 @@ export function Ajustes() {
       </section>
 
       <IAs />
-      <section className="card col">
-        <h2 className="h2">Aparência</h2>
-        <div className="grid3">
-          {(Object.keys(PALETTES) as ThemeId[]).flatMap((id) => (['claro', 'escuro'] as Mode[]).map((m) => {
-            const p = PALETTES[id][m];
-            const on = settings.theme === id && (settings.auto_mode || settings.mode === m);
-            return (
-              <button key={id + m} onClick={() => saveSettings({ theme: id, mode: m, auto_mode: false })} aria-pressed={on}
-                style={{ background: p.bg, color: p.text, border: `2px solid ${on ? p.primary : p.line}`, borderRadius: 18, padding: 14, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <b>{THEME_NAMES[id]}</b><span style={{ fontSize: 14, color: p.muted }}>{m === 'claro' ? 'Claro' : 'Escuro'}</span>
-                <span style={{ display: 'flex', gap: 6 }}>{[p.primary, p.accent, p.soft, p.card].map((c) => <i key={c} style={{ width: 22, height: 22, borderRadius: 99, background: c, border: `1px solid ${p.line}` }} />)}</span>
-              </button>
-            );
-          }))}
-        </div>
-        <label className="row"><input type="checkbox" checked={settings.auto_mode} onChange={(e) => saveSettings({ auto_mode: e.target.checked })} style={{ width: 22, height: 22 }} />Escurecer sozinho à noite (das 19h às 6h)</label>
-        <label className="row"><input type="checkbox" checked={settings.sounds} onChange={(e) => saveSettings({ sounds: e.target.checked })} style={{ width: 22, height: 22 }} />Sons suaves ao concluir</label>
-      </section>
+      </>)}
 
-      <section className="card col">
-        <h2 className="h2">Ritmo do dia</h2>
-        <label className="row">Limite de tarefas por dia <input className="input" style={{ width: 90 }} type="number" min={1} value={settings.daily_limit} onChange={(e) => saveSettings({ daily_limit: num(e.target.value, 1) })} /></label>
-        <label className="row">Avisar de hiperfoco depois de <input className="input" style={{ width: 90 }} type="number" min={15} step={15} value={settings.hyperfocus_min} onChange={(e) => saveSettings({ hyperfocus_min: num(e.target.value, 15) })} /> min</label>
-      </section>
-
-      <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Cuidados</h2><Help label="Como funcionam os cuidados?">Lembretes gentis de água, remédio e comida. Para desligar a água, coloque 0. Horários separados por vírgula, como 08:00, 20:00.</Help></div>
-        <label className="row">Água a cada <input className="input" style={{ width: 90 }} type="number" min={0} value={settings.water_every_min} onChange={(e) => saveSettings({ water_every_min: Math.max(0, Number(e.target.value) || 0) })} /> min</label>
-        <label className="col">Remédio nos horários<input className="input" value={settings.meds_times} onChange={(e) => saveSettings({ meds_times: e.target.value })} placeholder="08:00, 20:00" /></label>
-        <label className="col">Comer nos horários<input className="input" value={settings.meal_times} onChange={(e) => saveSettings({ meal_times: e.target.value })} placeholder="12:30, 19:30" /></label>
-      </section>
-
-      <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Tempus por esse ícone e ative aqui.</Help></div>
-        <div>{push ? <span className="ok">● Ativas neste aparelho, mesmo com o Tempus fechado</span> : perm ? <span className="warn">Só com o Tempus aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
-        {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Tempus na Tela de Início.</div>}
-        <div className="row">
-          <button className="btn primary" onClick={async () => { setBusy('p'); const r = await enablePush(); setBusy(''); setPerm(canNotify()); setPush(await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{push ? 'Ativar de novo' : 'Ativar notificações'}</button>
-          <button className="btn" onClick={async () => { if (push) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
-        </div>
-      </section>
-
+      {aba === 'conta' && (<>
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Um raio-x do Tempus neste aparelho. Se algo tiver um ponto de exclamação, a linha diz o que fazer.</Help></div>
         <Line ok={dbOk} label="Banco de dados" detail={dbOk ? `Conectado. ${tasks.length} tarefas salvas.` : 'Sem conexão com o banco. Confira a internet.'} />
         <Line ok={realtime === 'ativo'} label="Sincronização ao vivo" detail={realtime === 'ativo' ? 'O que muda aqui aparece nos outros aparelhos na hora.' : `Estado: ${realtime}. Atualiza quando você volta ao app.`} />
-        <Line ok={push} label="Notificações com o app fechado" detail={push ? 'Ativas neste aparelho.' : pushSupported() ? 'Toque em Ativar notificações acima.' : 'Este navegador não aceita. No Mac use o Safari pelo Dock; no iPhone, a Tela de Início.'} />
+        <Line ok={push} label="Notificações com o app fechado" detail={push ? (desk ? 'Ativas pelo app de Mac.' : 'Ativas neste aparelho.') : pushSupported() ? 'Toque em Ativar notificações acima.' : 'Este navegador não aceita. No Mac use o Safari pelo Dock; no iPhone, a Tela de Início.'} />
         <Line ok={google.connected && !google.error} label="Google Agenda" detail={google.connected ? (google.error || `${todayEvents} eventos hoje.`) : 'Não conectado.'} />
         <Line ok={dictationSupported} label="Ditado por voz" detail={dictationSupported ? 'Toque no microfone do despejo mental e fale.' : 'Este navegador não tem ditado. Use o microfone do teclado.'} />
-        <Line ok={installed} label="Instalado como app" detail={installed ? 'Aberto pelo ícone, como app.' : 'Aberto no navegador. Mac: Safari › Arquivo › Adicionar ao Dock. iPhone: Compartilhar › Adicionar à Tela de Início.'} />
+        <Line ok={installed} label="Instalado como app" detail={desk ? 'App de Mac instalado.' : installed ? 'Aberto pelo ícone, como app.' : 'Aberto no navegador. Mac: Safari › Arquivo › Adicionar ao Dock. iPhone: Compartilhar › Adicionar à Tela de Início.'} />
       </section>
 
       <section className="card row">
         <span className="grow muted">Conta: {session?.user.email}</span>
         <button className="btn ghost" onClick={() => supabase.auth.signOut()}>Sair</button>
       </section>
+      </>)}
+
     </>
   );
 }

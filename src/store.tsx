@@ -1,6 +1,7 @@
 import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { loadDesktopSession, saveDesktopSession, registerDesktop } from './desktop';
 import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today } from './dates';
 import { parseTask } from './parse';
@@ -105,9 +106,17 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [settings]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+    supabase.auth.getSession().then(async ({ data }) => {
+      let s = data.session;
+      if (!s) {
+        const saved = await loadDesktopSession();
+        if (saved) { const r = await supabase.auth.setSession(saved); s = r.data.session; }
+      }
+      setSession(s); setLoading(false);
+    });
+    const { data } = supabase.auth.onAuthStateChange((e, s) => {
       setSession(s);
+      if (s) saveDesktopSession(s); else if (e === 'SIGNED_OUT') saveDesktopSession(null);
       if (s?.provider_refresh_token) {
         const gid = s.user.identities?.find((i) => i.provider === 'google');
         const email = (gid?.identity_data?.email as string | undefined) || null;
@@ -156,6 +165,14 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     window.addEventListener('focus', onFocus);
     return () => { supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); };
   }, [uid, reload]);
+
+  useEffect(() => {
+    if (!uid) return;
+    registerDesktop(async (endpoint) => {
+      const { error } = await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' });
+      return !error;
+    });
+  }, [uid]);
 
   const reloadGoogle = useCallback(async () => {
     if (!uid) return;

@@ -8,6 +8,81 @@ use tauri::{
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
+use std::{fs, path::PathBuf, sync::Mutex, thread, time::Duration};
+
+const SITE: &str = "https://tempus-mu-three.vercel.app";
+
+// Estado guardado em disco: aparelho (para os avisos) e login.
+#[derive(Default, serde::Serialize, serde::Deserialize, Clone)]
+struct Estado {
+    device: Option<String>,
+    session: Option<String>,
+}
+struct Guardado(Mutex<Estado>);
+
+fn arquivo(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    let _ = fs::create_dir_all(&dir);
+    Some(dir.join("estado.json"))
+}
+fn ler(app: &AppHandle) -> Estado {
+    arquivo(app)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+fn gravar(app: &AppHandle, e: &Estado) {
+    if let Some(p) = arquivo(app) {
+        let _ = fs::write(p, serde_json::to_string(e).unwrap_or_default());
+    }
+}
+
+#[tauri::command]
+fn set_device(app: AppHandle, state: tauri::State<Guardado>, id: String) {
+    let mut e = state.0.lock().unwrap();
+    e.device = Some(id);
+    gravar(&app, &e);
+}
+
+#[tauri::command]
+fn save_session(app: AppHandle, state: tauri::State<Guardado>, data: Option<String>) {
+    let mut e = state.0.lock().unwrap();
+    e.session = data;
+    gravar(&app, &e);
+}
+
+#[tauri::command]
+fn load_session(state: tauri::State<Guardado>) -> Option<String> {
+    state.0.lock().unwrap().session.clone()
+}
+
+#[tauri::command]
+fn get_device(state: tauri::State<Guardado>) -> Option<String> {
+    state.0.lock().unwrap().device.clone()
+}
+
+// Busca os avisos no servidor a cada 30 segundos, mesmo com a janela fechada.
+fn vigia(app: AppHandle) {
+    thread::spawn(move || loop {
+        let device = app.state::<Guardado>().0.lock().unwrap().device.clone();
+        if let Some(d) = device {
+            let url = format!("{SITE}/api/avisos?d={d}");
+            if let Ok(resp) = ureq::get(&url).timeout(Duration::from_secs(20)).call() {
+                if let Ok(j) = resp.into_json::<serde_json::Value>() {
+                    if let Some(lista) = j.get("avisos").and_then(|v| v.as_array()) {
+                        for a in lista {
+                            let t = a.get("title").and_then(|v| v.as_str()).unwrap_or("Tempus");
+                            let b = a.get("body").and_then(|v| v.as_str()).unwrap_or("");
+                            let _ = app.notification().builder().title(t).body(b).show();
+                        }
+                    }
+                }
+            }
+        }
+        thread::sleep(Duration::from_secs(30));
+    });
+}
 
 #[tauri::command]
 fn set_tray(app: AppHandle, title: String, tooltip: String) {
@@ -46,8 +121,11 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![set_tray])
+        .invoke_handler(tauri::generate_handler![set_tray, set_device, get_device, save_session, load_session])
         .setup(|app| {
+            let estado = ler(app.handle());
+            app.manage(Guardado(Mutex::new(estado)));
+            vigia(app.handle().clone());
             let abrir = MenuItem::with_id(app, "abrir", "Abrir Tempus", true, None::<&str>)?;
             let nova = MenuItem::with_id(app, "nova", "Anotar algo  (⌘⇧Espaço)", true, None::<&str>)?;
             let foco = MenuItem::with_id(app, "foco", "Foco / Pomodoro", true, None::<&str>)?;
@@ -58,7 +136,7 @@ pub fn run() {
 
             TrayIconBuilder::with_id("main")
                 .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
-                .icon_as_template(true)
+                .icon_as_template(true) // ok
                 .tooltip("Tempus")
                 .menu(&menu)
                 .show_menu_on_left_click(true)
@@ -92,6 +170,16 @@ pub fn run() {
         .expect("erro ao iniciar o Tempus");
 
     app.run(|app, event| {
+        // ⌘Q só esconde: o Tempus continua cuidando dos avisos. Para sair de vez, use "Sair do Tempus" no menu.
+        if let tauri::RunEvent::ExitRequested { code, api, .. } = &event {
+            if code.is_none() {
+                api.prevent_exit();
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+                return;
+            }
+        }
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { .. } = event {
             show(app);
