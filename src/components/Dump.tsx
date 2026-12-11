@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTempus } from '../store';
 import { Icon } from './Icon';
-import { Mic } from './Mic';
+import { Mic, type Ditado } from './Mic';
+import { Organizar } from './Organizar';
 import { toast } from './Toast';
 import { parseTask } from '../parse';
 import { shortDate } from '../dates';
@@ -15,6 +16,8 @@ function split(text: string): string[] {
 export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
   const { addTask } = useTempus();
   const [text, setText] = useState('');
+  const [ditado, setDitado] = useState<Ditado | null>(null);
+  const [ouvindo, setOuvindo] = useState('');
   const save = async (raw: string, many = false) => {
     const parts = many ? split(raw) : [raw.trim()];
     if (!parts[0]) return;
@@ -37,7 +40,14 @@ export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDon
       <Icon name="plus" size={22} color="var(--primary)" width={2.4} />
       <label style={{ position: 'absolute', left: -9999 }} htmlFor="dump">Despejo mental</label>
       <input id="dump" autoFocus={autoFocus} value={text} onChange={(e) => setText(e.target.value)} placeholder="O que está na sua cabeça? Escreva ou fale." autoComplete="off" />
-      <Mic onText={setText} onFinal={(t) => save(t, true)} />
+      <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); setDitado(d); }} />
+      {ouvindo && (
+        <div className="helpbox" style={{ position: 'absolute', top: 'calc(100% + 8px)', left: 0, right: 0, maxWidth: 'none', whiteSpace: 'pre-line', maxHeight: 240, overflow: 'auto', zIndex: 40, boxShadow: '0 10px 30px rgba(0,0,0,.18)' }}>
+          <div className="small muted" style={{ marginBottom: 6 }}>Ouvindo… toque no quadrado para terminar.</div>
+          {ouvindo}
+        </div>
+      )}
+      {ditado && <Organizar ditado={ditado} onClose={() => setDitado(null)} fallback={(t) => save(t, true)} />}
     </form>
   );
 }

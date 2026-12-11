@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { loadDesktopSession, saveDesktopSession, registerDesktop } from './desktop';
 import { applyTheme, type Mode, type ThemeId } from './themes';
-import { today } from './dates';
+import { today, ymd } from './dates';
 import { parseTask } from './parse';
 import { listEvents, syncTask, type GEvent } from './google';
 
@@ -23,6 +23,7 @@ export type Task = {
   created_at: string;
   gcal_event_id?: string | null;
   source?: string;
+  repeat?: string | null;
 };
 
 export type Settings = {
@@ -257,6 +258,15 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const completeTask = useCallback(async (t: Task) => {
     const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0);
     await updateTask(t.id, { done_at: new Date().toISOString() });
+    // Tarefas que se repetem: já cria a próxima.
+    if (t.repeat) {
+      const base = t.due_date ? new Date(`${t.due_date}T12:00:00`) : new Date();
+      const d = new Date(Math.max(base.getTime(), Date.now()));
+      do { d.setDate(d.getDate() + (t.repeat === 'semanal' ? 7 : 1)); } while (t.repeat === 'dias_uteis' && (d.getDay() === 0 || d.getDay() === 6));
+      const next = ymd(d);
+      const { data } = await supabase.from('tasks').insert({ title: t.title, notes: t.notes, first_step: t.first_step, list: t.list, due_date: next, due_time: t.due_time, minutes: t.minutes, essential: t.essential, repeat: t.repeat, source: t.source || 'app' }).select().single();
+      if (data) setTasks((ts) => [...ts, data as Task]);
+    }
     await addXp(points, t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
     setCelebrate((c) => c + 1);
     return points;

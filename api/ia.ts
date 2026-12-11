@@ -17,7 +17,7 @@ function diaSemanaSP(): string {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
 }
 
-type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string };
+type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string; repetir?: string };
 
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HORA_RE = /^\d{1,2}:\d{2}$/;
@@ -46,6 +46,7 @@ function normaliza(t: NovaTarefa) {
     notes: t.notas ? String(t.notas).slice(0, 2000) : null,
     essential: Boolean(t.essencial),
     list: t.lista ? String(t.lista).slice(0, 40) : 'Geral',
+    repeat: ['diario', 'dias_uteis', 'semanal'].includes(String(t.repetir)) ? String(t.repetir) : null,
     source: 'ia',
   };
 }
@@ -89,6 +90,7 @@ const TAREFA_SCHEMA = {
     notas: { type: 'string', description: 'Detalhes extras (opcional).' },
     essencial: { type: 'boolean', description: 'true se for muito importante para o dia.' },
     lista: { type: 'string', description: 'Lista/projeto (opcional). Ex.: "Trabalho", "Casa".' },
+    repetir: { type: 'string', enum: ['diario', 'dias_uteis', 'semanal'], description: 'Se a tarefa se repete (opcional).' },
   },
   required: ['titulo'],
 };
@@ -96,7 +98,7 @@ const TAREFA_SCHEMA = {
 function tools() {
   const quando = `Hoje é ${diaSemanaSP()} (${hojeSP()}), fuso de Brasília.`;
   return [
-    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Tempus, o app de tarefas do Mikael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando} Converta datas relativas ("sexta", "dia 20") para AAAA-MM-DD.`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
+    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Tempus, o app de tarefas do Mikael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando} Converta datas relativas ("sexta", "dia 20") para AAAA-MM-DD. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com folgas (ela tem TDAH: dias leves, coisas difíceis de manhã).`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
     { name: 'listar_tarefas', description: `Lista as tarefas abertas do Tempus. ${quando}`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
     { name: 'concluir_tarefa', description: 'Marca uma tarefa como feita (use o id de listar_tarefas).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   ];
