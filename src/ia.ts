@@ -44,7 +44,7 @@ export type Mudanca = { id: string; data: string; hora: string; titulo: string; 
 export type Nova = { titulo: string; data: string; hora: string; duracao_min: number; repetir: string };
 export type RespostaIA = { texto: string; carga: string; mudancas: Mudanca[]; novas: Nova[]; subtarefas: string[]; perguntas: { pergunta: string; opcoes: string[] }[]; escolha: string; titulo: string; _ms?: number };
 
-async function token() { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; }
+export async function token() { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; }
 
 export function useAssistente() {
   const { tasks, events, settings, name } = useTempus();

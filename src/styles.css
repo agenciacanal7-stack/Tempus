@@ -465,3 +465,13 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .lista-sobre { outline: 2px dashed var(--primary); outline-offset: 6px; border-radius: 12px; }
 .lista-arrastavel { min-height: 44px; }
 .lista-vazia { padding: 12px 4px; }
+.musica-biblioteca { display: flex; flex-direction: column; gap: 10px; }
+.musica-cartao { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; }
+.musica-capa { position: relative; border: 0; padding: 0; width: 96px; height: 54px; border-radius: 10px; overflow: hidden; background: var(--soft); cursor: pointer; }
+.musica-capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.musica-emoji { font-size: 26px; }
+.musica-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; background: rgba(0,0,0,.25); opacity: 0; transition: opacity .2s; }
+.musica-capa:hover .musica-play, .musica-capa:focus-visible .musica-play { opacity: 1; }
+.musica-nome { overflow-wrap: anywhere; }
+.musica-tirar { border: 0; background: transparent; color: var(--muted); font-size: 20px; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; }
+.musica-tirar:hover { background: var(--soft); }

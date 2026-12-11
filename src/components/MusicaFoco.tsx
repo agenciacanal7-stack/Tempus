@@ -1,31 +1,63 @@
 import { useEffect, useState } from 'react';
-import { controles, gravarMusica, lerLink, lerMusica, tocar, useMusica, type Playlist } from '../musica';
+import { controles, gravarMusica, lerMusica, tocar, useMusica, type Playlist } from '../musica';
+import { useItens } from '../itens';
+import { token } from '../ia';
 import { Help } from './Help';
 import { toast } from './Toast';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export type Musica = { link: string; list: string | null; v: string | null; nome: string; genero: string; usos: string[]; emoji: string; descricao: string; capa: string; autor: string; titulo: string };
 
-// Música no foco: cola o link de uma playlist do YouTube Music (ou YouTube) e toca aqui dentro.
+async function lerComIA(links: string[]): Promise<Musica[]> {
+  const r = await fetch('/api/musica', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ links }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || `erro ${r.status}`);
+  return j.itens as Musica[];
+}
+
+// Música no foco: biblioteca que a IA organiza (nome, capa, estilo e para que serve) + player.
 export function MusicaFoco() {
   const m = useMusica();
-  const [lista, setLista] = useState(lerMusica().playlists);
-  const [link, setLink] = useState('');
-  const [nome, setNome] = useState('');
+  const lib = useItens<Musica>('musica');
+  const [links, setLinks] = useState('');
+  const [lendo, setLendo] = useState(false);
+  const [filtro, setFiltro] = useState('');
   const [arrastando, setArrastando] = useState<number | null>(null);
   const [aleatorio, setAleatorio] = useState(false);
-  useEffect(() => { const on = () => setLista(lerMusica().playlists); window.addEventListener('tempus-musica', on); return () => window.removeEventListener('tempus-musica', on); }, []);
-  const adicionar = () => {
-    const p = lerLink(link);
-    if (!p) { toast('Esse link não parece do YouTube ou YouTube Music.'); return; }
-    const nova: Playlist = { ...p, nome: nome.trim() || `Playlist ${lista.length + 1}` };
-    gravarMusica({ playlists: [...lista, nova] }); setLink(''); setNome('');
-    tocar(nova);
+  const [addAberto, setAddAberto] = useState(false);
+
+  const adicionar = async (lista: string[]) => {
+    const novos = lista.map((x) => x.trim()).filter((x) => /youtu/.test(x) && !lib.itens.some((i) => i.dados.link === x));
+    if (!novos.length) { toast('Cole um link do YouTube Music ou do YouTube.'); return []; }
+    setLendo(true);
+    try {
+      const itens = await lerComIA(novos);
+      for (const it of itens) await lib.criar(it);
+      toast(itens.length === 1 ? `✦ Guardei "${itens[0].nome}" (${itens[0].genero})` : `✦ Guardei ${itens.length} na biblioteca`);
+      return itens;
+    } catch (e) { toast(`Não consegui ler agora: ${(e as Error).message}`); return []; } finally { setLendo(false); }
   };
+  // Playlists antigas (guardadas só neste aparelho) vão para a biblioteca uma vez.
+  useEffect(() => {
+    if (!lib.pronto) return;
+    const antigas = lerMusica().playlists;
+    if (!antigas.length) return;
+    gravarMusica({ playlists: [] });
+    const ls = antigas.map((p: Playlist) => (p.list ? `https://www.youtube.com/playlist?list=${p.list}` : `https://www.youtube.com/watch?v=${p.v}`));
+    adicionar(ls);
+  }, [lib.pronto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const usos = Array.from(new Set(lib.itens.flatMap((i) => i.dados.usos || [])));
+  const generos = Array.from(new Set(lib.itens.map((i) => i.dados.genero)));
+  const visiveis = lib.itens.filter((i) => !filtro || i.dados.genero === filtro || (i.dados.usos || []).includes(filtro));
+  const tocarItem = (x: Musica) => tocar({ nome: x.nome, list: x.list, v: x.v });
+  const surpresa = () => { if (!visiveis.length) return; tocarItem(visiveis[Math.floor(Math.random() * visiveis.length)].dados); };
+
   return (
     <section className="card col musica" aria-label="Música do foco">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow">🎵 Música</h2>
-        <Help label="Como colocar minha playlist?">No YouTube Music, abra a playlist, toque em Compartilhar e em Copiar link. Cole aqui. Também vale link do YouTube. A música continua tocando se você trocar de tela.</Help>
+        <Help label="Como funciona a biblioteca?">Cole o link de uma playlist ou música do YouTube Music (ou YouTube) uma vez só. A IA lê, dá um nome, pega a capa e separa por estilo e para que serve. Depois é só tocar. A biblioteca aparece em todos os seus aparelhos.</Help>
       </div>
 
       {m.ativo && (
@@ -52,27 +84,44 @@ export function MusicaFoco() {
         </div>
       )}
 
-      {lista.length > 0 && (
-        <div className="col" style={{ gap: 6 }}>
-          <span className="small muted">Suas playlists</span>
-          {lista.map((p, i) => (
-            <div key={i} className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-              <button type="button" className="btn grow" style={{ justifyContent: 'flex-start' }} onClick={() => tocar(p)}>▶ {p.nome}</button>
-              <button type="button" className="btn link" aria-label={`Tirar ${p.nome}`} onClick={() => gravarMusica({ playlists: lista.filter((_, k) => k !== i) })}>Tirar</button>
-            </div>
-          ))}
-        </div>
+      {lib.itens.length > 0 && (
+        <>
+          <div className="segmentos" role="tablist" aria-label="Filtrar biblioteca">
+            <button type="button" className={!filtro ? 'on' : ''} onClick={() => setFiltro('')}>Todas</button>
+            {usos.map((u) => <button key={u} type="button" className={filtro === u ? 'on' : ''} onClick={() => setFiltro(u)}>{u}</button>)}
+            {generos.filter((g) => !usos.includes(g)).map((g) => <button key={g} type="button" className={filtro === g ? 'on' : ''} onClick={() => setFiltro(g)}>{g}</button>)}
+          </div>
+          <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={surpresa}>🎲 Tocar qualquer uma{filtro ? ` de ${filtro}` : ''}</button>
+          <div className="musica-biblioteca">
+            {visiveis.map((x) => (
+              <div key={x.id} className="musica-cartao">
+                <button type="button" className="musica-capa" onClick={() => tocarItem(x.dados)} aria-label={`Tocar ${x.dados.nome}`}>
+                  {x.dados.capa ? <img src={x.dados.capa} alt="" loading="lazy" /> : <span className="musica-emoji">{x.dados.emoji}</span>}
+                  <span className="musica-play" aria-hidden="true">▶</span>
+                </button>
+                <div className="col" style={{ gap: 2, minWidth: 0 }}>
+                  <strong className="musica-nome">{x.dados.emoji} {x.dados.nome}</strong>
+                  <span className="small muted">{[x.dados.genero, ...(x.dados.usos || [])].join(' · ')}</span>
+                  {x.dados.descricao && <span className="small muted">{x.dados.descricao}</span>}
+                </div>
+                <button type="button" className="musica-tirar" aria-label={`Tirar ${x.dados.nome} da biblioteca`} onClick={() => { lib.apagar(x.id); toast(`Tirei "${x.dados.nome}"`, { label: 'Desfazer', run: () => { lib.criar(x.dados); } }); }}>×</button>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
-      <form className="col" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); adicionar(); }}>
-        <span className="small muted">Adicionar playlist</span>
-        <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Cole o link do YouTube Music" inputMode="url" />
-        <div className="row" style={{ gap: 6 }}>
-          <input className="input grow" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome (ex.: Lo-fi pra focar)" />
-          <button className="btn" disabled={!link.trim()}>Adicionar e tocar</button>
-        </div>
-        <a className="small" href="https://music.youtube.com/library/playlists" target="_blank" rel="noreferrer">Abrir o YouTube Music para copiar o link ›</a>
-      </form>
+      {lib.itens.length === 0 || addAberto ? (
+        <form className="col" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); const r = await adicionar(links.split(/\s+/)); if (r.length) { setLinks(''); setAddAberto(false); if (!m.ativo) tocarItem(r[0]); } }}>
+          <span className="small muted">Cole um ou vários links (um por linha). A IA organiza sozinha.</span>
+          <textarea className="input" rows={2} value={links} onChange={(e) => setLinks(e.target.value)} placeholder="https://music.youtube.com/playlist?list=…" />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn primary principal" disabled={!links.trim() || lendo}>{lendo ? '✦ Lendo os links…' : '✦ Guardar na biblioteca'}</button>
+            {lib.itens.length > 0 && <button type="button" className="btn ghost" onClick={() => setAddAberto(false)}>Cancelar</button>}
+          </div>
+          <a className="small" href="https://music.youtube.com/library/playlists" target="_blank" rel="noreferrer">Abrir o YouTube Music para copiar o link ›</a>
+        </form>
+      ) : <button type="button" className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setAddAberto(true)}>+ Adicionar música ou playlist</button>}
     </section>
   );
 }
