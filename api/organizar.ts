@@ -2,7 +2,7 @@
 // e as tarefas separadas, com dia e hora. Usa o Gemini (plano gratuito).
 import { createClient } from '@supabase/supabase-js';
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 120 };
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
@@ -80,14 +80,18 @@ export default async function handler(req: Req, res: Res) {
   } else return res.status(400).json({ erro: 'Nada para organizar.' });
 
   const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
     body: JSON.stringify({
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA },
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra },
     }),
   });
+  // Pensar pouco deixa a resposta bem mais rápida; se o modelo não aceitar, tenta sem.
+  let r = await chamar({ thinkingConfig: { thinkingLevel: 'low' } });
+  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 512 } });
+  if (r.status === 400) r = await chamar({});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return res.status(502).json({ erro: `A IA não respondeu: ${j?.error?.message || r.status}` });
   const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
