@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { iniciarArraste, registrarLista } from '../arrastar';
 import { controles, gravarMusica, lerMusica, tocar, useMusica, type Playlist } from '../musica';
 import { useItens } from '../itens';
 import { token } from '../ia';
@@ -64,6 +65,23 @@ export function MusicaFoco() {
   const [tocandoId, setTocandoIdState] = useState(() => localStorage.getItem('tempus.musica.fita') || '');
   const setTocandoId = (id: string) => { setTocandoIdState(id); localStorage.setItem('tempus.musica.fita', id); };
   const tocarItem = (id: string, x: Musica) => { setTocandoId(id); tocar({ nome: x.nome, list: x.list, v: x.v }); };
+  const porId = useRef(lib.itens); porId.current = lib.itens;
+  useEffect(() => registrarLista('deck', (id) => { const i = porId.current.find((x) => x.id === id); if (i) tocarItem(i.id, i.dados); }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Arrastar a fita: no mouse, é só puxar; no dedo, segure um instante e arraste.
+  const segurar = useRef<{ t: number; x: number; y: number; id: string; el: HTMLElement; ok: boolean } | null>(null);
+  const aoApertar = (e: React.PointerEvent, id: string) => {
+    const el = e.currentTarget.closest('.fita-cartao') as HTMLElement;
+    const s0 = { t: 0, x: e.clientX, y: e.clientY, id, el, ok: false };
+    if (e.pointerType !== 'mouse') s0.t = window.setTimeout(() => { s0.ok = true; navigator.vibrate?.(15); iniciarArraste({ clientX: s0.x, clientY: s0.y, preventDefault() {}, stopPropagation() {} }, id, el); }, 280);
+    segurar.current = s0;
+  };
+  const aoMover = (e: React.PointerEvent) => {
+    const s0 = segurar.current; if (!s0 || s0.ok) return;
+    const d = Math.hypot(e.clientX - s0.x, e.clientY - s0.y);
+    if (e.pointerType === 'mouse' && d > 6) { s0.ok = true; iniciarArraste(e, s0.id, s0.el); }
+    else if (e.pointerType !== 'mouse' && d > 10) { clearTimeout(s0.t); segurar.current = null; }
+  };
+  const aoSoltar = () => { const s0 = segurar.current; if (s0) clearTimeout(s0.t); };
   const surpresa = () => { if (!visiveis.length) return; const i = visiveis[Math.floor(Math.random() * visiveis.length)]; tocarItem(i.id, i.dados); };
 
   const atual = lib.itens.find((i) => i.id === tocandoId)?.dados || null;
@@ -77,9 +95,9 @@ export function MusicaFoco() {
       </div>
 
       <div className="tocafitas">
-        <div className={`deck ${m.ativo ? 'com-fita' : ''} ${m.tocando ? 'rodando' : ''}`}>
+        <div data-lista="deck" className={`deck ${m.ativo ? 'com-fita' : ''} ${m.tocando ? 'rodando' : ''}`}>
           <div className="deck-janela">
-            {m.ativo ? <Fita cor={cor} nome={atual?.nome || m.titulo || 'Fita'} emoji={atual?.emoji || '🎵'} progresso={pct} /> : <div className="deck-vazio">Escolha uma fita na estante 👇</div>}
+            {m.ativo ? <Fita cor={cor} nome={atual?.nome || m.titulo || 'Fita'} emoji={atual?.emoji || '🎵'} capa={atual?.capa} progresso={pct} /> : <div className="deck-vazio">Arraste uma fita da estante para cá<br />ou toque nela 👇</div>}
           </div>
           <div className="deck-info">
             <div className="deck-visor" aria-live="polite">
@@ -134,8 +152,9 @@ export function MusicaFoco() {
           )}
           <div className="estante">
             {visiveis.map((x) => (
-              <div key={x.id} className={`fita-cartao ${tocandoId === x.id ? 'no-deck' : ''}`}>
-                <button type="button" className="fita-botao" onClick={() => tocarItem(x.id, x.dados)} aria-label={`Tocar a fita ${x.dados.nome}`}>
+              <div key={x.id} data-linha={x.id} className={`fita-cartao ${tocandoId === x.id ? 'no-deck' : ''}`}>
+                <button type="button" className="fita-botao" onPointerDown={(e) => aoApertar(e, x.id)} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onContextMenu={(e) => e.preventDefault()}
+                  onClick={() => { if (segurar.current?.ok) { segurar.current = null; return; } tocarItem(x.id, x.dados); }} aria-label={`Tocar a fita ${x.dados.nome}`} title="Toque para tocar ou arraste até o toca-fitas">
                   <Fita cor={corFita(x.dados.genero)} nome={x.dados.nome} emoji={x.dados.emoji} capa={x.dados.capa} pequena />
                 </button>
                 <div className="fita-texto">
@@ -182,6 +201,7 @@ function Fita({ cor, nome, emoji, capa, progresso = 50, pequena = false }: { cor
       })()}
       <rect x="58" y="68" width="124" height="38" rx="19" fill="#1E2220" />
       <rect x="92" y="72" width="56" height="30" rx="4" fill="#3A2F27" opacity=".9" />
+      <line className="fita-fio" x1="80" y1={87 + esq + 4} x2="160" y2={87 + dir + 4} stroke="#4A3A2C" strokeWidth="2" strokeDasharray="4 3" />
       <g className="rolo" style={{ transformOrigin: '80px 87px' }}>
         <circle cx="80" cy="87" r={esq + 4} fill="#5A4636" />
         <circle cx="80" cy="87" r="9" fill="#F3EDE4" />

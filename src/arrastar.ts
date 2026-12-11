@@ -4,7 +4,8 @@ export type Soltar = (id: string, antesDe: string | null) => void;
 const listas = new Map<string, Soltar>();
 export function registrarLista(chave: string, f: Soltar) { listas.set(chave, f); return () => { if (listas.get(chave) === f) listas.delete(chave); }; }
 
-export function iniciarArraste(e: React.PointerEvent, id: string, linha: HTMLElement) {
+type Ponto = { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void };
+export function iniciarArraste(e: Ponto, id: string, linha: HTMLElement) {
   e.preventDefault(); e.stopPropagation();
   const r = linha.getBoundingClientRect();
   const dx = e.clientX - r.left, dy = e.clientY - r.top;
@@ -14,6 +15,8 @@ export function iniciarArraste(e: React.PointerEvent, id: string, linha: HTMLEle
   document.body.appendChild(fantasma);
   linha.classList.add('arrastando');
   document.body.classList.add('modo-arraste');
+  const travarRolagem = (ev: TouchEvent) => ev.preventDefault();
+  window.addEventListener('touchmove', travarRolagem, { passive: false });
   let marca: HTMLElement | null = null; let lista: HTMLElement | null = null; let antes = true;
   const limpar = () => { marca?.classList.remove('marca-antes', 'marca-depois'); lista?.classList.remove('lista-sobre'); };
   const mover = (ev: PointerEvent) => {
@@ -30,7 +33,7 @@ export function iniciarArraste(e: React.PointerEvent, id: string, linha: HTMLEle
     if (ev.clientY < 70) window.scrollBy(0, -12); else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 12);
   };
   const fim = () => {
-    window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fim); window.removeEventListener('pointercancel', cancelar);
+    window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fim); window.removeEventListener('pointercancel', cancelar); window.removeEventListener('touchmove', travarRolagem);
     fantasma.remove(); linha.classList.remove('arrastando'); document.body.classList.remove('modo-arraste');
     const chave = lista?.dataset.lista;
     let antesDe: string | null = null;

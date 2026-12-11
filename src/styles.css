@@ -513,3 +513,13 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
   .estante { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .deck.rodando .fita .rolo { animation: none; } }
+.fita-botao { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.deck.lista-sobre { outline: 3px dashed #E6C77A; outline-offset: 4px; }
+.deck.lista-sobre .deck-janela { box-shadow: inset 0 0 0 3px #E6C77A; }
+.deck.rodando .fita .rolo { animation-duration: 1.6s; }
+.deck.rodando .fita-fio { animation: fio-corre .5s linear infinite; }
+@keyframes fio-corre { to { stroke-dashoffset: -7; } }
+.deck.rodando .deck-janela { animation: deck-vibra 3s ease-in-out infinite; }
+@keyframes deck-vibra { 50% { box-shadow: inset 0 3px 10px rgba(0,0,0,.6), 0 0 18px rgba(230,199,122,.18); } }
+@media (prefers-reduced-motion: reduce) { .deck.rodando .fita-fio, .deck.rodando .deck-janela { animation: none; } }
+.arraste-fantasma.fita-cartao { padding: 0; width: 190px !important; }
