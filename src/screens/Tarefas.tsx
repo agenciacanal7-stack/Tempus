@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useTempus, openTasks, setAsideTasks } from '../store';
+import { useTempus, openTasks, setAsideTasks, notesOf } from '../store';
 import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
@@ -8,6 +8,7 @@ import { shortDate, today } from '../dates';
 export function Tarefas() {
   const { tasks, setStatus, deleteTask } = useTempus();
   const guardadas = setAsideTasks(tasks);
+  const notas = notesOf(tasks);
   const [list, setList] = useState<string>('Todas');
   const open = openTasks(tasks);
   const lists = ['Todas', ...Array.from(new Set(open.map((t) => t.list || 'Geral')))];
@@ -35,6 +36,12 @@ export function Tarefas() {
           <div>{ts.map((t) => <TaskRow key={t.id} task={t} showDate={k === 'atrasadas'} />)}</div>
         </section>
       ))}
+      {notas.length > 0 && (
+        <section className="card col">
+          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">📝 Anotações</h2><Help label="O que são anotações?">Ideias e informações que você falou ou escreveu e que não são tarefas. Ficam guardadas aqui, sem data e sem cobrança.</Help></div>
+          <div>{notas.map((t) => <TaskRow key={t.id} task={t} />)}</div>
+        </section>
+      )}
       {guardadas.length > 0 && (
         <details className="card col guardadas">
           <summary className="h2" style={{ cursor: 'pointer' }}>Guardadas ({guardadas.length})</summary>

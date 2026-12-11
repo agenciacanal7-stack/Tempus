@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { toast } from './Toast';
 
 type SRResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
 type SR = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<SRResult> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
@@ -84,5 +85,5 @@ export function Mic({ onText, onFinal }: { onText: (t: string) => void; onFinal:
 }
 
 function alertMic() {
-  window.dispatchEvent(new CustomEvent('tempus-toast', { detail: 'Libere o microfone para o Tempus nos ajustes do sistema.' }));
+  toast('Libere o microfone para o Tempus nos ajustes do sistema.');
 }

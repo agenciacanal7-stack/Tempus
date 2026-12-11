@@ -40,7 +40,12 @@ h1, h2, h3 { margin: 0; }
 
 .input { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; min-height: 46px; }
 .dump { position: relative; display: flex; align-items: center; gap: 12px; background: var(--card); border: 2px dashed var(--line); border-radius: 18px; padding: 10px 16px; }
-.dump input { flex: 1; border: 0; outline: none; background: transparent; font-size: 17px; min-height: 36px; }
+.dump textarea { flex: 1; border: 0; outline: none; background: transparent; font: inherit; font-size: 17px; line-height: 1.4; min-height: 36px; padding: 7px 0; resize: none; color: inherit; }
+.ouvindo { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.18); max-height: min(50vh, 360px); overflow: auto; }
+.ouvindo ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ouvindo li { font-size: 17px; line-height: 1.45; padding-left: 16px; position: relative; }
+.ouvindo li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 99px; background: var(--primary); }
+.ouvindo li:last-child { font-weight: 700; }
 
 .task { display: flex; align-items: center; gap: 14px; padding: 12px 2px; border-top: 1px solid var(--line); }
 .task:first-of-type { border-top: 0; }
@@ -84,3 +89,30 @@ h1, h2, h3 { margin: 0; }
 .menu-tarefa .menu button { border: 0; background: transparent; color: var(--text); text-align: left; padding: 12px 12px; border-radius: 10px; font-weight: 700; font-size: 15px; cursor: pointer; min-height: 44px; }
 .menu-tarefa .menu button:hover { background: var(--soft); }
 .menu-tarefa .menu button.perigo { color: var(--accent); background: var(--soft); }
+/* Ditado organizado: cada item */
+.proposta { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.proposta.off { opacity: .5; }
+.segmentos { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmentos button { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 14px; min-height: 34px; cursor: pointer; }
+.segmentos button.on { background: var(--primary); color: var(--onP); border-color: var(--primary); }
+.segmentos.prioridade button.on { background: var(--cor); border-color: var(--cor); color: #fff; }
+.subs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.subs li { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.subs input { flex: 1; border: 0; border-bottom: 1px dashed var(--line); background: transparent; font: inherit; color: inherit; padding: 4px 0; outline: none; }
+.subs button { border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 32px; height: 32px; cursor: pointer; }
+.caixinha { width: 18px; height: 18px; border: 2px solid var(--line); border-radius: 6px; flex-shrink: 0; }
+.tag { display: inline-flex; align-items: center; gap: 4px; background: var(--soft); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 700; border: 0; }
+.tag button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 0 0 2px; font-size: 15px; }
+.tag.add { background: transparent; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; }
+/* Tarefa: prioridade, tags e subtarefas */
+.prio { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 6px; vertical-align: middle; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.task-subs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.task-subs li button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 15px; }
+.task-subs li.feito span:last-child { text-decoration: line-through; opacity: .55; }
+.caixinha.ok { background: var(--primary); border-color: var(--primary); position: relative; }
+.caixinha.ok::after { content: ''; position: absolute; left: 4px; top: 0; width: 5px; height: 10px; border: solid var(--onP); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.subs-toggle { all: unset; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); padding: 2px 8px; border-radius: 999px; background: var(--soft); }
+.subs button.caixinha { border: 2px solid var(--line); width: 18px; height: 18px; border-radius: 6px; padding: 0; }
+.subs button.caixinha.ok { background: var(--primary); border-color: var(--primary); }
+.nota-icone { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }

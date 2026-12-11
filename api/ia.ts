@@ -17,7 +17,7 @@ function diaSemanaSP(): string {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
 }
 
-type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string; repetir?: string };
+type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string; repetir?: string; prioridade?: string; tags?: string[]; subtarefas?: string[]; tipo?: string };
 
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HORA_RE = /^\d{1,2}:\d{2}$/;
@@ -44,7 +44,11 @@ function normaliza(t: NovaTarefa) {
   return {
     title, due_date, due_time, minutes,
     notes: t.notas ? String(t.notas).slice(0, 2000) : null,
-    essential: Boolean(t.essencial),
+    priority: ['essencial', 'importante', 'normal', 'pode_esperar'].includes(String(t.prioridade)) ? String(t.prioridade) : (t.essencial ? 'essencial' : 'normal'),
+    essential: t.prioridade ? t.prioridade === 'essencial' : Boolean(t.essencial),
+    kind: ['tarefa', 'nota', 'compromisso'].includes(String(t.tipo)) ? String(t.tipo) : 'tarefa',
+    tags: Array.isArray(t.tags) ? t.tags.map((x) => String(x).trim().replace(/^#/, '').toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 5) : [],
+    subtasks: Array.isArray(t.subtarefas) ? t.subtarefas.map((x) => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 15).map((x) => ({ t: x, done: false })) : [],
     list: t.lista ? String(t.lista).slice(0, 40) : 'Geral',
     repeat: ['diario', 'dias_uteis', 'semanal'].includes(String(t.repetir)) ? String(t.repetir) : null,
     source: 'ia',
@@ -61,7 +65,7 @@ async function criar(db: SupabaseClient, uid: string, itens: NovaTarefa[]) {
 }
 
 async function listar(db: SupabaseClient, uid: string, periodo: string) {
-  let q = db.from('tasks').select('id,title,due_date,due_time,minutes,essential,list,done_at').eq('user_id', uid).is('done_at', null).is('status', null);
+  let q = db.from('tasks').select('id,title,due_date,due_time,minutes,essential,priority,tags,kind,subtasks,list,done_at').eq('user_id', uid).is('done_at', null).is('status', null);
   if (periodo === 'hoje') q = q.eq('due_date', hojeSP());
   else if (periodo === 'atrasadas') q = q.lt('due_date', hojeSP());
   else if (periodo === 'semana') q = q.gte('due_date', hojeSP()).lte('due_date', hojeSP(6));
@@ -91,6 +95,10 @@ const TAREFA_SCHEMA = {
     essencial: { type: 'boolean', description: 'true se for muito importante para o dia.' },
     lista: { type: 'string', description: 'Lista/projeto (opcional). Ex.: "Trabalho", "Casa".' },
     repetir: { type: 'string', enum: ['diario', 'dias_uteis', 'semanal'], description: 'Se a tarefa se repete (opcional).' },
+    tipo: { type: 'string', enum: ['tarefa', 'compromisso', 'nota'], description: 'tarefa (algo a fazer), compromisso (dia e hora marcados, ex.: reunião, consulta) ou nota (ideia/informação sem ação). Padrão: tarefa.' },
+    prioridade: { type: 'string', enum: ['essencial', 'importante', 'normal', 'pode_esperar'], description: 'Prioridade. Use essencial para urgente ou com prazo curto.' },
+    tags: { type: 'array', items: { type: 'string' }, description: '1 a 3 tags curtas em minúsculas (ex.: trabalho, saúde, carisma).' },
+    subtarefas: { type: 'array', items: { type: 'string' }, description: 'Passos pequenos quando a tarefa tem etapas (opcional).' },
   },
   required: ['titulo'],
 };

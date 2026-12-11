@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTempus, type Task } from '../store';
+import { useTempus, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
 import { toast } from './Toast';
 import { fmtDuration, shortDate } from '../dates';
 
 export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boolean }) {
-  const { completeTask, reopenTask } = useTempus();
+  const { completeTask, reopenTask, updateTask } = useTempus();
   const [edit, setEdit] = useState(false);
+  const [abrirSubs, setAbrirSubs] = useState(false);
+  const subs = task.subtasks || [];
+  const feitas = subs.filter((x) => x.done).length;
+  const prio = PRIORIDADES.find((p) => p.id === (task.priority || (task.essential ? 'essencial' : 'normal')));
+  const marcarSub = (k: number) => updateTask(task.id, { subtasks: subs.map((x, i) => (i === k ? { ...x, done: !x.done } : x)) });
   const done = Boolean(task.done_at);
   const meta = [
     showDate && task.due_date ? shortDate(task.due_date) : null,
     task.due_time ? task.due_time.slice(0, 5) : null,
     task.minutes ? fmtDuration(task.minutes) : null,
     task.list && task.list !== 'Geral' ? task.list : null,
-    task.essential ? 'Essencial' : null,
+    task.kind === 'compromisso' ? '📅 Agenda' : null,
     task.repeat ? '↻' : null,
     task.source === 'ia' ? '✦ pela IA' : null,
   ].filter(Boolean).join(' · ');
   return (
     <div className="task">
-      <button
+      {task.kind === 'nota' ? <span className="nota-icone" aria-hidden="true">📝</span> : <button
         type="button"
         className={`check ${done ? 'done' : ''}`}
         aria-label={done ? 'Desmarcar' : 'Marcar como feita'}
@@ -28,11 +33,32 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
           const pts = await completeTask(task);
           toast(`Boa! +${pts} XP`);
         }}
-      />
-      <button type="button" onClick={() => setEdit(true)} style={{ all: 'unset', cursor: 'pointer', flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 17, fontWeight: 700, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.6 : 1 }}>{task.title}</div>
-        {meta && <div className="small muted">{meta}</div>}
-      </button>
+      />}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <button type="button" onClick={() => setEdit(true)} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
+          <div style={{ fontSize: 17, fontWeight: 700, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.6 : 1 }}>
+            {prio && prio.id !== 'normal' && <span className="prio" style={{ background: prio.cor }} title={prio.nome} />}
+            {task.title}
+          </div>
+          {meta && <div className="small muted">{meta}</div>}
+        </button>
+        {(subs.length > 0 || (task.tags || []).length > 0 || (prio && prio.id !== 'normal')) && (
+          <div className="task-meta">
+            {prio && prio.id !== 'normal' && <span className="tag" style={{ background: prio.cor, color: '#fff' }}>{prio.nome}</span>}
+            {(task.tags || []).map((g) => <span key={g} className="tag">#{g}</span>)}
+            {subs.length > 0 && <button type="button" className="subs-toggle" aria-expanded={abrirSubs} onClick={() => setAbrirSubs(!abrirSubs)}>☑ {feitas}/{subs.length} {abrirSubs ? '▴' : '▾'}</button>}
+          </div>
+        )}
+        {abrirSubs && subs.length > 0 && (
+          <ul className="task-subs">
+            {subs.map((x, k) => (
+              <li key={k} className={x.done ? 'feito' : ''}>
+                <button type="button" onClick={() => marcarSub(k)} aria-pressed={x.done}><span className={`caixinha ${x.done ? 'ok' : ''}`} /><span>{x.t}</span></button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <MenuTarefa task={task} onEdit={() => setEdit(true)} />
       {edit && <TaskEditor task={task} onClose={() => setEdit(false)} />}
     </div>

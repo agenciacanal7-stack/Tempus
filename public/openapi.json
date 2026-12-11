@@ -1,23 +1,108 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Tempus", "version": "1.0.0", "description": "Cria e lista tarefas no Tempus, o app de tarefas do Micael." },
-  "servers": [{ "url": "https://tempus-mu-three.vercel.app" }],
+  "info": {
+    "title": "Tempus",
+    "version": "1.0.0",
+    "description": "Cria e lista tarefas no Tempus, o app de tarefas do Micael."
+  },
+  "servers": [
+    {
+      "url": "https://tempus-mu-three.vercel.app"
+    }
+  ],
   "paths": {
     "/api/tarefas": {
       "get": {
         "operationId": "listarTarefas",
         "summary": "Lista tarefas abertas. A resposta traz também a data de hoje.",
-        "parameters": [{ "name": "periodo", "in": "query", "required": false, "schema": { "type": "string", "enum": ["hoje", "semana", "atrasadas", "sem_data", "todas"] } }],
-        "responses": { "200": { "description": "Tarefas", "content": { "application/json": { "schema": { "type": "object", "properties": { "hoje": { "type": "string" }, "tarefas": { "type": "array", "items": { "type": "object" } } } } } } } }
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hoje",
+                "semana",
+                "atrasadas",
+                "sem_data",
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tarefas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hoje": {
+                      "type": "string"
+                    },
+                    "tarefas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "post": {
         "operationId": "criarTarefas",
         "summary": "Cria uma ou mais tarefas. Converta datas relativas para AAAA-MM-DD (fuso de Brasília).",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["tarefas"], "properties": { "tarefas": { "type": "array", "items": { "$ref": "#/components/schemas/Tarefa" } } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tarefas"
+                ],
+                "properties": {
+                  "tarefas": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Tarefa"
+                    }
+                  }
+                }
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "Criadas", "content": { "application/json": { "schema": { "type": "object", "properties": { "criadas": { "type": "integer" }, "tarefas": { "type": "array", "items": { "type": "object" } } } } } } } }
+        "responses": {
+          "200": {
+            "description": "Criadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "criadas": {
+                      "type": "integer"
+                    },
+                    "tarefas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -25,19 +110,79 @@
     "schemas": {
       "Tarefa": {
         "type": "object",
-        "required": ["titulo"],
+        "required": [
+          "titulo"
+        ],
         "properties": {
-          "titulo": { "type": "string", "description": "O que fazer, curto." },
-          "data": { "type": "string", "description": "AAAA-MM-DD, ou hoje/amanhã." },
-          "hora": { "type": "string", "description": "HH:MM (24h)." },
-          "duracao_min": { "type": "integer" },
-          "notas": { "type": "string" },
-          "essencial": { "type": "boolean" },
-          "lista": { "type": "string" }
+          "titulo": {
+            "type": "string",
+            "description": "O que fazer, curto."
+          },
+          "data": {
+            "type": "string",
+            "description": "AAAA-MM-DD, ou hoje/amanhã."
+          },
+          "hora": {
+            "type": "string",
+            "description": "HH:MM (24h)."
+          },
+          "duracao_min": {
+            "type": "integer"
+          },
+          "notas": {
+            "type": "string"
+          },
+          "essencial": {
+            "type": "boolean"
+          },
+          "lista": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "tarefa",
+              "compromisso",
+              "nota"
+            ],
+            "description": "tarefa, compromisso (dia e hora marcados) ou nota (ideia sem ação)."
+          },
+          "prioridade": {
+            "type": "string",
+            "enum": [
+              "essencial",
+              "importante",
+              "normal",
+              "pode_esperar"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 a 3 tags curtas."
+          },
+          "subtarefas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Passos pequenos, se houver."
+          }
         }
       }
     },
-    "securitySchemes": { "chave": { "type": "http", "scheme": "bearer" } }
+    "securitySchemes": {
+      "chave": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
   },
-  "security": [{ "chave": [] }]
+  "security": [
+    {
+      "chave": []
+    }
+  ]
 }

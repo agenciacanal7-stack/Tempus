@@ -26,7 +26,20 @@ export type Task = {
   repeat?: string | null;
   status?: 'arquivada' | 'nao_farei' | null;
   status_at?: string | null;
+  subtasks?: Subtarefa[];
+  tags?: string[];
+  priority?: Prioridade;
+  kind?: 'tarefa' | 'nota' | 'compromisso';
 };
+
+export type Subtarefa = { t: string; done: boolean };
+export type Prioridade = 'essencial' | 'importante' | 'normal' | 'pode_esperar';
+export const PRIORIDADES: { id: Prioridade; nome: string; cor: string }[] = [
+  { id: 'essencial', nome: 'Essencial', cor: '#C8664C' },
+  { id: 'importante', nome: 'Importante', cor: '#D19A3A' },
+  { id: 'normal', nome: 'Normal', cor: '#6F8F7A' },
+  { id: 'pode_esperar', nome: 'Pode esperar', cor: '#8A93A6' },
+];
 
 export type Settings = {
   theme: ThemeId;
@@ -251,6 +264,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [pushToGoogle]);
 
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
+    if (patch.priority) patch = { ...patch, essential: patch.priority === 'essencial' };
     const old = tasks.find((t) => t.id === id);
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     const { error } = await supabase.from('tasks').update(patch).eq('id', id);
@@ -267,7 +281,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       const d = new Date(Math.max(base.getTime(), Date.now()));
       do { d.setDate(d.getDate() + (t.repeat === 'semanal' ? 7 : 1)); } while (t.repeat === 'dias_uteis' && (d.getDay() === 0 || d.getDay() === 6));
       const next = ymd(d);
-      const { data } = await supabase.from('tasks').insert({ title: t.title, notes: t.notes, first_step: t.first_step, list: t.list, due_date: next, due_time: t.due_time, minutes: t.minutes, essential: t.essential, repeat: t.repeat, source: t.source || 'app' }).select().single();
+      const { data } = await supabase.from('tasks').insert({ title: t.title, notes: t.notes, first_step: t.first_step, list: t.list, due_date: next, due_time: t.due_time, minutes: t.minutes, essential: t.essential, repeat: t.repeat, source: t.source || 'app', tags: t.tags || [], priority: t.priority || 'normal', kind: t.kind || 'tarefa', subtasks: (t.subtasks || []).map((x) => ({ t: x.t, done: false })) }).select().single();
       if (data) setTasks((ts) => [...ts, data as Task]);
     }
     await addXp(points, t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
@@ -337,13 +351,15 @@ export function useTempus(): Ctx {
 }
 
 // Seleções usadas pelas telas.
-export function openTasks(tasks: Task[]) { return tasks.filter((t) => !t.done_at && !t.status); }
+export function rank(t: Task) { const p = t.priority || (t.essential ? 'essencial' : 'normal'); return ['essencial', 'importante', 'normal', 'pode_esperar'].indexOf(p); }
+export function openTasks(tasks: Task[]) { return tasks.filter((t) => !t.done_at && !t.status && t.kind !== 'nota'); }
+export function notesOf(tasks: Task[]) { return tasks.filter((t) => t.kind === 'nota' && !t.status).sort((a, b) => b.created_at.localeCompare(a.created_at)); }
 export function setAsideTasks(tasks: Task[]) { return tasks.filter((t) => t.status).sort((a, b) => (b.status_at || '').localeCompare(a.status_at || '')); }
 
 export function todayTasks(tasks: Task[], badDay: boolean): Task[] {
   const d = today();
   let list = openTasks(tasks).filter((t) => t.due_date === d);
-  list.sort((a, b) => Number(b.essential) - Number(a.essential) || (a.due_time || '99').localeCompare(b.due_time || '99'));
+  list.sort((a, b) => rank(a) - rank(b) || (a.due_time || '99').localeCompare(b.due_time || '99'));
   if (badDay) {
     const ess = list.filter((t) => t.essential);
     list = ess.length ? ess : list.slice(0, 1);

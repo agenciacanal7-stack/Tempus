@@ -14,46 +14,44 @@ const agora = () => new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'l
 const SCHEMA = {
   type: 'OBJECT',
   properties: {
-    transcricao: { type: 'STRING', description: 'O que a pessoa falou, em português correto, com pontuação e parágrafos (\\n) separando os assuntos.' },
+    transcricao: { type: 'STRING', description: 'O que a pessoa falou, em português correto, com pontuação e uma linha (\\n) para cada assunto.' },
     tarefas: {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
         properties: {
-          titulo: { type: 'STRING', description: 'Ação curta e clara, começando com verbo. Ex.: "Finalizar o app Tempus".' },
+          tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota'], description: 'tarefa = algo a fazer; compromisso = tem dia e hora marcados com alguém ou num lugar (reunião, consulta, aula); nota = ideia, lembrete solto ou informação, sem ação.' },
+          titulo: { type: 'STRING', description: 'Curto e claro. Tarefa começa com verbo. Ex.: "Finalizar o app Tempus".' },
           data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio.' },
           hora: { type: 'STRING', description: 'HH:MM (24h) ou vazio.' },
-          duracao_min: { type: 'INTEGER', description: 'Minutos, se a pessoa disse. 0 se não.' },
-          repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'], description: '"nao" se não repete. Se a pessoa disse que é todo dia, dias úteis ou toda semana.' },
-          essencial: { type: 'BOOLEAN', description: 'true se a pessoa disse que é prioridade/importante/urgente.' },
+          duracao_min: { type: 'INTEGER', description: 'Minutos. 0 se não fizer sentido.' },
+          repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] },
+          prioridade: { type: 'STRING', enum: ['essencial', 'importante', 'normal', 'pode_esperar'], description: 'essencial = urgente ou com prazo curto, ou a pessoa disse prioridade; importante = conta muito mas tem folga; pode_esperar = sem pressa.' },
+          tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1 a 3 tags curtas, minúsculas, sem #: área (trabalho, casa, saúde, finanças, estudo, pessoal) e cliente/projeto se houver (ex.: carisma, tempus).' },
+          subtarefas: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Passos pequenos e concretos quando a tarefa tem várias partes ou a pessoa listou etapas. Vazio se for simples.' },
           notas: { type: 'STRING', description: 'Detalhe útil que não cabe no título, ou vazio.' },
-          sugerido: { type: 'BOOLEAN', description: 'true se o dia/hora foi escolhido por você (não dito pela pessoa).' },
+          sugerido: { type: 'BOOLEAN', description: 'true se o dia/hora foi escolhido por você.' },
         },
-        required: ['titulo', 'data', 'hora', 'duracao_min', 'repetir', 'essencial', 'notas', 'sugerido'],
+        required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'tags', 'subtarefas', 'notas', 'sugerido'],
       },
     },
-    plano: { type: 'STRING', description: 'Explicação curta (2 a 4 frases, tom calmo) de como você encaixou as tarefas na agenda e por quê.' },
+    plano: { type: 'STRING', description: 'Explicação curta (2 a 3 frases, tom calmo) de como você organizou.' },
   },
   required: ['transcricao', 'tarefas', 'plano'],
 };
 
 function prompt(textoExtra: string, agenda: string, limite: number) {
-  return `Você organiza as tarefas do Micael no app Tempus. Agora é ${agora()} (hoje = ${hoje()}), fuso de Brasília.
+  return `Você organiza a vida do Micael no app Tempus. Agora é ${agora()} (hoje = ${hoje()}), fuso de Brasília. Seja rápido e objetivo.
 ${textoExtra}
-1) Transcreva/reescreva a fala em português do Brasil correto, com pontuação e quebras de linha entre assuntos. Corrija palavras mal reconhecidas pelo contexto (ex.: "tempos" → "Tempus", o nome do app; "carisma" pode ser "Carisma", nome de cliente/marca). Tire repetições e muletas ("tá", "né", "aí", "vamos testar aqui").
-2) Separe CADA coisa a fazer em uma tarefa própria. Não junte tudo numa só. Ignore frases que não são tarefas.
-3) Datas relativas ("hoje", "amanhã", "sexta") viram AAAA-MM-DD. "de manhã" sem hora = 08:00; "à tarde" = 14:00; "à noite" = 19:00. Sem dia dito: deixe data vazia, a não ser que a pessoa diga "hoje".
-4) "todo dia", "diária" → repetir="diario" e data = hoje se não houver outra.
-5) Títulos curtos (até ~8 palavras), com a primeira letra maiúscula, sem ponto final.
-6) ORGANIZE A AGENDA: para tarefas sem dia/hora ditos, escolha você um encaixe que faça sentido (marque sugerido=true). Regras:
-   - Respeite o que já está ocupado (lista abaixo) e não marque nada entre 22:00 e 07:00.
-   - Prioridades e prazos primeiro. Coisas urgentes ou "hoje" ficam hoje; o resto distribua na semana; coisas grandes ou sem pressa podem ir para as próximas semanas do mês.
-   - No máximo ${limite} tarefas por dia (contando as que já existem). A pessoa tem TDAH e ansiedade: dias leves, tarefas difíceis de manhã, deixe folgas de 15 a 30 min entre blocos para imprevistos, e não lote o fim do dia.
-   - Estime duracao_min quando fizer sentido (padrão 30).
-   - Tarefas rápidas sem hora certa podem ficar só com data (hora vazia).
-Agenda já ocupada (próximos 30 dias):
-${agenda || '(nada marcado)'}
-No campo "plano", explique em poucas frases como organizou.`;
+1) Reescreva a fala em português correto, com pontuação e uma linha por assunto. Corrija palavras mal reconhecidas ("tempos" → "Tempus", o app; "carisma" → "Carisma", cliente). Tire muletas ("tá", "né", "aí", "vamos testar aqui").
+2) Separe CADA item. Classifique em tarefa, compromisso (dia e hora marcados, com alguém ou num lugar) ou nota (ideia/informação sem ação). Nunca junte tudo numa coisa só.
+3) Datas relativas viram AAAA-MM-DD. "de manhã" = 08:00; "à tarde" = 14:00; "à noite" = 19:00. "todo dia" → repetir="diario" e data = hoje.
+4) Prioridade: essencial (urgente, prazo curto ou "é prioridade"), importante, normal ou pode_esperar. Dê 1 a 3 tags.
+5) Se a tarefa tiver partes ou etapas, crie subtarefas curtas (até 6). Tarefa simples fica sem subtarefas.
+6) Títulos com até ~8 palavras, primeira letra maiúscula, sem ponto final.
+7) Encaixe na agenda as tarefas sem dia/hora (sugerido=true); notas ficam sem data. Regras: respeite o que já está ocupado; nada entre 22:00 e 07:00; essenciais primeiro (hoje/amanhã), o resto na semana, coisas grandes podem ir para o mês; no máximo ${limite} por dia; tarefas difíceis de manhã; folgas de 15 a 30 min; duração padrão 30 min.
+Agenda já ocupada:
+${agenda || '(nada marcado)'}`;
 }
 
 export default async function handler(req: Req, res: Res) {
@@ -79,7 +77,10 @@ export default async function handler(req: Req, res: Res) {
     parts.push({ text: prompt(`Texto ditado (reconhecimento automático, sem pontuação): "${body.texto.slice(0, 8000)}"`, agenda, limite) });
   } else return res.status(400).json({ erro: 'Nada para organizar.' });
 
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const t0 = Date.now();
+  const RAPIDOS = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  const pedido = String((body as { modelo?: string })?.modelo || '');
+  const model = RAPIDOS.includes(pedido) ? pedido : (process.env.GEMINI_MODEL || 'gemini-flash-lite-latest');
   const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
@@ -89,15 +90,17 @@ export default async function handler(req: Req, res: Res) {
     }),
   });
   // Pensar pouco deixa a resposta bem mais rápida; se o modelo não aceitar, tenta sem.
-  let r = await chamar({ thinkingConfig: { thinkingLevel: 'low' } });
-  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 512 } });
+  let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
+  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 0 } });
+  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingLevel: 'low' } });
   if (r.status === 400) r = await chamar({});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return res.status(502).json({ erro: `A IA não respondeu: ${j?.error?.message || r.status}` });
   const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
   try {
     const out = JSON.parse(txt);
-    for (const t of out.tarefas || []) if (t.repetir === 'nao') t.repetir = '';
+    for (const t of out.tarefas || []) { if (t.repetir === 'nao') t.repetir = ''; t.essencial = t.prioridade === 'essencial'; }
+    out._ms = Date.now() - t0; out._modelo = model;
     return res.status(200).json(out);
   } catch {
     return res.status(502).json({ erro: 'A IA respondeu num formato estranho. Tente de novo.' });
