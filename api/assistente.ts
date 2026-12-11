@@ -49,7 +49,7 @@ const ACOES: Record<string, (e: string) => string> = {
   conversa: (e) => `CONVERSA POR VOZ. A pessoa perguntou: "${e}". Responda em "texto" de forma curta e falada (até 3 frases, sem listas nem símbolos), usando as tarefas e a agenda. Se ela pedir para criar algo, ponha em "novas"; se pedir para mudar algo existente, ponha em "mudancas".`,
   revisao_perguntas: () => 'REVISÃO SEMANAL GUIADA. Crie 5 perguntas de MÚLTIPLA ESCOLHA sobre a semana da pessoa (o que funcionou, energia, o que travou, prioridade da próxima semana, um cuidado consigo), cada uma com 3 a 4 opções curtas, usando o que ela fez e adiou. Em "texto", uma frase de abertura acolhedora.',
   revisao_fim: (e) => `FIM DA REVISÃO SEMANAL. Respostas da pessoa: ${e}. Em "texto": um resumo da semana em 3 linhas curtas e 3 sugestões práticas para a próxima semana (uma por linha, começando com "•"). Em "novas", até 3 tarefas que fazem sentido criar (data na próxima semana).`,
-  editar: (e) => `DITADO QUE EDITA. Comando: "${e}". Ache a tarefa ou compromisso a que a pessoa se refere (pelo sentido, não só pela palavra exata) e coloque em "mudancas" (id, nova data/hora/título; deixe vazio o que não muda). Em "texto", confirme em 1 frase o que vai mudar. Se não achar, diga isso em "texto" e deixe mudancas vazio.`,
+  editar: (e) => `DITADO QUE EDITA. Comando: "${e}". Ache a tarefa ou compromisso a que a pessoa se refere (pelo sentido, não só pela palavra exata) e coloque em "mudancas" (id, nova data/hora/título; deixe vazio o que não muda). Só tarefas com [id] podem ser mudadas. Compromissos da AGENDA (Google) não têm id: se for um deles, deixe mudancas vazio e diga com carinho que esse precisa ser mudado no Google Agenda. Em "texto", diga em 1 frase o que VAI mudar quando a pessoa aprovar (nunca diga que já mudou). Se não achar, diga isso e deixe mudancas vazio.`,
   encurtar: (e) => `TÍTULO CURTO. Tarefa: "${e}". Em "titulo", reescreva com até 6 palavras, começando com verbo, sem perder o sentido. Em "texto", só "Sugestão de título mais curto".`,
   ideias: (e) => `IDEIAS DE PARTIDA para a tarefa criativa: "${e}". Em "subtarefas", 4 ideias curtas e concretas para começar (não passos burocráticos). Em "texto", uma frase de incentivo.`,
   contexto: (e) => `LEMBRETE COM CONTEXTO. Tarefa: "${e}". Em "subtarefas", o que a pessoa vai precisar ter em mãos ou lembrar na hora (contato, documento, assunto a falar, perguntas), 3 a 5 itens curtos. Use as notas da tarefa e as outras tarefas se houver pistas. Em "texto", 1 frase.`,
@@ -75,7 +75,7 @@ ${TOM[b.personalidade || 'calma'] || TOM.calma}
 Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
 ${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
 TAREFA AGORA: ${acao(entrada)}
-Campos que não se aplicam: arrays vazios, strings vazias, carga "nao_se_aplica". Use apenas ids que aparecem abaixo.
+Nunca diga que já aplicou ou mudou algo: você só sugere, a pessoa aprova no app. Campos que não se aplicam: arrays vazios, strings vazias, carga "nao_se_aplica". Use apenas ids que aparecem abaixo.
 
 Retrato atual (tarefas com [id]; "adiada Nx" = quantas vezes foi empurrada):
 ${String(b.contexto || '(vazio)').slice(0, 14000)}`;

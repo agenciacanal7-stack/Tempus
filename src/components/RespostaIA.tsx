@@ -11,8 +11,9 @@ const CARGA: Record<string, { nome: string; cor: string }> = {
 };
 
 // Mostra a resposta da IA e deixa a pessoa escolher o que aplicar. Nada muda sem um toque.
-export function RespostaCard({ r, alvo, onFeito }: { r: RespostaIA; alvo?: Task | null; onFeito?: () => void }) {
+export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?: Task | null; onFeito?: () => void }) {
   const { tasks, updateTask, addTask } = useTempus();
+  const r = { ...bruta, mudancas: bruta.mudancas.filter((m) => tasks.some((t) => t.id === m.id)) };
   const [marcadas, setMarcadas] = useState<boolean[]>(() => r.mudancas.map(() => true));
   const [novasOn, setNovasOn] = useState<boolean[]>(() => r.novas.map(() => true));
   const [falando, setFalando] = useState(false);
