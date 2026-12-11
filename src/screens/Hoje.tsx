@@ -2,6 +2,8 @@ import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store';
 import { Avisos } from '../components/Avisos';
+import { ListaArrastavel } from '../components/ListaArrastavel';
+import { useOrdem } from '../ordem';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
 import { CuidadosResumo } from '../components/Cuidados';
@@ -40,15 +42,17 @@ function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: str
 }
 
 export function Hoje() {
-  const { tasks, settings, badDay, postpone, events, google } = useTempus();
+  const { tasks, settings, badDay, postpone, events, google, updateTask } = useTempus();
   const { leitura } = useLeitura();
   const conta = leitura.contagem;
   const { mare, limite: limiteMare } = useMare();
   const todas = todayTasks(tasks, badDay).filter((t) => !(t.tags || []).includes('cuidado'));
   const list = mare === 'vazia' ? todas.slice(0, 2) : todas;
   const guardadasMare = todas.length - list.length;
-  const proximo = list[0];
-  const resto = list.slice(1);
+  const { ordenar } = useOrdem();
+  const ordenadas = ordenar('hoje', list);
+  const proximo = ordenadas[0];
+  const resto = ordenadas.slice(1);
   const late = lateTasks(tasks);
   const done = doneToday(tasks);
   const limit = limiteMare(settings.daily_limit);
@@ -92,7 +96,7 @@ export function Hoje() {
           {proximo && (
             <section className="card col hoje-proximo" aria-label="Próxima tarefa">
               <h2 className="h2">👉 Próximo</h2>
-              <TaskRow task={proximo} />
+              <ListaArrastavel chave="hoje-topo" chaveOrdem="hoje" tarefas={[proximo]} ordenada depois={resto.map((t) => t.id)} />
             </section>
           )}
           <section className="card col" aria-label="Tarefas de hoje">
@@ -103,7 +107,7 @@ export function Hoje() {
             </div>
             {guardadasMare > 0 && <div className="small muted">🌊 Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
             {conta && <div className="bar"><div style={{ width: `${Math.min(100, (total / limit) * 100)}%`, background: 'var(--primary)' }} /></div>}
-            <div>{resto.length ? resto.map((t) => <TaskRow key={t.id} task={t} />) : <Vazio desenho="xicara" titulo={proximo ? 'Só essa por agora.' : 'Nada para hoje.'} texto={proximo ? 'Uma de cada vez já está ótimo.' : 'Aproveite. Se lembrar de algo, toque em + Anotar.'} />}</div>
+            <ListaArrastavel chave="hoje-lista" chaveOrdem="hoje" tarefas={resto} ordenada antes={proximo ? [proximo.id] : []} entrar={async (t) => { if (t.due_date !== today()) await updateTask(t.id, { due_date: today() }); }} vazio={<Vazio desenho="xicara" titulo={proximo ? 'Só essa por agora.' : 'Nada para hoje.'} texto={proximo ? 'Uma de cada vez já está ótimo. Arraste pela alça ⠿ para mudar a ordem.' : 'Aproveite. Se lembrar de algo, toque em + Anotar.'} />} />
           </section>
           <Caminho feitas={done.length} total={done.length + list.length} />
         </div>

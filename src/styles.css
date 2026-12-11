@@ -454,3 +454,14 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .musica input[type=range] { accent-color: var(--primary); min-height: 28px; }
 .musica-controles .btn { min-width: 52px; font-size: 18px; }
 .musica-controles .btn.on { background: var(--soft); color: var(--primary); }
+/* Arrastar para organizar */
+.alca { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; width: 28px; min-height: 40px; margin-left: -6px; cursor: grab; touch-action: none; border-radius: 8px; opacity: .55; flex: none; }
+.alca:hover, .alca:focus-visible { opacity: 1; background: var(--soft); }
+.arrastando { opacity: .35; }
+.arraste-fantasma { position: fixed; z-index: 120; pointer-events: none; background: var(--card); border-radius: 14px; box-shadow: 0 14px 34px rgba(0,0,0,.22); transform: rotate(1.2deg); padding: 0 8px; }
+body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.marca-antes { box-shadow: 0 -3px 0 var(--primary); }
+.marca-depois { box-shadow: 0 3px 0 var(--primary); }
+.lista-sobre { outline: 2px dashed var(--primary); outline-offset: 6px; border-radius: 12px; }
+.lista-arrastavel { min-height: 44px; }
+.lista-vazia { padding: 12px 4px; }

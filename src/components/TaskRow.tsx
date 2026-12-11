@@ -8,6 +8,7 @@ import { quebrarLinhas } from '../linhas';
 import { listaVisual } from '../listas';
 import { ContinuarDepois, useProgresso } from './ContinuarDepois';
 import { EstenderTempo } from './EstenderTempo';
+import { iniciarArraste } from '../arrastar';
 import { useItensCompartilhado } from '../itens';
 import { fator, type Tempo } from '../estimativa';
 import { ymd } from '../dates';
@@ -23,7 +24,7 @@ export function topicos(txt: string): string[] {
   return frases.length > 1 ? frases : quebrarLinhas(txt);
 }
 
-export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boolean }) {
+export function TaskRow({ task, showDate = false, arrastavel = false }: { task: Task; showDate?: boolean; arrastavel?: boolean }) {
   const f = fator(useItensCompartilhado<Tempo>('tempo'), task.list);
   const { completeTask, reopenTask, updateTask } = useTempus();
   const [edit, setEdit] = useState(false);
@@ -61,7 +62,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
     task.source === 'ia' ? '✦ pela IA' : null,
   ].filter(Boolean).join(' · ');
   return (
-    <div className="task-deslize" data-dir={dx > 0 ? 'feito' : dx < 0 ? 'depois' : undefined}>
+    <div className="task-deslize" data-linha={arrastavel ? task.id : undefined} data-dir={dx > 0 ? 'feito' : dx < 0 ? 'depois' : undefined}>
     <span className="deslize-fundo" aria-hidden="true">{dx > 0 ? '✓ Feito' : dx < 0 ? 'Continuar depois ◐' : ''}</span>
     <div
       className={`task ${task.priority === 'essencial' || task.essential ? 'essencial' : ''}`}
@@ -76,6 +77,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
       onPointerUp={() => { const d = dx; toque.current = null; setDx(0); if (d > 90) concluir(); else if (d < -90) setContinuar(true); }}
       onPointerCancel={() => { toque.current = null; setDx(0); }}
     >
+      {arrastavel && <button type="button" className="alca" aria-label={`Arrastar ${task.title}`} title="Arraste para reorganizar" onPointerDown={(e) => iniciarArraste(e, task.id, (e.currentTarget.closest('.task-deslize') as HTMLElement))}>⠿</button>}
       {task.kind === 'nota' ? <span className="nota-icone" aria-hidden="true">📝</span> : <button
         type="button"
         className={`check ${done ? 'done' : ''}`}

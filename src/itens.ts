@@ -69,3 +69,10 @@ export function useItensCompartilhado<D>(tipo: string) {
   }, [session, tipo]);
   return (caches[tipo]?.itens || []) as Item<D>[];
 }
+
+// Atualiza na hora o cache compartilhado (antes do banco responder).
+export function mexerCompartilhado<D>(tipo: string, f: (xs: Item<D>[]) => Item<D>[]) {
+  const c = caches[tipo]; if (!c) return;
+  c.itens = f(c.itens as Item<D>[]) as Item<unknown>[];
+  c.ouvintes.forEach((g) => g());
+}

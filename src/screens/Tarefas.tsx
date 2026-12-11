@@ -4,12 +4,14 @@ import { useTempus, openTasks, setAsideTasks, notesOf, type Task } from '../stor
 import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
+import { toast } from '../components/Toast';
+import { ListaArrastavel } from '../components/ListaArrastavel';
 import { Vazio } from '../components/Vazio';
 import { listaVisual } from '../listas';
 import { addDays, shortDate, today, ymd } from '../dates';
 
 export function Tarefas() {
-  const { tasks, setStatus, deleteTask } = useTempus();
+  const { tasks, setStatus, deleteTask, updateTask } = useTempus();
   const guardadas = setAsideTasks(tasks);
   const notas = notesOf(tasks);
   const [list, setList] = useState<string>('Todas');
@@ -50,12 +52,12 @@ export function Tarefas() {
       </details>
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caixa de entrada</h2><Help label="O que é a caixa de entrada?">Tudo o que você anotou sem data cai aqui. Toque numa tarefa para dar um dia.</Help></div>
-        <div>{inbox.length ? inbox.map((t) => <TaskRow key={t.id} task={t} />) : <Vazio desenho="folha" titulo="Caixa vazia. Que paz." texto="Quando algo vier à cabeça, anote ali em cima." />}</div>
+        <ListaArrastavel chave="tarefas:inbox" tarefas={inbox} entrar={(t) => updateTask(t.id, { due_date: null, due_time: null })} vazio={<Vazio desenho="folha" titulo="Caixa vazia. Que paz." texto="Quando algo vier à cabeça, anote. Para tirar a data de uma tarefa, arraste ela para cá." />} />
       </section>
       {Object.entries(groups).map(([k, ts]) => (
         <section key={k} className="card col">
           <h2 className="h2">{k === 'atrasadas' ? 'Para revisar, sem pressa' : shortDate(k)}</h2>
-          <div>{ts.map((t) => <TaskRow key={t.id} task={t} showDate={k === 'atrasadas'} />)}</div>
+          <ListaArrastavel chave={`tarefas:${k}`} tarefas={ts} showDate={k === 'atrasadas'} entrar={k === 'atrasadas' ? undefined : async (t) => { await updateTask(t.id, { due_date: k }); toast(`Movida para ${shortDate(k).toLowerCase()}`, { label: 'Desfazer', run: () => updateTask(t.id, { due_date: t.due_date }) }); }} />
         </section>
       ))}
       {notas.length > 0 && (
