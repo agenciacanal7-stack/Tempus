@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTempus } from './store';
 import { notify, once } from './notify';
+import { pushOn } from './push';
 
 export type Care = { kind: string; text: string; doneLabel: string };
 
@@ -30,6 +31,7 @@ export function useCare() {
   }
 
   useEffect(() => {
+    if (pushOn()) return;
     if (pending && pending.kind !== 'agua' && once(pending.kind)) notify('Tempus', pending.text, pending.kind);
     if (pending?.kind === 'agua' && once(`agua-${Math.floor(Date.now() / (settings.water_every_min * 60000 || 1))}`)) notify('Tempus', pending.text, 'agua');
   }, [pending?.kind, tick]);

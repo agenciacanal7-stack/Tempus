@@ -9,7 +9,7 @@ import { useCare } from '../care';
 import { fmtDuration, greeting, today } from '../dates';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
-  const { tasks, badDay, setBadDay, completeTask, updateTask, logUnplanned } = useTempus();
+  const { tasks, badDay, setBadDay, completeTask, updateTask, logUnplanned, name } = useTempus();
   const [skip, setSkip] = useState<string[]>([]);
   const [travei, setTravei] = useState(false);
   const [unplanned, setUnplanned] = useState('');
@@ -24,7 +24,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   return (
     <>
       <NextEvent />
-      <div className="muted" style={{ fontSize: 17 }}>{greeting()}, Lore. {badDay ? 'Hoje é dia de pegar leve.' : 'Uma coisa de cada vez.'}</div>
+      <div className="muted" style={{ fontSize: 17 }}>{greeting()}{name ? `, ${name}` : ''}. {badDay ? 'Hoje é dia de pegar leve.' : 'Uma coisa de cada vez.'}</div>
 
       <section className="card col" style={{ padding: '36px 40px', gap: 16, borderRadius: 28 }} aria-label="Tarefa de agora">
         <div className="label">Agora</div>
@@ -55,7 +55,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="row" style={{ gap: 6 }}>
-          <button className="btn" onClick={() => setTravei(true)} disabled={!now}>Travei</button>
+          <button className="btn" onClick={() => setTravei(true)}>Travei</button>
           <Help label="O que é o botão Travei?">Empacou? Toque em Travei e escolha um passo bem pequeno, de 2 minutos, para começar.</Help>
         </div>
         <div className="row" style={{ gap: 6 }}>
@@ -94,7 +94,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         </div>
       </div>
 
-      {travei && now && <Travei task={now} onClose={() => setTravei(false)} onStart={() => go('foco', now.id + ':2')} />}
+      {travei && <Travei task={now || null} onClose={() => setTravei(false)} onStart={() => go('foco', now ? now.id + ':2' : ':2')} />}
     </>
   );
 }

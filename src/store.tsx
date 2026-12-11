@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today } from './dates';
 import { parseTask } from './parse';
+import { listEvents, syncTask, type GEvent } from './google';
 
 export type Task = {
   id: string;
@@ -19,6 +20,7 @@ export type Task = {
   postponed: number;
   done_at: string | null;
   created_at: string;
+  gcal_event_id?: string | null;
 };
 
 export type Settings = {
@@ -59,6 +61,14 @@ type Ctx = {
   logUnplanned: (title: string) => Promise<void>;
   addXp: (points: number, reason: string) => Promise<void>;
   celebrate: number;
+  name: string;
+  setName: (n: string) => Promise<void>;
+  google: { connected: boolean; email: string | null; calendarId: string | null; error: string | null; syncedAt: number | null };
+  events: GEvent[];
+  reloadGoogle: () => Promise<void>;
+  disconnectGoogle: () => Promise<void>;
+  dbOk: boolean | null;
+  realtime: string;
 };
 
 const TempusCtx = createContext<Ctx | null>(null);
@@ -82,6 +92,10 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(loadLocalSettings);
   const [badDayDate, setBadDayDate] = useState<string | null>(() => localStorage.getItem('tempus.diaRuim'));
   const [celebrate, setCelebrate] = useState(0);
+  const [google, setGoogle] = useState<Ctx['google']>({ connected: false, email: null, calendarId: null, error: null, syncedAt: null });
+  const [events, setEvents] = useState<GEvent[]>([]);
+  const [dbOk, setDbOk] = useState<boolean | null>(null);
+  const [realtime, setRealtime] = useState('conectando');
 
   useEffect(() => { applyTheme(settings.theme, effectiveMode(settings)); }, [settings]);
   useEffect(() => {
@@ -91,7 +105,17 @@ export function TempusProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+      setSession(s);
+      if (s?.provider_refresh_token) {
+        const gid = s.user.identities?.find((i) => i.provider === 'google');
+        const email = (gid?.identity_data?.email as string | undefined) || null;
+        setTimeout(() => {
+          supabase.from('google_tokens').upsert({ user_id: s.user.id, refresh_token: s.provider_refresh_token, email, updated_at: new Date().toISOString() })
+            .then(() => window.dispatchEvent(new Event('tempus-google')));
+        }, 0);
+      }
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -104,6 +128,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       supabase.from('xp_events').select('points, reason, created_at').order('created_at', { ascending: false }).limit(1000),
       supabase.from('settings').select('*').maybeSingle(),
     ]);
+    setDbOk(!t.error);
     if (t.data) setTasks(t.data as Task[]);
     if (x.data) setXpEvents(x.data as XpEvent[]);
     if (s.data) {
@@ -121,11 +146,52 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => reload())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'xp_events' }, () => reload())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => reload())
-      .subscribe();
-    const onFocus = () => reload();
+      .subscribe((st) => setRealtime(st === 'SUBSCRIBED' ? 'ativo' : st.toLowerCase()));
+    const onFocus = () => { reload(); reloadGoogle(); };
     window.addEventListener('focus', onFocus);
     return () => { supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); };
   }, [uid, reload]);
+
+  const reloadGoogle = useCallback(async () => {
+    if (!uid) return;
+    const { data } = await supabase.from('google_tokens').select('email, calendar_id, refresh_token').maybeSingle();
+    if (!data?.refresh_token) { setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null }); return; }
+    try {
+      const ev = await listEvents(new Date(), 8, data.calendar_id);
+      setEvents(ev);
+      setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: null, syncedAt: Date.now() });
+    } catch (e) {
+      setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: (e as Error).message, syncedAt: null });
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    reloadGoogle();
+    const on = () => reloadGoogle();
+    window.addEventListener('tempus-google', on);
+    const id = setInterval(reloadGoogle, 5 * 60000);
+    return () => { window.removeEventListener('tempus-google', on); clearInterval(id); };
+  }, [uid, reloadGoogle]);
+
+  const disconnectGoogle = useCallback(async () => {
+    await supabase.from('google_tokens').delete().not('user_id', 'is', null);
+    setEvents([]);
+    setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null });
+  }, []);
+
+  // Leva tarefas com horário para a agenda "Tempus" no Google.
+  const pushToGoogle = useCallback(async (t: Task, deleted = false) => {
+    if (!google.connected) return;
+    if (!t.due_time && !t.gcal_event_id) return;
+    try {
+      const id = await syncTask(t, deleted);
+      if (!deleted && id !== (t.gcal_event_id || null)) {
+        setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, gcal_event_id: id } : x)));
+        await supabase.from('tasks').update({ gcal_event_id: id }).eq('id', t.id);
+      }
+    } catch (e) { setGoogle((g) => ({ ...g, error: (e as Error).message })); }
+  }, [google.connected]);
 
   const saveSettings = useCallback(async (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
@@ -142,14 +208,18 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const addTask = useCallback(async (text: string, extra: Partial<Task> = {}) => {
     const p = parseTask(text);
     const row = { title: p.title, due_date: p.due_date, due_time: p.due_time, minutes: p.minutes, ...extra };
-    const { data } = await supabase.from('tasks').insert(row).select().single();
-    if (data) setTasks((ts) => [...ts, data as Task]);
-  }, []);
+    const { data, error } = await supabase.from('tasks').insert(row).select().single();
+    if (error) throw new Error(error.message);
+    if (data) { setTasks((ts) => [...ts, data as Task]); pushToGoogle(data as Task); }
+  }, [pushToGoogle]);
 
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
+    const old = tasks.find((t) => t.id === id);
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    await supabase.from('tasks').update(patch).eq('id', id);
-  }, []);
+    const { error } = await supabase.from('tasks').update(patch).eq('id', id);
+    if (error) throw new Error(error.message);
+    if (old) pushToGoogle({ ...old, ...patch });
+  }, [tasks, pushToGoogle]);
 
   const completeTask = useCallback(async (t: Task) => {
     const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0);
@@ -162,9 +232,11 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const reopenTask = useCallback(async (t: Task) => { await updateTask(t.id, { done_at: null }); }, [updateTask]);
 
   const deleteTask = useCallback(async (id: string) => {
+    const old = tasks.find((t) => t.id === id);
     setTasks((ts) => ts.filter((t) => t.id !== id));
     await supabase.from('tasks').delete().eq('id', id);
-  }, []);
+    if (old) pushToGoogle(old, true);
+  }, [tasks, pushToGoogle]);
 
   const postpone = useCallback(async (t: Task, date: string) => {
     await updateTask(t.id, { due_date: date, postponed: (t.postponed || 0) + 1 });
@@ -185,11 +257,15 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     if (v) localStorage.setItem('tempus.diaRuim', v); else localStorage.removeItem('tempus.diaRuim');
   }, []);
 
+  const name = (session?.user.user_metadata?.name as string | undefined) || '';
+  const setName = useCallback(async (n: string) => { await supabase.auth.updateUser({ data: { name: n.trim() } }); }, []);
+
   const xp = useMemo(() => xpEvents.reduce((a, e) => a + e.points, 0), [xpEvents]);
 
   const value: Ctx = {
     session, loading, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
     completeTask, reopenTask, deleteTask, postpone, logUnplanned, addXp, celebrate,
+    name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime,
   };
   return <TempusCtx.Provider value={value}>{children}</TempusCtx.Provider>;
 }

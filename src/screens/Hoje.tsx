@@ -6,13 +6,16 @@ import { toast } from '../components/Toast';
 import { longDate, today, tomorrow } from '../dates';
 
 export function Hoje() {
-  const { tasks, settings, badDay, postpone } = useTempus();
+  const { tasks, settings, badDay, postpone, events, google } = useTempus();
   const list = todayTasks(tasks, badDay);
   const late = lateTasks(tasks);
   const done = doneToday(tasks);
   const limit = settings.daily_limit;
   const total = list.length + done.filter((t) => t.planned).length;
-  const timed = openTasks(tasks).filter((t) => t.due_date === today() && t.due_time).sort((a, b) => (a.due_time as string).localeCompare(b.due_time as string));
+  const timed = [
+    ...openTasks(tasks).filter((t) => t.due_date === today() && t.due_time).map((t) => ({ id: t.id, title: t.title, time: (t.due_time as string).slice(0, 5), google: false })),
+    ...events.filter((e) => e.date === today()).map((e) => ({ id: e.id, title: e.title, time: e.time || 'Dia todo', google: true })),
+  ].sort((a, b) => a.time.localeCompare(b.time));
 
   const moveExtra = async () => {
     const extra = list.filter((t) => !t.essential).slice(Math.max(0, limit - (total - list.length)));
@@ -55,11 +58,11 @@ export function Hoje() {
 
         <section className="card col" style={{ flex: '2 1 260px', minWidth: 0 }} aria-label="Horários de hoje">
           <h2 className="h2">Horários</h2>
-          <div className="small muted">O Google Agenda entra aqui na versão 2.</div>
+          <div className="small">{google.connected ? (google.error ? <span className="warn">Google Agenda com problema. Veja em Ajustes.</span> : <span className="ok">● Google Agenda conectado</span>) : <span className="muted">Conecte o Google Agenda em Ajustes.</span>}</div>
           {timed.length ? timed.map((t) => (
             <div key={t.id} className="row" style={{ gap: 12, flexWrap: 'nowrap' }}>
-              <span className="small muted" style={{ width: 48, fontWeight: 700 }}>{t.due_time?.slice(0, 5)}</span>
-              <div className="soft grow" style={{ borderRadius: 12, padding: '10px 12px' }}>{t.title}</div>
+              <span className="small muted" style={{ width: 56, fontWeight: 700 }}>{t.time}</span>
+              <div className={t.google ? 'grow' : 'soft grow'} style={{ borderRadius: 12, padding: '10px 12px', border: t.google ? '1px solid var(--line)' : 0 }}>{t.title}{t.google ? <span className="small muted"> · Google</span> : null}</div>
             </div>
           )) : <div className="muted">Nada com horário hoje.</div>}
         </section>

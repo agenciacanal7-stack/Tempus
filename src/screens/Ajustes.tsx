@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { connectGoogle } from '../google';
+import { enablePush, pushActive, pushSupported, testPush } from '../push';
+import { dictationSupported } from '../components/Mic';
 import { useTempus } from '../store';
 import { PALETTES, THEME_NAMES, type Mode, type ThemeId } from '../themes';
 import { Help } from '../components/Help';
@@ -7,12 +10,53 @@ import { supabase } from '../supabase';
 import { toast } from '../components/Toast';
 
 export function Ajustes() {
-  const { settings, saveSettings, session } = useTempus();
+  const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
   const [perm, setPerm] = useState(canNotify());
+  const [push, setPush] = useState(false);
+  const [nm, setNm] = useState(name);
+  const [busy, setBusy] = useState('');
+  useEffect(() => { pushActive().then(setPush); }, []);
+  useEffect(() => { setNm(name); }, [name]);
+  const installed = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const todayEvents = events.filter((e) => e.date === new Date().toLocaleDateString('en-CA')).length;
+  const Line = ({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) => (
+    <div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+      <span className={ok ? 'ok' : 'warn'} style={{ width: 20 }}>{ok ? '✓' : '!'}</span>
+      <div className="grow"><b>{label}</b><div className="small muted">{detail}</div></div>
+    </div>
+  );
   const num = (v: string, min: number) => Math.max(min, Number(v) || min);
   return (
     <>
       <h1 className="title">Ajustes</h1>
+
+      <section className="card col">
+        <h2 className="h2">Você</h2>
+        <form className="row" onSubmit={async (e) => { e.preventDefault(); await setName(nm); toast('Nome salvo'); }}>
+          <label className="col grow">Como quer ser chamado<input className="input" value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Seu nome" /></label>
+          <button className="btn primary" style={{ alignSelf: 'flex-end' }}>Salvar</button>
+        </form>
+      </section>
+
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Seus eventos do Google aparecem no Hoje, na Agenda e no aviso de próximo compromisso. Tarefas com horário vão para uma agenda chamada Tempus no seu Google. Assim, o que o Gemini marcar no Google também aparece aqui.</Help></div>
+        {google.connected ? (
+          <>
+            <div>{google.error ? <span className="warn">Conectado, mas com problema: {google.error}</span> : <span className="ok">● Conectado{google.email ? ` como ${google.email}` : ''}</span>}</div>
+            {!google.error && <div className="small muted">{todayEvents} {todayEvents === 1 ? 'evento' : 'eventos'} hoje · {events.length} nos próximos 7 dias{google.syncedAt ? ` · atualizado às ${new Date(google.syncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</div>}
+            <div className="row">
+              <button className="btn" onClick={async () => { setBusy('g'); await reloadGoogle(); setBusy(''); toast('Agenda atualizada'); }} disabled={busy === 'g'}>Atualizar agora</button>
+              <button className="btn ghost" onClick={() => connectGoogle().catch((e) => toast(e.message))}>Conectar de novo</button>
+              <button className="btn link" onClick={disconnectGoogle}>Desconectar</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="muted">Ainda não conectado.</div>
+            <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => connectGoogle().catch((e) => toast(`Não deu: ${e.message}`))}>Conectar Google Agenda</button>
+          </>
+        )}
+      </section>
 
       <section className="card col">
         <h2 className="h2">Aparência</h2>
@@ -48,11 +92,22 @@ export function Ajustes() {
 
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Tempus por esse ícone e ative aqui.</Help></div>
-        {perm ? (
-          <div className="row"><span className="grow">Notificações ativas.</span><button className="btn" onClick={() => notify('Tempus', 'Teste: está funcionando!')}>Testar</button></div>
-        ) : (
-          <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={async () => { const p = await askPermission(); setPerm(p === 'granted'); toast(p === 'granted' ? 'Notificações ativas' : 'Notificações bloqueadas no navegador'); }}>Ativar notificações</button>
-        )}
+        <div>{push ? <span className="ok">● Ativas neste aparelho, mesmo com o Tempus fechado</span> : perm ? <span className="warn">Só com o Tempus aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
+        {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Tempus na Tela de Início.</div>}
+        <div className="row">
+          <button className="btn primary" onClick={async () => { setBusy('p'); const r = await enablePush(); setBusy(''); setPerm(canNotify()); setPush(await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{push ? 'Ativar de novo' : 'Ativar notificações'}</button>
+          <button className="btn" onClick={async () => { if (push) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
+        </div>
+      </section>
+
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Um raio-x do Tempus neste aparelho. Se algo tiver um ponto de exclamação, a linha diz o que fazer.</Help></div>
+        <Line ok={dbOk} label="Banco de dados" detail={dbOk ? `Conectado. ${tasks.length} tarefas salvas.` : 'Sem conexão com o banco. Confira a internet.'} />
+        <Line ok={realtime === 'ativo'} label="Sincronização ao vivo" detail={realtime === 'ativo' ? 'O que muda aqui aparece nos outros aparelhos na hora.' : `Estado: ${realtime}. Atualiza quando você volta ao app.`} />
+        <Line ok={push} label="Notificações com o app fechado" detail={push ? 'Ativas neste aparelho.' : pushSupported() ? 'Toque em Ativar notificações acima.' : 'Este navegador não aceita. No Mac use o Safari pelo Dock; no iPhone, a Tela de Início.'} />
+        <Line ok={google.connected && !google.error} label="Google Agenda" detail={google.connected ? (google.error || `${todayEvents} eventos hoje.`) : 'Não conectado.'} />
+        <Line ok={dictationSupported} label="Ditado por voz" detail={dictationSupported ? 'Toque no microfone do despejo mental e fale.' : 'Este navegador não tem ditado. Use o microfone do teclado.'} />
+        <Line ok={installed} label="Instalado como app" detail={installed ? 'Aberto pelo ícone, como app.' : 'Aberto no navegador. Mac: Safari › Arquivo › Adicionar ao Dock. iPhone: Compartilhar › Adicionar à Tela de Início.'} />
       </section>
 
       <section className="card row">

@@ -15,6 +15,8 @@ import { Ajustes } from './screens/Ajustes';
 import { levelInfo } from './store';
 import { minutesUntil, today } from './dates';
 import { notify, once } from './notify';
+import { pushOn } from './push';
+import { toast } from './components/Toast';
 
 const SCREENS = [
   { id: 'agora', name: 'Agora' }, { id: 'hoje', name: 'Hoje' }, { id: 'tarefas', name: 'Tarefas' },
@@ -53,8 +55,8 @@ export function App() {
       for (const t of openTasks(tasks)) {
         if (t.due_date !== d || !t.due_time) continue;
         const m = minutesUntil(d, t.due_time);
-        if (m <= 10 && m > 8 && once(`antes-${t.id}`)) notify('Daqui a 10 min', `${t.title}. Comece a encerrar o que está fazendo.`, `antes-${t.id}`);
-        if (m <= 0 && m > -3 && once(`hora-${t.id}`)) notify('Agora', t.title, `hora-${t.id}`);
+        if (m <= 10 && m > 8 && once(`antes-${t.id}`)) { toast(`Daqui a 10 min: ${t.title}`); if (!pushOn()) notify('Daqui a 10 min', `${t.title}. Comece a encerrar o que está fazendo.`, `antes-${t.id}`); }
+        if (m <= 0 && m > -3 && once(`hora-${t.id}`)) { toast(`Agora: ${t.title}`); if (!pushOn()) notify('Agora', t.title, `hora-${t.id}`); }
       }
     };
     check();

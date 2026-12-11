@@ -1,0 +1,64 @@
+// Roda a cada minuto (chamado pelo relógio do Supabase) e envia as notificações.
+import webpush from 'web-push';
+import { createClient } from '@supabase/supabase-js';
+
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+function local(tz: string, offsetMin = 0) {
+  const d = new Date(Date.now() + offsetMin * 60000);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}`, min: Number(p.hour) * 60 + Number(p.minute) };
+}
+const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const list = (s: string | null) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
+
+export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {
+  if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ erro: 'sem permissão' });
+  if (!SUPABASE_URL || !SERVICE_KEY || !process.env.VAPID_PRIVATE_KEY) return res.status(500).json({ erro: 'faltam variáveis' });
+  webpush.setVapidDetails('mailto:tempus@example.com', process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '', process.env.VAPID_PRIVATE_KEY);
+  const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+  const { data: subs } = await db.from('push_subscriptions').select('*');
+  const byUser = new Map<string, typeof subs>();
+  for (const s of subs || []) byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]);
+  let sent = 0;
+
+  for (const [userId, us] of byUser) {
+    const tz = us![0].tz || 'America/Sao_Paulo';
+    const now = local(tz);
+    const msgs: { key: string; title: string; body: string }[] = [];
+
+    const { data: tasks } = await db.from('tasks').select('id,title,due_time').eq('user_id', userId).eq('due_date', now.date).is('done_at', null).not('due_time', 'is', null);
+    for (const t of tasks || []) {
+      const diff = toMin(t.due_time.slice(0, 5)) - now.min;
+      if (diff <= 10 && diff >= 8) msgs.push({ key: `antes-${t.id}`, title: 'Daqui a 10 min', body: `${t.title}. Comece a encerrar o que está fazendo.` });
+      if (diff <= 0 && diff >= -2) msgs.push({ key: `hora-${t.id}`, title: 'Agora', body: t.title });
+    }
+
+    const { data: st } = await db.from('settings').select('*').eq('user_id', userId).maybeSingle();
+    const s = st || { meds_times: '08:00', meal_times: '12:30, 19:30', water_every_min: 90 };
+    for (const t of list(s.meds_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `remedio-${t}`, title: 'Cuidado', body: 'Hora do remédio.' }); }
+    for (const t of list(s.meal_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `comida-${t}`, title: 'Cuidado', body: 'Hora de comer alguma coisa.' }); }
+    const w = Number(s.water_every_min) || 0;
+    if (w > 0 && now.min >= 8 * 60 && now.min <= 22 * 60) {
+      const slot = Math.floor((now.min - 8 * 60) / w);
+      if (slot > 0 && (now.min - 8 * 60) % w <= 2) msgs.push({ key: `agua-${slot}`, title: 'Cuidado', body: 'Hora de beber água.' });
+    }
+
+    for (const m of msgs) {
+      const { error } = await db.from('push_log').insert({ user_id: userId, key: m.key, day: now.date });
+      if (error) continue; // já avisado
+      for (const sub of us!) {
+        try {
+          await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ title: m.title, body: m.body, tag: m.key }));
+          sent += 1;
+        } catch (e) {
+          const code = (e as { statusCode?: number }).statusCode;
+          if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', sub.id);
+        }
+      }
+    }
+  }
+  return res.status(200).json({ ok: true, enviados: sent });
+}

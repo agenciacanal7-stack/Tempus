@@ -12,9 +12,9 @@ export async function notify(title: string, body: string, tag?: string) {
   if (!canNotify()) return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) return reg.showNotification(title, { body, tag, icon: '/icon-192.png' });
-    new Notification(title, { body, tag, icon: '/icon-192.png' });
-  } catch { /* ignora */ }
+    if (reg) { await reg.showNotification(title, { body, tag, icon: '/icon-192.png' }); return; }
+  } catch { /* tenta do jeito simples */ }
+  try { new Notification(title, { body, tag, icon: '/icon-192.png' }); } catch { /* ignora */ }
 }
 
 // Guarda o que já foi avisado hoje, para não repetir.

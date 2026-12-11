@@ -11,11 +11,14 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/web-push": "^3.6.4",
+    "@vercel/node": "^39.0.1",
     "@vitejs/plugin-react": "latest",
     "typescript": "^5.6.0",
     "vite": "^8.4.2"
