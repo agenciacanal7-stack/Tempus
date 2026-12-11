@@ -63,7 +63,7 @@ export default async function handler(req: Req, res: Res) {
         const dec = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
         titulo = dec(meta('og:title') || (html.match(/<title>([^<]*)<\/title>/)?.[1] || '').replace(/ - YouTube$/, ''));
         if (titulo === 'YouTube') titulo = '';
-        capa = meta('og:image') || capa;
+        capa = dec(meta('og:image')) || capa;
         autor = autor || dec(html.match(/"ownerText":\{"runs":\[\{"text":"([^"]+)"/)?.[1] || '');
       } catch { /* segue sem título */ }
     }

@@ -50,7 +50,7 @@ export function MusicaFoco() {
 
   // Itens que a IA não conseguiu ler direito ganham uma segunda leitura (uma vez por sessão).
   useEffect(() => {
-    const sem = lib.itens.filter((i) => !i.dados.titulo && !relidos.has(i.id));
+    const sem = lib.itens.filter((i) => (!i.dados.titulo || (i.dados.capa || '').includes('&amp;')) && !relidos.has(i.id));
     if (!sem.length) return;
     sem.forEach((i) => relidos.add(i.id));
     lerComIA(sem.map((i) => i.dados.link)).then((xs) => {
@@ -107,7 +107,7 @@ export function MusicaFoco() {
             {visiveis.map((x) => (
               <div key={x.id} className="musica-cartao">
                 <button type="button" className="musica-capa" onClick={() => tocarItem(x.dados)} aria-label={`Tocar ${x.dados.nome}`}>
-                  {x.dados.capa ? <img src={x.dados.capa} alt="" loading="lazy" /> : <span className="musica-emoji">{x.dados.emoji}</span>}
+                  <span className="musica-emoji">{x.dados.emoji}</span>{x.dados.capa && <img src={x.dados.capa} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
                   <span className="musica-play" aria-hidden="true">▶</span>
                 </button>
                 <div className="col" style={{ gap: 2, minWidth: 0 }}>
