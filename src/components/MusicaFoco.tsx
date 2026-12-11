@@ -167,9 +167,19 @@ function Fita({ cor, nome, emoji, capa, progresso = 50, pequena = false }: { cor
       <rect x="10" y="10" width="220" height="104" rx="9" fill={cor} />
       <rect x="26" y="16" width="188" height="44" rx="6" fill="#FBF7EF" />
       {capa && <image href={capa} x="26" y="16" width="60" height="44" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id})`} />}
-      <text x={capa ? 94 : 36} y="35" fontSize="15" fontWeight="800" fill="#2C3430">{emoji} {nome.length > (capa ? 14 : 20) ? nome.slice(0, capa ? 13 : 19) + '…' : nome}</text>
-      <line x1={capa ? 94 : 36} y1="46" x2="204" y2="46" stroke="#D9D2C5" strokeWidth="1.5" />
-      <line x1={capa ? 94 : 36} y1="53" x2="204" y2="53" stroke="#D9D2C5" strokeWidth="1.5" />
+      {(() => {
+        // Nome inteiro na etiqueta: quebra em até 2 linhas e diminui a letra se precisar (nunca corta).
+        const x = capa ? 94 : 36, cabe = capa ? 14 : 20;
+        const txt = `${emoji} ${nome}`;
+        const linhas: string[] = [];
+        let atual = '';
+        for (const p of txt.split(' ')) { if ((atual + ' ' + p).trim().length > cabe && atual) { linhas.push(atual); atual = p; } else atual = (atual + ' ' + p).trim(); }
+        if (atual) linhas.push(atual);
+        const ls = linhas.length > 2 ? [linhas.slice(0, Math.ceil(linhas.length / 2)).join(' '), linhas.slice(Math.ceil(linhas.length / 2)).join(' ')] : linhas;
+        const maior = Math.max(...ls.map((l) => l.length));
+        const fs = maior <= cabe ? 14 : Math.max(8, Math.floor((14 * cabe) / maior));
+        return <text x={x} y={ls.length > 1 ? 33 : 42} fontSize={fs} fontWeight="800" fill="#2C3430">{ls.map((l, i) => <tspan key={i} x={x} dy={i ? fs + 3 : 0}>{l}</tspan>)}</text>;
+      })()}
       <rect x="58" y="68" width="124" height="38" rx="19" fill="#1E2220" />
       <rect x="92" y="72" width="56" height="30" rx="4" fill="#3A2F27" opacity=".9" />
       <g className="rolo" style={{ transformOrigin: '80px 87px' }}>
