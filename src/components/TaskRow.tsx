@@ -6,7 +6,7 @@ import { toast } from './Toast';
 import { fmtDuration, shortDate } from '../dates';
 import { quebrarLinhas } from '../linhas';
 import { listaVisual } from '../listas';
-import { falar } from '../ia';
+import { ContinuarDepois, useProgresso } from './ContinuarDepois';
 import { useItensCompartilhado } from '../itens';
 import { fator, type Tempo } from '../estimativa';
 import { ymd } from '../dates';
@@ -26,6 +26,16 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
   const f = fator(useItensCompartilhado<Tempo>('tempo'), task.list);
   const { completeTask, reopenTask, updateTask } = useTempus();
   const [edit, setEdit] = useState(false);
+  const [continuar, setContinuar] = useState(false);
+  const prog = useProgresso(task.id);
+  // Deslizar no celular: direita conclui, esquerda abre "Continuar depois".
+  const [dx, setDx] = useState(0);
+  const toque = useRef<{ x: number; y: number; ativo: boolean } | null>(null);
+  const concluir = async () => {
+    const pts = await completeTask(task);
+    toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) });
+    celebrarPremio();
+  };
   const [abrirSubs, setAbrirSubs] = useState(false);
   const subs = task.subtasks || [];
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((f) => f.dados.task_id === task.id);
@@ -49,17 +59,26 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
     task.source === 'ia' ? '✦ pela IA' : null,
   ].filter(Boolean).join(' · ');
   return (
-    <div className={`task ${task.priority === 'essencial' || task.essential ? 'essencial' : ''}`} style={task.list && task.list !== 'Geral' ? { boxShadow: `inset 3px 0 0 ${listaVisual(task.list).cor}`, paddingLeft: 10 } : undefined}>
+    <div className="task-deslize" data-dir={dx > 0 ? 'feito' : dx < 0 ? 'depois' : undefined}>
+    <span className="deslize-fundo" aria-hidden="true">{dx > 0 ? '✓ Feito' : dx < 0 ? 'Continuar depois ◐' : ''}</span>
+    <div
+      className={`task ${task.priority === 'essencial' || task.essential ? 'essencial' : ''}`}
+      style={{ ...(task.list && task.list !== 'Geral' ? { boxShadow: `inset 3px 0 0 ${listaVisual(task.list).cor}`, paddingLeft: 10 } : {}), ...(dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : {}) }}
+      onPointerDown={(e) => { if (e.pointerType === 'touch' && !done && task.kind !== 'nota') toque.current = { x: e.clientX, y: e.clientY, ativo: false }; }}
+      onPointerMove={(e) => {
+        const t = toque.current; if (!t) return;
+        const mx = e.clientX - t.x, my = e.clientY - t.y;
+        if (!t.ativo) { if (Math.abs(my) > 12) { toque.current = null; return; } if (Math.abs(mx) > 16) t.ativo = true; else return; }
+        setDx(Math.max(-140, Math.min(140, mx)));
+      }}
+      onPointerUp={() => { const d = dx; toque.current = null; setDx(0); if (d > 90) concluir(); else if (d < -90) setContinuar(true); }}
+      onPointerCancel={() => { toque.current = null; setDx(0); }}
+    >
       {task.kind === 'nota' ? <span className="nota-icone" aria-hidden="true">📝</span> : <button
         type="button"
         className={`check ${done ? 'done' : ''}`}
         aria-label={done ? 'Desmarcar' : 'Marcar como feita'}
-        onClick={async () => {
-          if (done) return reopenTask(task);
-          const pts = await completeTask(task);
-          toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) });
-          celebrarPremio();
-        }}
+        onClick={() => (done ? reopenTask(task) : concluir())}
       />}
       <div style={{ flex: 1, minWidth: 0 }}>
         <button type="button" onClick={() => setEdit(true)} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
@@ -74,10 +93,11 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
         {task.kind === 'nota' && task.notes && (
           <ul className="nota-topicos">{topicos(task.notes).map((x, k) => <li key={k}>{x}</li>)}</ul>
         )}
-        {(subs.length > 0 || (task.tags || []).length > 0 || (prio && prio.id !== 'normal')) && (
+        {(subs.length > 0 || (task.tags || []).length > 0 || (prio && prio.id !== 'normal') || (prog && !done)) && (
           <div className="task-meta">
             {prio && prio.id !== 'normal' && <span className="tag" style={{ background: prio.cor, color: '#fff' }}>{prio.nome}</span>}
             {(task.tags || []).map((g) => <span key={g} className="tag">#{g}</span>)}
+            {prog && !done && <span className="tag progresso-chip" title="Quanto já foi feito">◐ {prog.dados.pct}% feito</span>}
             {subs.length > 0 && <button type="button" className="subs-toggle" aria-expanded={abrirSubs} onClick={() => setAbrirSubs(!abrirSubs)}>☑ {feitas}/{subs.length} {abrirSubs ? '▴' : '▾'}</button>}
           </div>
         )}
@@ -92,20 +112,23 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
         )}
       </div>
       {!done && task.kind !== 'nota' && <TimerTarefa task={task} onFim={async () => { const pts = await completeTask(task); toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) }); }} />}
-      <MenuTarefa task={task} onEdit={() => setEdit(true)} />
+      <MenuTarefa task={task} onEdit={() => setEdit(true)} onContinuar={done ? undefined : () => setContinuar(true)} />
       {edit && <TaskEditor task={task} onClose={() => setEdit(false)} />}
+      {continuar && <ContinuarDepois task={task} onClose={() => setContinuar(false)} />}
+    </div>
     </div>
   );
 }
 
-// Menu "⋯" de cada tarefa: Editar, Arquivar, Não farei, Apagar.
-export function MenuTarefa({ task, onEdit }: { task: Task; onEdit: () => void }) {
-  const { setStatus, deleteTask, addTask, updateTask } = useTempus();
+// Menu "⋯" curto: Continuar depois, Editar, Guardar (arquivar / não farei), Apagar.
+export function MenuTarefa({ task, onEdit, onContinuar }: { task: Task; onEdit: () => void; onContinuar?: () => void }) {
+  const { setStatus, deleteTask, addTask } = useTempus();
+  const [guardarAberto, setGuardarAberto] = useState(false);
   const [aberto, setAberto] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!aberto) { setConfirmar(false); return; }
+    if (!aberto) { setConfirmar(false); setGuardarAberto(false); return; }
     const fora = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
     document.addEventListener('pointerdown', fora); document.addEventListener('keydown', esc);
@@ -130,11 +153,12 @@ export function MenuTarefa({ task, onEdit }: { task: Task; onEdit: () => void })
       <button type="button" className="mais" aria-label="Mais opções" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>⋯</button>
       {aberto && (
         <div className="menu" role="menu">
+          {onContinuar && <button type="button" role="menuitem" onClick={() => { setAberto(false); onContinuar(); }}>◐ Continuar depois</button>}
           <button type="button" role="menuitem" onClick={() => { setAberto(false); onEdit(); }}>✏️ Editar</button>
-          <button type="button" role="menuitem" onClick={() => { setAberto(false); falar([task.title, task.first_step ? `Primeiro passo: ${task.first_step}` : '', task.notes || ''].filter(Boolean).join('. ')); }}>🔊 Ouvir</button>
-          <button type="button" role="menuitem" onClick={() => { setAberto(false); const tem = (task.tags || []).includes('chata'); updateTask(task.id, { tags: tem ? (task.tags || []).filter((g) => g !== 'chata') : [...(task.tags || []), 'chata'] }); toast(tem ? 'Não é mais tesouro' : '🗝️ Virou tesouro: vale +15 XP'); }}>🗝️ {(task.tags || []).includes('chata') ? 'Não é chata' : 'É chata (vira tesouro)'}</button>
-          <button type="button" role="menuitem" onClick={() => guardar('arquivada')}>🗂️ Arquivar</button>
-          <button type="button" role="menuitem" onClick={() => guardar('nao_farei')}>🙅 Não farei</button>
+          {!guardarAberto ? <button type="button" role="menuitem" onClick={() => setGuardarAberto(true)}>🗂️ Guardar…</button> : <>
+            <button type="button" role="menuitem" className="sub" onClick={() => guardar('arquivada')}>🗂️ Arquivar (ver depois)</button>
+            <button type="button" role="menuitem" className="sub" onClick={() => guardar('nao_farei')}>🙅 Não vou fazer</button>
+          </>}
           <button type="button" role="menuitem" className={confirmar ? 'perigo' : ''} onClick={apagar}>🗑️ {confirmar ? 'Toque de novo para apagar' : 'Apagar'}</button>
         </div>
       )}

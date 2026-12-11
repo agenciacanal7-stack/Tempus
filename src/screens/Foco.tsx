@@ -114,7 +114,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             </div>
           </div>
           <div className="row" style={{ justifyContent: 'center' }}>
-            {running ? <button className="btn big primary" onClick={pause}>Pausar</button> : <button className="btn big primary" onClick={start}>Começar</button>}
+            {running ? <button className="btn big primary principal" onClick={pause}>Pausar</button> : <button className="btn big primary principal" onClick={start}>Começar</button>}
             <button className="btn big" onClick={finish}>Terminei</button>
           </div>
           <div className="row small" style={{ justifyContent: 'center', gap: 8 }}>

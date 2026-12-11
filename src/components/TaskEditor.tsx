@@ -57,12 +57,20 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     });
     onClose();
   };
+  const chata = tags.split(',').map((x) => x.trim().replace(/^#/, '').toLowerCase()).includes('chata');
+  const alternarChata = () => {
+    const lista = tags.split(',').map((x) => x.trim()).filter(Boolean);
+    setTags((chata ? lista.filter((x) => x.replace(/^#/, '').toLowerCase() !== 'chata') : [...lista, 'chata']).join(', '));
+  };
+  const temDetalhes = !!(f.first_step || f.notes || subs.length || tags || foto || premio || tipo !== 'tarefa');
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal" role="dialog" aria-label="Editar tarefa" onClick={(e) => e.stopPropagation()}>
-        <h2 className="h2">Editar tarefa</h2>
-        <label className="col small">O que é<input className="input" value={f.title} onChange={(e) => set('title', e.target.value)} /></label>
-        <label className="col small">Primeiro passo (bem pequeno)<input className="input" value={f.first_step} onChange={(e) => set('first_step', e.target.value)} placeholder="Ex.: abrir o arquivo" /></label>
+    <div className="overlay painel-fundo" onClick={onClose} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      <div className="modal painel" role="dialog" aria-label="Editar tarefa" onClick={(e) => e.stopPropagation()}>
+        <div className="row painel-topo">
+          <h2 className="h2 grow">Editar tarefa</h2>
+          <button type="button" className="btn ghost pequeno" aria-label="Fechar" onClick={onClose}>✕</button>
+        </div>
+        <label className="col small">O que é<input className="input" autoFocus value={f.title} onChange={(e) => set('title', e.target.value)} /></label>
         <div className="row">
           <label className="col small grow">Dia<input className="input" type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} /></label>
           <label className="col small grow">Hora<input className="input" type="time" value={f.due_time} onChange={(e) => set('due_time', e.target.value)} /></label>
@@ -71,48 +79,55 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
           <label className="col small grow">Minutos<input className="input" type="number" min="1" value={f.minutes} onChange={(e) => set('minutes', e.target.value)} /></label>
           <label className="col small grow">Lista<input className="input" value={f.list} onChange={(e) => set('list', e.target.value)} /></label>
         </div>
-        <div className="col small" style={{ gap: 6 }}>Tipo
-          <div className="segmentos">
-            {([['tarefa', '✓ Tarefa'], ['compromisso', '📅 Agenda'], ['nota', '📝 Anotação']] as const).map(([id, nome]) => <button key={id} type="button" className={tipo === id ? 'on' : ''} onClick={() => setTipo(id)}>{nome}</button>)}
-          </div>
-        </div>
-        <div className="col small" style={{ gap: 6 }}>Prioridade (Essencial fica visível no Dia ruim)
+        <div className="col small" style={{ gap: 6 }}>Prioridade
           <div className="segmentos prioridade">
             {PRIORIDADES.map((p) => <button key={p.id} type="button" className={prioridade === p.id ? 'on' : ''} style={{ ['--cor' as string]: p.cor }} onClick={() => setPrioridade(p.id)}>{p.nome}</button>)}
           </div>
         </div>
-        <label className="col small">Tags (separe por vírgula)<input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="trabalho, carisma" /></label>
-        <div className="col small" style={{ gap: 6 }}>Subtarefas
-          <ul className="subs">
-            {subs.map((x, k) => (
-              <li key={k}>
-                <button type="button" className={`caixinha ${x.done ? 'ok' : ''}`} style={{ width: 18, height: 18, padding: 0 }} aria-label={x.done ? 'Desmarcar' : 'Marcar'} onClick={() => setSubs(subs.map((y, z) => (z === k ? { ...y, done: !y.done } : y)))} />
-                <input value={x.t} onChange={(e) => setSubs(subs.map((y, z) => (z === k ? { ...y, t: e.target.value } : y)))} aria-label="Subtarefa" />
-                <button type="button" aria-label="Tirar subtarefa" onClick={() => setSubs(subs.filter((_, z) => z !== k))}>×</button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="tag add" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs([...subs, { t: '', done: false }])}>+ subtarefa</button>
-        </div>
-        <div className="col ia-ajuda">
-          <span className="small" style={{ fontWeight: 700 }}>✦ Ajuda da IA</span>
-          <div className="row" style={{ gap: 6 }}>
-            {[['encurtar', '✂️ Título mais curto'], ['passos', '🪜 Quebrar em passos'], ['ideias', '💡 Ideias para começar'], ['contexto', '🧾 O que vou precisar']].map(([a, n]) => (
-              <button key={a} type="button" className="tag add" disabled={!!iaOcupada} onClick={() => ajuda(a)}>{iaOcupada === a ? '✦ …' : n}</button>
-            ))}
-            <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : ''].filter(Boolean).join('. '))}>🔊 Ouvir</button>
+        <details className="mais-detalhes" open={temDetalhes}>
+          <summary>Mais detalhes <span className="small muted">(passo pequeno, subtarefas, IA, foto, notas…)</span></summary>
+          <div className="col" style={{ gap: 14, marginTop: 12 }}>
+            <label className="col small">Primeiro passo (bem pequeno)<input className="input" value={f.first_step} onChange={(e) => set('first_step', e.target.value)} placeholder="Ex.: abrir o arquivo" /></label>
+            <div className="col small" style={{ gap: 6 }}>Subtarefas
+              <ul className="subs">
+                {subs.map((x, k) => (
+                  <li key={k}>
+                    <button type="button" className={`caixinha ${x.done ? 'ok' : ''}`} style={{ width: 18, height: 18, padding: 0 }} aria-label={x.done ? 'Desmarcar' : 'Marcar'} onClick={() => setSubs(subs.map((y, z) => (z === k ? { ...y, done: !y.done } : y)))} />
+                    <input value={x.t} onChange={(e) => setSubs(subs.map((y, z) => (z === k ? { ...y, t: e.target.value } : y)))} aria-label="Subtarefa" />
+                    <button type="button" aria-label="Tirar subtarefa" onClick={() => setSubs(subs.filter((_, z) => z !== k))}>×</button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="tag add" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs([...subs, { t: '', done: false }])}>+ subtarefa</button>
+            </div>
+            <div className="col ia-ajuda">
+              <span className="small" style={{ fontWeight: 700 }}>✦ Ajuda da IA</span>
+              <div className="row" style={{ gap: 6 }}>
+                {[['encurtar', '✂️ Título mais curto'], ['passos', '🪜 Quebrar em passos'], ['ideias', '💡 Ideias para começar'], ['contexto', '🧾 O que vou precisar']].map(([a, n]) => (
+                  <button key={a} type="button" className="tag add" disabled={!!iaOcupada} onClick={() => ajuda(a)}>{iaOcupada === a ? '✦ …' : n}</button>
+                ))}
+                <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : '', f.notes].filter(Boolean).join('. '))}>🔊 Ouvir</button>
+              </div>
+              {iaTexto && <div className="small muted">{iaTexto}</div>}
+            </div>
+            <div className="col small" style={{ gap: 6 }}>Tipo
+              <div className="segmentos">
+                {([['tarefa', '✓ Tarefa'], ['compromisso', '📅 Agenda'], ['nota', '📝 Anotação']] as const).map(([id, nome]) => <button key={id} type="button" className={tipo === id ? 'on' : ''} onClick={() => setTipo(id)}>{nome}</button>)}
+              </div>
+            </div>
+            <label className="col small">Tags (separe por vírgula)<input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="trabalho, carisma" /></label>
+            <button type="button" className={`tag add ${chata ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} aria-pressed={chata} onClick={alternarChata}>🗝️ {chata ? 'É chata: vale +15 XP' : 'É chata? (vira tesouro, +15 XP)'}</button>
+            <div className="row" style={{ gap: 8 }}>
+              <label className="btn ghost">📷 {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
+              {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
+              {foto && <button type="button" className="btn link" onClick={async () => { await supabase.from('itens').delete().eq('id', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
+            </div>
+            <label className="col small">🎁 Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
+            <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
           </div>
-          {iaTexto && <div className="small muted">{iaTexto}</div>}
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <label className="btn ghost">📷 {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
-          {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
-          {foto && <button type="button" className="btn link" onClick={async () => { await supabase.from('itens').delete().eq('id', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
-        </div>
-        <label className="col small">🎁 Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
-        <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
-        <div className="row">
-          <button className="btn primary" onClick={save}>Salvar</button>
+        </details>
+        <div className="row painel-rodape">
+          <button className="btn primary principal" onClick={save}>Salvar</button>
           <button className="btn ghost" onClick={onClose}>Cancelar</button>
           <div className="grow" />
           <button className="btn link" onClick={async () => { await deleteTask(task.id); onClose(); }}>Apagar</button>

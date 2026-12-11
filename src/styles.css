@@ -363,3 +363,39 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .linha-discreta { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; color: var(--muted); font-size: 15px; padding: 4px 4px; }
 .linha-discreta .btn.link { padding: 0; min-height: 0; }
 @media (max-width: 760px) { .agora-heroi { padding: 24px 20px; } .agora-botoes .btn { flex: 1 1 auto; } }
+
+/* Editor de tarefa: painel lateral no computador, folha de baixo no celular */
+.overlay.painel-fundo { justify-content: flex-end; align-items: stretch; padding: 0; }
+.modal.painel { max-width: 440px; height: 100vh; max-height: 100vh; border-radius: 24px 0 0 24px; animation: painel-entra .22s ease-out; }
+.painel-topo { align-items: center; }
+.painel-rodape { position: sticky; bottom: -26px; background: var(--card); padding: 12px 0 4px; margin-top: auto; }
+.mais-detalhes { border-top: 1px solid var(--line, rgba(0,0,0,.08)); padding-top: 10px; }
+.mais-detalhes > summary { cursor: pointer; font-weight: 700; padding: 6px 0; list-style: none; }
+.mais-detalhes > summary::before { content: '▸ '; }
+.mais-detalhes[open] > summary::before { content: '▾ '; }
+.tag.add.on { background: var(--primary); color: #fff; }
+@keyframes painel-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes folha-entra { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 760px) {
+  .overlay.painel-fundo { align-items: flex-end; justify-content: stretch; }
+  .modal.painel { max-width: none; height: auto; max-height: 90vh; border-radius: 22px 22px 0 0; animation: folha-entra .22s ease-out; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .modal.painel::before { content: ''; display: block; width: 44px; height: 5px; border-radius: 3px; background: rgba(127,127,127,.35); margin: -8px auto 2px; }
+  .painel-rodape { bottom: -20px; }
+}
+.task-deslize { position: relative; }
+.task-deslize + .task-deslize .task { border-top: 1px solid var(--line); }
+.task-deslize:first-child .task { border-top: 0; }
+.task-deslize[data-dir] .task { background: var(--card); }
+.task-deslize .task { position: relative; transition: transform .2s ease; touch-action: pan-y; }
+.deslize-fundo { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 16px; font-weight: 700; border-radius: 12px; color: #fff; }
+.task-deslize[data-dir="feito"] .deslize-fundo { background: var(--ok, #5E8C73); justify-content: flex-start; }
+.task-deslize[data-dir="depois"] .deslize-fundo { background: #8C7AA8; justify-content: flex-end; }
+.progresso-chip { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.menu-tarefa .menu button.sub { padding-left: 26px; font-size: .95em; }
+.faixa-avisos { display: flex; flex-direction: column; gap: 6px; }
+.faixa-avisos[hidden] { display: none; }
+.aviso-slot[hidden] { display: none; }
+.avisos-nav { align-items: center; gap: 8px; }
+.hoje-blocos { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.hoje-proximo { border-left: 4px solid var(--primary); }
+@media (max-width: 760px) { .hoje-blocos { grid-template-columns: 1fr; } }

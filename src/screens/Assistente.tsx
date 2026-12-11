@@ -31,7 +31,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
     </>
   );
   const botao = (chave: string, acao: string, children: ReactNode, primario = false) => (
-    <button key={chave} type="button" className={`btn ${primario ? 'primary' : ''}`} disabled={!!carregando} onClick={() => rodar(chave, () => pedir(acao))}>{children}</button>
+    <button key={chave} type="button" className={`btn ${primario ? 'primary principal' : ''}`} disabled={!!carregando} onClick={() => rodar(chave, () => pedir(acao))}>{children}</button>
   );
   const alvoTravado = abertas.find((t) => t.id === travada) || null;
 
