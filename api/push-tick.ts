@@ -1,5 +1,5 @@
 // Roda a cada minuto (chamado pelo relógio do Supabase) e envia as notificações.
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
