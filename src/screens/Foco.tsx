@@ -3,34 +3,30 @@ import { useTempus, openTasks } from '../store';
 import { Help } from '../components/Help';
 import { toast } from '../components/Toast';
 import { ding } from '../components/Confetti';
+import { AMBIENTES, ambienteAtual, pararAmbiente, tocarAmbiente, type Ambiente } from '../sons';
 import { notify } from '../notify';
+import { useItens } from '../itens';
+import { listaVisual } from '../listas';
+import { addDays, ymd } from '../dates';
+
+export type SessaoFoco = { inicio: string; min: number; task_id: string | null; lista: string };
 
 type Timer = { taskId: string | null; length: number; endAt: number | null; leftMs: number; sessionStart: number | null; lastActive: number | null };
 const KEY = 'tempus.foco';
 const load = (): Timer => { try { return JSON.parse(localStorage.getItem(KEY) || '') as Timer; } catch { return { taskId: null, length: 25, endAt: null, leftMs: 25 * 60000, sessionStart: null, lastActive: null }; } };
 const PAUSAS_PADRAO = ['Beber água', 'Alongar', 'Uma música', 'Respirar 1 min', 'Olhar pela janela', 'Um lanchinho'];
 
-let noise: { ctx: AudioContext; src: AudioBufferSourceNode } | null = null;
-function startRain() {
-  stopRain();
-  const ctx = new AudioContext();
-  const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
-  const d = buf.getChannelData(0); let last = 0;
-  for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
-  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-  const g = ctx.createGain(); g.gain.value = 0.35; src.connect(g).connect(ctx.destination); src.start();
-  noise = { ctx, src };
-}
-function stopRain() { if (noise) { noise.src.stop(); noise.ctx.close(); noise = null; } }
-
 export function Foco({ taskParam }: { taskParam?: string }) {
   const { tasks, settings, addXp } = useTempus();
   const [t, setT] = useState<Timer>(load);
   const [, tick] = useState(0);
-  const [rain, setRain] = useState(false);
+  const [rain, setRain] = useState<Ambiente | null>(ambienteAtual());
   const [pausas, setPausas] = useState<string[]>(() => JSON.parse(localStorage.getItem('tempus.pausas') || 'null') || PAUSAS_PADRAO);
   const [nova, setNova] = useState('');
   const alerted = useRef(false);
+  const sessoes = useItens<SessaoFoco>('foco');
+  const registrar = (min: number) => { if (min >= 1) sessoes.criar({ inicio: new Date(Date.now() - min * 60000).toISOString(), min, task_id: t.taskId, lista: tasks.find((x) => x.id === t.taskId)?.list || 'Geral' }).catch(() => {}); };
+  const aguaAvisada = useRef(0);
 
   const save = (n: Timer) => { setT(n); localStorage.setItem(KEY, JSON.stringify(n)); };
 
@@ -42,7 +38,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   }, [taskParam]);
 
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 1000); return () => { clearInterval(id); }; }, []);
-  useEffect(() => () => stopRain(), []);
+  useEffect(() => () => pararAmbiente(), []);
 
   const running = t.endAt !== null;
   const left = running ? Math.max(0, (t.endAt as number) - Date.now()) : t.leftMs;
@@ -54,6 +50,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
       const pts = Math.max(1, Math.round(t.length / 5)) * 2;
       save({ ...t, endAt: null, leftMs: t.length * 60000, lastActive: Date.now() });
       addXp(pts, 'Foco');
+      registrar(t.length);
       if (settings.sounds) ding();
       notify('Tempus', `Tempo! Você focou ${t.length} min. +${pts} XP`, 'foco');
       toast(`Tempo! +${pts} XP. Que tal uma pausa boa?`);
@@ -66,6 +63,12 @@ export function Foco({ taskParam }: { taskParam?: string }) {
     if (hyper && !alerted.current) { alerted.current = true; notify('Tempus', `Você está há ${Math.floor(sessionMin / 60)}h nisso. Que tal uma pausa?`, 'hiperfoco'); }
   }, [hyper]);
 
+  // Água no hiperfoco: a cada 45 min de sessão, um lembrete gentil.
+  useEffect(() => {
+    const bloco = Math.floor(sessionMin / 45);
+    if (running && bloco > 0 && bloco > aguaAvisada.current) { aguaAvisada.current = bloco; notify('Tempus', 'Um gole de água? 💧 Você está focado há um tempo.', 'agua-foco'); toast('💧 Um gole de água?'); }
+  }, [sessionMin, running]);
+
   const start = () => {
     const now = Date.now();
     const fresh = !t.sessionStart || !t.lastActive || now - t.lastActive > 10 * 60000;
@@ -75,7 +78,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   const pause = () => save({ ...t, endAt: null, leftMs: left, lastActive: Date.now() });
   const finish = () => {
     const usedMin = Math.round((t.length * 60000 - left) / 60000);
-    if (usedMin >= 1) addXp(Math.max(1, Math.round(usedMin / 5)) * 2, 'Foco');
+    if (usedMin >= 1) { addXp(Math.max(1, Math.round(usedMin / 5)) * 2, 'Foco'); registrar(usedMin); }
     save({ ...t, endAt: null, leftMs: t.length * 60000, lastActive: Date.now() });
     toast('Sessão encerrada. Bom trabalho!');
   };
@@ -119,8 +122,8 @@ export function Foco({ taskParam }: { taskParam?: string }) {
           </div>
           <div className="row small" style={{ justifyContent: 'center', gap: 8 }}>
             <span className="muted">Som:</span>
-            <button className={`btn ${rain ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => { if (rain) { stopRain(); setRain(false); } else { startRain(); setRain(true); } }}>Chuva</button>
-            <button className={`btn ${!rain ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => { stopRain(); setRain(false); }}>Silêncio</button>
+            {AMBIENTES.map((a) => <button key={a.id} className={`btn ${rain === a.id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => { if (rain === a.id) { pararAmbiente(); setRain(null); } else { tocarAmbiente(a.id); setRain(a.id); } }}>{a.nome}</button>)}
+            <button className={`btn ${!rain ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => { pararAmbiente(); setRain(null); }}>🔇 Silêncio</button>
           </div>
         </section>
 
@@ -138,6 +141,8 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             ) : <div className="muted">{t.sessionStart ? `Sessão de ${sessionMin} min até agora.` : 'Tudo tranquilo.'}</div>}
           </section>
 
+          <EstatisticasFoco sessoes={sessoes.itens.map((x) => x.dados)} />
+
           <section className="card col" aria-label="Pausas boas">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">Pausas boas</h2>
@@ -153,5 +158,28 @@ export function Foco({ taskParam }: { taskParam?: string }) {
         </div>
       </div>
     </>
+  );
+}
+
+function EstatisticasFoco({ sessoes }: { sessoes: SessaoFoco[] }) {
+  const dias = Array.from({ length: 7 }, (_, i) => ymd(addDays(new Date(), i - 6)));
+  const porDia = dias.map((d) => sessoes.filter((s) => ymd(new Date(s.inicio)) === d).reduce((a, s) => a + s.min, 0));
+  const max = Math.max(30, ...porDia);
+  const porLista: Record<string, number> = {};
+  const porHora: Record<number, number> = {};
+  for (const s of sessoes) { porLista[s.lista] = (porLista[s.lista] || 0) + s.min; const h = new Date(s.inicio).getHours(); porHora[h] = (porHora[h] || 0) + s.min; }
+  const melhor = Object.entries(porHora).sort((a, b) => b[1] - a[1])[0];
+  const semana = porDia.reduce((a, b) => a + b, 0);
+  return (
+    <section className="card col" aria-label="Estatísticas de foco">
+      <h2 className="h2">📊 Seu foco</h2>
+      {!sessoes.length ? <div className="small muted">Depois da primeira sessão, aparecem aqui seus minutos por dia, por lista e seu melhor horário.</div> : (
+        <>
+          <div className="small muted">{semana} min nos últimos 7 dias{melhor ? ` · melhor horário: ${melhor[0]}h` : ''}</div>
+          <div className="barras-foco">{dias.map((d, i) => <div key={d} title={`${porDia[i]} min`}><i style={{ height: `${(porDia[i] / max) * 100}%` }} /><span className="small muted">{['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][new Date(d + 'T12:00').getDay()]}</span></div>)}</div>
+          <div className="col" style={{ gap: 4 }}>{Object.entries(porLista).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l, m]) => <div key={l} className="row small" style={{ gap: 6 }}><span className="lista-ponto" style={{ background: listaVisual(l).cor }} /><span className="grow">{listaVisual(l).icone} {l}</span><span className="muted">{m} min</span></div>)}</div>
+        </>
+      )}
+    </section>
   );
 }

@@ -32,7 +32,8 @@ export default async function handler(req: { headers: Record<string, string | un
     const { data: tasks } = await db.from('tasks').select('id,title,due_time').eq('user_id', userId).eq('due_date', now.date).is('done_at', null).is('status', null).not('due_time', 'is', null);
     for (const t of tasks || []) {
       const diff = toMin(t.due_time.slice(0, 5)) - now.min;
-      if (diff <= 10 && diff >= 8) msgs.push({ key: `antes-${t.id}`, title: 'Daqui a 10 min', body: `${t.title}. Comece a encerrar o que está fazendo.` });
+      if (diff <= 10 && diff >= 8) msgs.push({ key: `antes-${t.id}`, title: '⏳ Começa em 10 min', body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
+      if (diff <= 0 && diff >= -1) msgs.push({ key: `agora-${t.id}`, title: '▶️ Começa agora', body: `${t.title}. Um passo pequeno já vale.` });
       if (diff <= 0 && diff >= -2) msgs.push({ key: `hora-${t.id}`, title: 'Agora', body: t.title });
     }
 

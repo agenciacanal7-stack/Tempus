@@ -3,7 +3,8 @@ import { connectGoogle } from '../google';
 import { enablePush, pushActive, pushSupported, testPush } from '../push';
 import { dictationSupported } from '../components/Mic';
 import { useTempus } from '../store';
-import { PALETTES, THEME_NAMES, type Mode, type ThemeId } from '../themes';
+import { PALETTES, THEME_NAMES, TEMAS_LOJA, type Mode, type ThemeId } from '../themes';
+import { useItens } from '../itens';
 import { intervaloAgua } from '../cuidados';
 import { Help } from '../components/Help';
 import { askPermission, canNotify, notify } from '../notify';
@@ -13,6 +14,9 @@ import { IAs } from '../components/IAs';
 import { isDesktop, registerDesktop } from '../desktop';
 import { FONTES, useLeitura, type Leitura } from '../leitura';
 import { PERSONALIDADES, VOZES, useIAConfig, falar } from '../ia';
+import { MASCOTES, MascoteSVG, useMascote } from '../components/Mascote';
+import { SONS_CONCLUIR, lerSom, mudarSom } from '../sons';
+import { estiloIcone, type EstiloIcone } from '../components/Icon';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
@@ -35,6 +39,10 @@ export function Ajustes() {
   );
   const { leitura, mudar } = useLeitura();
   const { ia, mudar: mudarIA } = useIAConfig();
+  const { mascote, mudar: mudarMascote } = useMascote();
+  const [som, setSom] = useState(lerSom);
+  const [icones, setIcones] = useState<EstiloIcone>(estiloIcone);
+  const comprados = useItens<{ item: string }>('compra').itens.map((x) => x.dados.item);
   const [glos, setGlos] = useState(ia.glossario);
   const Seg = <K extends keyof Leitura>({ k, op }: { k: K; op: [Leitura[K], string][] }) => (
     <div className="segmentos" role="radiogroup">{op.map(([v, n]) => <button key={String(v)} type="button" role="radio" aria-checked={leitura[k] === v} className={leitura[k] === v ? 'on' : ''} onClick={() => mudar({ [k]: v } as Partial<Leitura>)}>{n}</button>)}</div>
@@ -62,7 +70,7 @@ export function Ajustes() {
       <section className="card col">
         <h2 className="h2">Aparência</h2>
         <div className="grid3">
-          {(Object.keys(PALETTES) as ThemeId[]).flatMap((id) => (['claro', 'escuro'] as Mode[]).map((m) => {
+          {(Object.keys(PALETTES) as ThemeId[]).filter((id) => !TEMAS_LOJA.some((x) => x.id === id) || comprados.includes(id)).flatMap((id) => (['claro', 'escuro'] as Mode[]).map((m) => {
             const p = PALETTES[id][m];
             const on = settings.theme === id && (settings.auto_mode || settings.mode === m);
             return (
@@ -76,6 +84,21 @@ export function Ajustes() {
         </div>
         <label className="row"><input type="checkbox" checked={settings.auto_mode} onChange={(e) => saveSettings({ auto_mode: e.target.checked })} style={{ width: 22, height: 22 }} />Escurecer sozinho à noite (das 19h às 6h)</label>
         <label className="row"><input type="checkbox" checked={settings.sounds} onChange={(e) => saveSettings({ sounds: e.target.checked })} style={{ width: 22, height: 22 }} />Sons suaves ao concluir</label>
+        {settings.sounds && <div className="segmentos">{SONS_CONCLUIR.map((x) => <button key={x.id} type="button" className={som === x.id ? 'on' : ''} onClick={() => { mudarSom(x.id); setSom(x.id); }}>{x.nome}</button>)}</div>}
+      </section>
+
+      <section className="card col">
+        <h2 className="h2">Mascote e ícones</h2>
+        <div className="grid3">
+          {MASCOTES.map((m) => (
+            <button key={m.id} type="button" className={`fonte-op ${mascote === m.id ? 'on' : ''}`} aria-pressed={mascote === m.id} onClick={() => mudarMascote(m.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {m.id !== 'nenhum' ? <MascoteSVG id={m.id} size={44} /> : <span style={{ width: 44, textAlign: 'center', fontSize: 24 }}>∅</span>}
+              <span className="col" style={{ gap: 2 }}><b>{m.nome}</b><span className="small muted">{m.desc}</span></span>
+            </button>
+          ))}
+        </div>
+        <b>Estilo dos ícones</b>
+        <div className="segmentos">{([['arredondado', 'Arredondados'], ['fino', 'Traço fino'], ['preenchido', 'Preenchidos']] as const).map(([id, n]) => <button key={id} type="button" className={icones === id ? 'on' : ''} onClick={() => { localStorage.setItem('tempus.icones', id); setIcones(id); window.dispatchEvent(new Event('tempus-leitura')); }}>{n}</button>)}</div>
       </section>
 
       <section className="card col">

@@ -1,4 +1,6 @@
-export type ThemeId = 'sereno' | 'calma' | 'noite' | 'arcade' | 'baixo';
+export type ThemeId = 'sereno' | 'calma' | 'noite' | 'arcade' | 'baixo' | 'praia' | 'floresta' | 'aurora';
+// Temas da loja do Arcade: liberados com moedas.
+export const TEMAS_LOJA: { id: ThemeId; preco: number }[] = [{ id: 'praia', preco: 30 }, { id: 'floresta', preco: 30 }, { id: 'aurora', preco: 60 }];
 export type Mode = 'claro' | 'escuro';
 
 export type Palette = {
@@ -12,6 +14,9 @@ export const THEME_NAMES: Record<ThemeId, string> = {
   noite: 'Noite aconchegante',
   arcade: 'Arcade suave',
   baixo: 'Baixo estímulo (para dias difíceis)',
+  praia: 'Praia (areia e mar calmo)',
+  floresta: 'Floresta (musgo e madeira)',
+  aurora: 'Aurora (lilás e pêssego)',
 };
 
 export const PALETTES: Record<ThemeId, Record<Mode, Palette>> = {
@@ -34,6 +39,18 @@ export const PALETTES: Record<ThemeId, Record<Mode, Palette>> = {
   baixo: {
     claro: { bg: '#F2F0EC', side: '#EAE7E1', card: '#F8F7F4', text: '#3A3A38', muted: '#6B6A66', primary: '#6F7A72', onP: '#FFFFFF', accent: '#8C8578', soft: '#E6E4DF', line: '#DAD7D0' },
     escuro: { bg: '#1E1E1D', side: '#232322', card: '#292928', text: '#D9D8D4', muted: '#9C9B96', primary: '#A3ADA5', onP: '#1E1E1D', accent: '#A8A196', soft: '#323230', line: '#383836' },
+  },
+  praia: {
+    claro: { bg: '#F8F4EC', side: '#EFE8D8', card: '#FFFDF8', text: '#26343A', muted: '#5A6B70', primary: '#3E8A9A', onP: '#FFFFFF', accent: '#D9A066', soft: '#E1EFF1', line: '#E3D9C4' },
+    escuro: { bg: '#14232A', side: '#192C34', card: '#1F343D', text: '#E8F2F3', muted: '#A2BCC1', primary: '#7FC6D3', onP: '#0F2228', accent: '#F0BE8A', soft: '#27424C', line: '#2E4A54' },
+  },
+  floresta: {
+    claro: { bg: '#F1F3EC', side: '#E5E9DC', card: '#FBFCF8', text: '#243026', muted: '#55644F', primary: '#4C7043', onP: '#FFFFFF', accent: '#9A6B3F', soft: '#E0E9D9', line: '#D3DAC6' },
+    escuro: { bg: '#141B15', side: '#1A231B', card: '#202B21', text: '#E6EEE3', muted: '#A3B39E', primary: '#93BF84', onP: '#122013', accent: '#D7A574', soft: '#2A3A2B', line: '#314232' },
+  },
+  aurora: {
+    claro: { bg: '#FAF5F4', side: '#F2E9EE', card: '#FFFFFF', text: '#33293A', muted: '#6B5E70', primary: '#8A6CB8', onP: '#FFFFFF', accent: '#E39C7A', soft: '#F1E8F6', line: '#E6DAE3' },
+    escuro: { bg: '#1C1724', side: '#231C2D', card: '#2A2236', text: '#F2ECF6', muted: '#BAADC4', primary: '#C7AEF0', onP: '#1E1530', accent: '#F5B79B', soft: '#372C47', line: '#3C3150' },
   },
 };
 

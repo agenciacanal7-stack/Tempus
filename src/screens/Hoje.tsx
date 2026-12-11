@@ -9,6 +9,9 @@ import { Surpresas } from '../components/Surpresas';
 import { toast } from '../components/Toast';
 import { Vazio } from '../components/Vazio';
 import { useLeitura } from '../leitura';
+import { useMare } from '../humor';
+import { Caminho } from '../components/Caminho';
+import { RevisaoDoDia } from '../components/RevisaoDoDia';
 import { longDate, today, tomorrow } from '../dates';
 
 // Linha do tempo do dia: o que já passou fica clarinho e uma linha marca o "agora".
@@ -39,10 +42,13 @@ export function Hoje() {
   const { tasks, settings, badDay, postpone, events, google } = useTempus();
   const { leitura } = useLeitura();
   const conta = leitura.contagem;
-  const list = todayTasks(tasks, badDay).filter((t) => !(t.tags || []).includes('cuidado'));
+  const { mare, mudar: mudarMare, limite: limiteMare } = useMare();
+  const todas = todayTasks(tasks, badDay).filter((t) => !(t.tags || []).includes('cuidado'));
+  const list = mare === 'vazia' ? todas.slice(0, 2) : todas;
+  const guardadasMare = todas.length - list.length;
   const late = lateTasks(tasks);
   const done = doneToday(tasks);
-  const limit = settings.daily_limit;
+  const limit = limiteMare(settings.daily_limit);
   const total = list.length + done.filter((t) => t.planned).length;
   const timed = [
     ...openTasks(tasks).filter((t) => t.due_date === today() && t.due_time).map((t) => ({ id: t.id, title: t.title, time: (t.due_time as string).slice(0, 5), google: false })),
@@ -62,6 +68,7 @@ export function Hoje() {
         <div className="muted">{longDate()}</div>
       </div>
       <Dump />
+      <Caminho feitas={done.length} total={done.length + list.length} />
       <CuidadosResumo />
       <AjudaDoDia />
       <Surpresas diaCalmo={list.length <= 2} />
@@ -81,6 +88,12 @@ export function Hoje() {
             {conta && <span className="small muted">Limite: {limit}</span>}
             <Help label="O que é o limite do dia?">Dia cheio cansa. Quando passar do limite, o Tempus avisa e ajuda a mover o resto para amanhã. Você muda o limite em Ajustes.</Help>
           </div>
+          <div className="row" style={{ gap: 6 }}>
+            <span className="small muted" style={{ fontWeight: 700 }}>🌊 Maré:</span>
+            <div className="segmentos">{([['vazia', 'Vazia'], ['normal', 'Normal'], ['cheia', 'Cheia']] as const).map(([m, n]) => <button key={m} type="button" className={mare === m ? 'on' : ''} onClick={() => mudarMare(m)}>{n}</button>)}</div>
+            <Help label="O que é o Modo Maré?">Tem fase cheia (muita energia) e fase vazia (pouca). Na vazia, o Hoje mostra só 2 tarefas e o resto espera. Na cheia, o limite do dia sobe.</Help>
+          </div>
+          {guardadasMare > 0 && <div className="small muted">🌊 Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
           {conta && <div className="bar"><div style={{ width: `${Math.min(100, (total / limit) * 100)}%`, background: 'var(--primary)' }} /></div>}
           {total > limit && !badDay && (
             <div className="row soft" style={{ borderRadius: 14, padding: '10px 14px' }}>
@@ -100,6 +113,7 @@ export function Hoje() {
         </div>
       </div>
 
+      <RevisaoDoDia />
       <section className="card row" aria-label="Feito hoje">
         <h2 className="h2" style={{ marginRight: 6 }}>Feito hoje</h2>
         {done.length ? <div className="mural">{done.map((t, i) => <span key={t.id} style={{ background: ['#E4EEE6', '#E3ECF4', '#F4EBDD', '#EDE6F3', '#F3E5E1'][i % 5], color: '#2C3430' }}>✓ {t.title}</span>)}</div> : <span className="muted">Ainda nada. Tudo bem, o dia ainda está acontecendo.</span>}

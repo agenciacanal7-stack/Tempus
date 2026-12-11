@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTempus } from '../store';
+import { tocar } from '../sons';
 
 const COLORS = ['var(--primary)', 'var(--accent)', 'var(--soft)', '#F2C94C', '#7FC8A9'];
 
@@ -9,7 +10,7 @@ export function Confetti() {
   useEffect(() => {
     if (!celebrate) return;
     setShow(celebrate);
-    if (settings.sounds) ding();
+    if (settings.sounds) tocar();
     const id = setTimeout(() => setShow(0), 1100);
     return () => clearTimeout(id);
   }, [celebrate]);

@@ -281,3 +281,24 @@ html[data-humor="pesado"] body { background: linear-gradient(180deg, color-mix(i
 .mes-dia.fora { opacity: .45; }
 .mes-num { font-weight: 800; font-size: 13px; }
 @media (max-width: 600px) { .mes-dia { min-height: 64px; padding: 4px; } .mes .chip-tarefa, .mes .chip-evento { font-size: 10px; padding: 2px 4px; } }
+.barras-foco { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 110px; align-items: end; }
+.barras-foco div { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.barras-foco i { width: 100%; max-width: 26px; background: var(--primary); border-radius: 6px 6px 2px 2px; min-height: 3px; }
+.caminho { padding: 12px 16px; gap: 2px; display: flex; flex-direction: column; }
+.mascote-fala { display: flex; align-items: center; gap: 10px; }
+.balao { background: var(--card); border: 1px solid var(--line); border-radius: 16px 16px 16px 4px; padding: 8px 14px; font-size: 15px; max-width: 520px; }
+/* Modo ninho */
+.ninho { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #F3EDE4; overflow: hidden; }
+.ninho-chuva { background: radial-gradient(ellipse at 50% 30%, #3A4A55 0%, #1B242B 70%); }
+.ninho-lareira { background: radial-gradient(ellipse at 50% 110%, #8A4A24 0%, #3A2216 40%, #17110D 80%); }
+.ninho-centro { text-align: center; display: flex; flex-direction: column; gap: 12px; padding: 24px; max-width: 680px; z-index: 1; }
+.ninho-hora { font-size: 18px; opacity: .7; letter-spacing: .1em; }
+.ninho-tarefa { font-size: clamp(28px, 5vw, 42px); font-weight: 800; line-height: 1.2; }
+.ninho-controles { position: absolute; bottom: 28px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; z-index: 1; }
+.ninho-controles .btn { color: #F3EDE4; border-color: rgba(255,255,255,.25); }
+.gotas i { position: absolute; top: -10%; width: 1.5px; height: 60px; background: linear-gradient(transparent, rgba(200,220,235,.45)); animation: cair linear infinite; }
+@keyframes cair { to { transform: translateY(120vh); } }
+.brilho { position: absolute; bottom: -20%; left: 50%; width: 70vmin; height: 70vmin; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, rgba(255,170,90,.45), transparent 65%); animation: respira-fogo 4s ease-in-out infinite; }
+@keyframes respira-fogo { 50% { opacity: .7; transform: translateX(-50%) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .gotas { display: none; } }
+html[data-movimento="reduzido"] .gotas { display: none; }

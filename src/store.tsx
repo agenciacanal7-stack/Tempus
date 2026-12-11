@@ -6,6 +6,7 @@ import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today, ymd } from './dates';
 import { parseTask } from './parse';
 import { listEvents, syncTask, type GEvent } from './google';
+import { registrarTempo } from './estimativa';
 
 export type Task = {
   id: string;
@@ -280,6 +281,9 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     const chata = (t.tags || []).includes('chata');
     const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0) + (chata ? 15 : 0);
     await updateTask(t.id, { done_at: new Date().toISOString() });
+    registrarTempo(t).catch(() => {});
+    const ult = tasks.filter((x) => x.done_at && x.id !== t.id).map((x) => x.done_at as string).sort().pop();
+    if (ult && Date.now() - new Date(ult).getTime() >= 3 * 864e5) setTimeout(() => window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: '🌱 Que bom te ver de volta! Mais um recomeço.' } })), 3200);
     // Tarefas que se repetem: já cria a próxima.
     if (t.repeat) {
       const base = t.due_date ? new Date(`${t.due_date}T12:00:00`) : new Date();
@@ -292,7 +296,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     await addXp(points, chata ? 'Tesouro: tarefa chata vencida' : t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
     setCelebrate((c) => c + 1);
     return points;
-  }, [updateTask, addXp]);
+  }, [updateTask, addXp, tasks]);
 
   const reopenTask = useCallback(async (t: Task) => { await updateTask(t.id, { done_at: null }); }, [updateTask]);
 

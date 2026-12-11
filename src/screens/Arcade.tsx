@@ -1,6 +1,7 @@
 import { Vazio } from '../components/Vazio';
 import { useTempus, levelInfo, streak } from '../store';
 import { Help } from '../components/Help';
+import { Missoes, Loja, recomecos } from '../components/ArcadeExtras';
 
 export function Arcade() {
   const { tasks, xp, xpEvents } = useTempus();
@@ -18,11 +19,17 @@ export function Arcade() {
     { nome: 'Destravei', desc: 'Usar o botão Travei', ok: has('Destravei') },
     { nome: 'Pausa de respeito', desc: 'Fazer uma pausa boa', ok: has('Pausa boa') },
     { nome: 'Caçador de tesouro', desc: 'Vencer uma tarefa marcada como chata', ok: has('Tesouro: tarefa chata vencida') },
+    { nome: 'Voltei', desc: 'Recomeçar depois de uns dias parado', ok: recomecos(tasks) >= 1 },
     { nome: 'Autocuidado', desc: 'Marcar água, remédio ou comida', ok: has('Me cuidei') },
   ];
   return (
     <>
       <h1 className="title">Arcade</h1>
+      <section className="card row" style={{ gap: 14 }}>
+        <span style={{ fontSize: 36 }}>🔄</span>
+        <div className="grow"><b style={{ fontSize: 22 }}>{recomecos(tasks)} recomeços</b><div className="small muted">Cada vez que você voltou depois de uns dias parado. Voltar é o que importa, não a sequência perfeita.</div></div>
+      </section>
+      <Missoes />
       <section className="card col tesouro">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">🗝️ Caça ao tesouro</h2><Help label="Como funciona a caça ao tesouro?">Marque uma tarefa chata pelo menu ⋯ dela ("É chata"). Cada tarefa chata vencida abre um baú: +15 XP de bônus.</Help></div>
         <div className="row" style={{ gap: 10 }}>
@@ -67,6 +74,7 @@ export function Arcade() {
         {!xpEvents.length && <Vazio desenho="sol" titulo="Sua jornada começa aqui" texto="Conclua uma tarefa para ganhar os primeiros pontos." />}
         <div className="small muted">Em breve: missões do dia, loja de recompensas e o chefão da semana.</div>
       </section>
+      <Loja />
     </>
   );
 }

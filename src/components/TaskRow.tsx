@@ -8,6 +8,7 @@ import { quebrarLinhas } from '../linhas';
 import { listaVisual } from '../listas';
 import { falar } from '../ia';
 import { useItensCompartilhado } from '../itens';
+import { fator, type Tempo } from '../estimativa';
 import { ymd } from '../dates';
 
 export type FotoTarefa = { task_id: string; foto: string };
@@ -22,12 +23,15 @@ export function topicos(txt: string): string[] {
 }
 
 export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boolean }) {
+  const f = fator(useItensCompartilhado<Tempo>('tempo'), task.list);
   const { completeTask, reopenTask, updateTask } = useTempus();
   const [edit, setEdit] = useState(false);
   const [abrirSubs, setAbrirSubs] = useState(false);
   const subs = task.subtasks || [];
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((f) => f.dados.task_id === task.id);
   const [verFoto, setVerFoto] = useState(false);
+  const premio = useItensCompartilhado<{ task_id: string; texto: string }>('recompensa').find((r) => r.dados.task_id === task.id)?.dados.texto;
+  const celebrarPremio = () => { if (premio) setTimeout(() => toast(`🎁 Sua recompensa: ${premio}. Aproveite!`), 2600); };
   const feitas = subs.filter((x) => x.done).length;
   const prio = PRIORIDADES.find((p) => p.id === (task.priority || (task.essential ? 'essencial' : 'normal')));
   const marcarSub = (k: number) => updateTask(task.id, { subtasks: subs.map((x, i) => (i === k ? { ...x, done: !x.done } : x)) });
@@ -36,8 +40,9 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
     showDate && task.due_date ? shortDate(task.due_date) : null,
     task.due_time ? task.due_time.slice(0, 5) : null,
     !done && task.due_date ? faltam(task.due_date) : null,
-    task.minutes ? fmtDuration(task.minutes) : null,
+    task.minutes ? fmtDuration(task.minutes) + (f && Math.abs(f - 1) >= 0.2 ? ` (≈${fmtDuration(Math.round(task.minutes * f / 5) * 5 || 5)} no seu ritmo)` : '') : null,
     (task.tags || []).includes('chata') ? '🗝️ tesouro +15 XP' : null,
+    premio && !done ? `🎁 depois: ${premio}` : null,
     task.list && task.list !== 'Geral' ? `${listaVisual(task.list).icone} ${task.list}` : null,
     task.kind === 'compromisso' ? '📅 Agenda' : null,
     task.repeat ? '↻' : null,
@@ -53,6 +58,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
           if (done) return reopenTask(task);
           const pts = await completeTask(task);
           toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) });
+          celebrarPremio();
         }}
       />}
       <div style={{ flex: 1, minWidth: 0 }}>

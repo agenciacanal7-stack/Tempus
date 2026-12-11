@@ -2,7 +2,10 @@ import { Vazio } from '../components/Vazio';
 import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
 import { SaidaDeCasa } from './Rotinas';
-import { HUMORES, useHumor } from '../humor';
+import { Ninho } from '../components/Ninho';
+import { MascoteFala, useMascote } from '../components/Mascote';
+import { HUMORES, ENERGIAS, useHumor, useEnergia, type Energia } from '../humor';
+import { useItens } from '../itens';
 import { useTempus, todayTasks, lateTasks, inboxTasks, doneToday, rank } from '../store';
 import { Help } from '../components/Help';
 import { NextEvent } from '../components/NextEvent';
@@ -20,11 +23,18 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const care = useCare();
   const { humor, mudar: mudarHumor, info: humorInfo } = useHumor();
   const [cheia, setCheia] = useState(false);
+  const { energia, mudar: mudarEnergia } = useEnergia();
+  const logEnergia = useItens<{ quando: string; nivel: Energia }>('energia');
+  const horasBoas = (() => { const m: Record<number, number> = {}; for (const x of logEnergia.itens) if (x.dados.nivel === 'alta') { const h = new Date(x.dados.quando).getHours(); m[h] = (m[h] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([h]) => `${h}h`); })();
   const [piloto, setPiloto] = useState(false);
   const [saida, setSaida] = useState(false);
+  const [ninho, setNinho] = useState(false);
+  const { mascote } = useMascote();
 
   const pool = [...todayTasks(tasks, badDay), ...(badDay ? [] : [...lateTasks(tasks), ...inboxTasks(tasks)])];
-  const queue = [...pool.filter((t) => !skip.includes(t.id)), ...pool.filter((t) => skip.includes(t.id))];
+  const peso = (t: { minutes: number | null; priority?: string | null }) => (t.minutes || 30) + (t.priority === 'essencial' ? 30 : 0);
+  const ordenado = energia === 'baixa' ? [...pool].sort((a, b) => peso(a) - peso(b)) : energia === 'alta' ? [...pool].sort((a, b) => peso(b) - peso(a)) : pool;
+  const queue = [...ordenado.filter((t) => !skip.includes(t.id)), ...ordenado.filter((t) => skip.includes(t.id))];
   const now = queue[0];
   const next = queue.slice(1, 3);
   const done = doneToday(tasks);
@@ -32,10 +42,15 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   return (
     <>
       <NextEvent />
-      <div className="muted" style={{ fontSize: 17 }}>{greeting()}{name ? `, ${name}` : ''}. {badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}</div>
+      {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
       <div className="humor" aria-label="Como você está hoje?">
         <span className="small muted" style={{ fontWeight: 700 }}>Como você está?</span>
         {HUMORES.map((h) => <button key={h.id} type="button" className={humor === h.id ? 'on' : ''} aria-pressed={humor === h.id} onClick={() => { mudarHumor(humor === h.id ? null : h.id); if (h.id === 'pesado' && humor !== 'pesado' && !badDay) toast('Quer deixar só o essencial hoje?', { label: 'Dia ruim', run: () => setBadDay(true) }); }}>{h.icone} {h.nome}</button>)}
+      </div>
+      <div className="humor" aria-label="Sua energia agora">
+        <span className="small muted" style={{ fontWeight: 700 }}>Energia agora:</span>
+        {ENERGIAS.map((x) => <button key={x.id} type="button" className={energia === x.id ? 'on' : ''} aria-pressed={energia === x.id} onClick={() => { const n = energia === x.id ? null : x.id; mudarEnergia(n); if (n) { logEnergia.criar({ quando: new Date().toISOString(), nivel: n }).catch(() => {}); toast(n === 'baixa' ? 'Coloquei as tarefas leves primeiro.' : n === 'alta' ? 'Energia boa! As mais pesadas vieram primeiro.' : 'Ordem normal.'); } }}>{x.nome}</button>)}
+        {horasBoas.length > 0 && <span className="small muted">· seus horários de energia alta: {horasBoas.join(' e ')}</span>}
       </div>
 
       <section className="card col" style={{ padding: '36px 40px', gap: 16, borderRadius: 28 }} aria-label="Tarefa de agora">
@@ -69,6 +84,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         <div className="row" style={{ gap: 6 }}>
           <button className="btn" onClick={() => setPiloto(true)}>🚀 Piloto automático</button>
           <button className="btn" onClick={() => setSaida(true)}>🚪 Vou sair</button>
+          <button className="btn" onClick={() => setNinho(true)}>🪺 Modo ninho</button>
         </div>
         <div className="row" style={{ gap: 6 }}>
           <button className="btn" onClick={() => setTravei(true)}>Travei</button>
@@ -113,6 +129,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       {cheia && <UmaPorVez fila={queue} onFechar={() => setCheia(false)} />}
       {piloto && <UmaPorVez fila={[...pool].sort((a, b) => rank(a) - rank(b))} piloto onFechar={() => setPiloto(false)} />}
       {saida && <SaidaDeCasa onClose={() => setSaida(false)} />}
+      {ninho && <Ninho tarefa={now || null} onClose={() => setNinho(false)} />}
       {travei && <Travei task={now || null} onClose={() => setTravei(false)} onStart={() => go('foco', now ? now.id + ':2' : ':2')} />}
     </>
   );

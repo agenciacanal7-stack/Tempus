@@ -20,6 +20,14 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const [subs, setSubs] = useState<Subtarefa[]>(task.subtasks || []);
   const pedir = useAssistente();
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((x) => x.dados.task_id === task.id);
+  const recomp = useItensCompartilhado<{ task_id: string; texto: string }>('recompensa').find((x) => x.dados.task_id === task.id);
+  const [premio, setPremio] = useState(recomp?.dados.texto || '');
+  const salvarPremio = async () => {
+    const texto = premio.trim();
+    if (recomp && !texto) await supabase.from('itens').delete().eq('id', recomp.id);
+    else if (recomp) await supabase.from('itens').update({ dados: { task_id: task.id, texto } }).eq('id', recomp.id);
+    else if (texto) await supabase.from('itens').insert({ tipo: 'recompensa', dados: { task_id: task.id, texto } });
+  };
   const anexar = async (f: File) => {
     const dados = { task_id: task.id, foto: await fotoPequena(f) };
     if (foto) await supabase.from('itens').update({ dados }).eq('id', foto.id); else await supabase.from('itens').insert({ tipo: 'foto', dados });
@@ -40,6 +48,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     } catch (e) { toast(`A IA não conseguiu agora: ${(e as Error).message}`); } finally { setIaOcupada(''); }
   };
   const save = async () => {
+    if ((recomp?.dados.texto || '') !== premio.trim()) salvarPremio().catch(() => {});
     await updateTask(task.id, {
       title: f.title.trim() || task.title, first_step: f.first_step || null, notes: f.notes || null, list: f.list || 'Geral',
       due_date: f.due_date || null, due_time: f.due_time || null, minutes: f.minutes ? Number(f.minutes) : null,
@@ -100,6 +109,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
           {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
           {foto && <button type="button" className="btn link" onClick={async () => { await supabase.from('itens').delete().eq('id', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
         </div>
+        <label className="col small">🎁 Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
         <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
         <div className="row">
           <button className="btn primary" onClick={save}>Salvar</button>

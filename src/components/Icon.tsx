@@ -19,9 +19,14 @@ const P: Record<string, string> = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
 };
 
+// Estilo dos ícones escolhido em Ajustes: arredondado (padrão), traço fino ou preenchido.
+export type EstiloIcone = 'arredondado' | 'fino' | 'preenchido';
+export const estiloIcone = (): EstiloIcone => (localStorage.getItem('tempus.icones') as EstiloIcone) || 'arredondado';
+
 export function Icon({ name, size = 20, color = 'currentColor', width = 2 }: { name: string; size?: number; color?: string; width?: number }) {
+  const e = estiloIcone();
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={e === 'preenchido' ? color : 'none'} fillOpacity={e === 'preenchido' ? 0.22 : undefined} stroke={color} strokeWidth={e === 'fino' ? Math.max(1.1, width * 0.6) : width} strokeLinecap={e === 'fino' ? 'butt' : 'round'} strokeLinejoin="round" aria-hidden="true">
       <path d={P[name]} />
     </svg>
   );
