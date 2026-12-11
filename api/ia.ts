@@ -1,0 +1,200 @@
+// Porta das IAs: Claude e ChatGPT criam, listam e concluem tarefas no Tempus.
+// - /api/mcp      → servidor MCP (Claude, ChatGPT conectores)
+// - /api/tarefas  → API simples (ChatGPT GPT com Ações)
+// A chave pessoal vem em ?k=..., ou no cabeçalho Authorization: Bearer ...
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+type Req = { method?: string; url?: string; headers: Record<string, string | string[] | undefined>; body?: unknown; query?: Record<string, string | string[]> };
+type Res = { status: (n: number) => Res; json: (b: unknown) => void; setHeader: (k: string, v: string) => void; end: (s?: string) => void };
+
+const TZ = 'America/Sao_Paulo';
+
+function hojeSP(offsetDays = 0): string {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+function diaSemanaSP(): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+}
+
+type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string };
+
+const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HORA_RE = /^\d{1,2}:\d{2}$/;
+
+function normaliza(t: NovaTarefa) {
+  const title = String(t.titulo || t.title || '').trim().slice(0, 300);
+  if (!title) throw new Error('Falta o título da tarefa.');
+  let due_date: string | null = null;
+  if (t.data) {
+    const d = String(t.data).trim().toLowerCase();
+    if (d === 'hoje') due_date = hojeSP();
+    else if (d === 'amanhã' || d === 'amanha') due_date = hojeSP(1);
+    else if (DATA_RE.test(d)) due_date = d;
+    else throw new Error(`Data "${t.data}" inválida. Use AAAA-MM-DD.`);
+  }
+  let due_time: string | null = null;
+  if (t.hora) {
+    const h = String(t.hora).trim();
+    if (!HORA_RE.test(h)) throw new Error(`Hora "${t.hora}" inválida. Use HH:MM.`);
+    due_time = h.padStart(5, '0');
+    if (!due_date) due_date = hojeSP();
+  }
+  const minutes = t.duracao_min ? Math.max(1, Math.min(600, Math.round(Number(t.duracao_min)))) : null;
+  return {
+    title, due_date, due_time, minutes,
+    notes: t.notas ? String(t.notas).slice(0, 2000) : null,
+    essential: Boolean(t.essencial),
+    list: t.lista ? String(t.lista).slice(0, 40) : 'Geral',
+    source: 'ia',
+  };
+}
+
+async function criar(db: SupabaseClient, uid: string, itens: NovaTarefa[]) {
+  if (!itens.length) throw new Error('Nenhuma tarefa enviada.');
+  if (itens.length > 50) throw new Error('Mande no máximo 50 tarefas por vez.');
+  const rows = itens.map((t) => ({ ...normaliza(t), user_id: uid }));
+  const { data, error } = await db.from('tasks').insert(rows).select('id,title,due_date,due_time');
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+async function listar(db: SupabaseClient, uid: string, periodo: string) {
+  let q = db.from('tasks').select('id,title,due_date,due_time,minutes,essential,list,done_at').eq('user_id', uid).is('done_at', null);
+  if (periodo === 'hoje') q = q.eq('due_date', hojeSP());
+  else if (periodo === 'atrasadas') q = q.lt('due_date', hojeSP());
+  else if (periodo === 'semana') q = q.gte('due_date', hojeSP()).lte('due_date', hojeSP(6));
+  else if (periodo === 'sem_data') q = q.is('due_date', null);
+  const { data, error } = await q.order('due_date', { ascending: true, nullsFirst: false }).order('due_time', { ascending: true, nullsFirst: false }).limit(100);
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+async function concluir(db: SupabaseClient, uid: string, id: string) {
+  const { data, error } = await db.from('tasks').update({ done_at: new Date().toISOString() }).eq('user_id', uid).eq('id', id).select('id,title');
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error('Tarefa não encontrada.');
+  await db.from('xp_events').insert({ user_id: uid, points: 10, reason: 'Tarefa feita (pela IA)' });
+  return data[0];
+}
+
+// ---------- MCP ----------
+const TAREFA_SCHEMA = {
+  type: 'object',
+  properties: {
+    titulo: { type: 'string', description: 'O que fazer, curto e claro. Ex.: "Ligar para o banco".' },
+    data: { type: 'string', description: 'Dia no formato AAAA-MM-DD (ou "hoje"/"amanhã"). Deixe vazio se não houver dia.' },
+    hora: { type: 'string', description: 'Horário HH:MM (24h), se houver.' },
+    duracao_min: { type: 'number', description: 'Quanto tempo deve levar, em minutos (opcional).' },
+    notas: { type: 'string', description: 'Detalhes extras (opcional).' },
+    essencial: { type: 'boolean', description: 'true se for muito importante para o dia.' },
+    lista: { type: 'string', description: 'Lista/projeto (opcional). Ex.: "Trabalho", "Casa".' },
+  },
+  required: ['titulo'],
+};
+
+function tools() {
+  const quando = `Hoje é ${diaSemanaSP()} (${hojeSP()}), fuso de Brasília.`;
+  return [
+    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Tempus, o app de tarefas do Mikael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando} Converta datas relativas ("sexta", "dia 20") para AAAA-MM-DD.`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
+    { name: 'listar_tarefas', description: `Lista as tarefas abertas do Tempus. ${quando}`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
+    { name: 'concluir_tarefa', description: 'Marca uma tarefa como feita (use o id de listar_tarefas).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  ];
+}
+
+const fmt = (t: { title: string; due_date: string | null; due_time: string | null; id?: string }) =>
+  `• ${t.title}${t.due_date ? ` — ${t.due_date}` : ''}${t.due_time ? ` ${String(t.due_time).slice(0, 5)}` : ''}${t.id ? ` (id ${t.id})` : ''}`;
+
+async function mcp(db: SupabaseClient, uid: string, msg: { jsonrpc: string; id?: string | number; method: string; params?: Record<string, unknown> }) {
+  const ok = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id, result });
+  const texto = (s: string, isError = false) => ok({ content: [{ type: 'text', text: s }], isError });
+  switch (msg.method) {
+    case 'initialize':
+      return ok({
+        protocolVersion: (msg.params?.protocolVersion as string) || '2025-06-18',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'tempus', title: 'Tempus', version: '1.0.0' },
+        instructions: 'Use criar_tarefas sempre que a pessoa pedir para anotar, lembrar, agendar ou organizar tarefas. Responda em português.',
+      });
+    case 'ping':
+      return ok({});
+    case 'tools/list':
+      return ok({ tools: tools() });
+    case 'tools/call': {
+      const name = msg.params?.name as string;
+      const args = (msg.params?.arguments || {}) as Record<string, unknown>;
+      try {
+        if (name === 'criar_tarefas') {
+          const lista = Array.isArray(args.tarefas) ? (args.tarefas as NovaTarefa[]) : [args as NovaTarefa];
+          const feitas = await criar(db, uid, lista);
+          return texto(`Criei ${feitas.length} tarefa(s) no Tempus:\n${feitas.map(fmt).join('\n')}`);
+        }
+        if (name === 'listar_tarefas') {
+          const l = await listar(db, uid, String(args.periodo || 'hoje'));
+          return texto(l.length ? l.map(fmt).join('\n') : 'Nenhuma tarefa aberta nesse período.');
+        }
+        if (name === 'concluir_tarefa') {
+          const t = await concluir(db, uid, String(args.id || ''));
+          return texto(`Feito: ${t.title} (+10 XP)`);
+        }
+        return texto(`Ferramenta desconhecida: ${name}`, true);
+      } catch (e) {
+        return texto((e as Error).message, true);
+      }
+    }
+    default:
+      if (msg.id === undefined) return null; // notificações
+      return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Método não suportado: ${msg.method}` } };
+  }
+}
+
+function header(req: Req, k: string) { const v = req.headers[k]; return Array.isArray(v) ? v[0] : v; }
+
+export default async function handler(req: Req, res: Res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, mcp-session-id, mcp-protocol-version');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+
+  const url = new URL(req.url || '/', 'https://x');
+  const modo = url.searchParams.get('modo') || 'mcp';
+  const key = url.searchParams.get('k') || (header(req, 'authorization') || '').replace(/^Bearer\s+/i, '').trim();
+
+  const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!sbUrl || !sbKey) return res.status(500).json({ erro: 'Servidor sem configuração.' });
+  if (!key || key.length < 20) return res.status(401).json({ erro: 'Falta a chave do Tempus (veja Ajustes › Conectar IAs).' });
+  const db = createClient(sbUrl, sbKey, { auth: { persistSession: false } });
+  const { data: row } = await db.from('ai_keys').select('user_id').eq('key', key).maybeSingle();
+  if (!row) return res.status(401).json({ erro: 'Chave inválida. Gere uma nova em Ajustes › Conectar IAs.' });
+  const uid = row.user_id as string;
+
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || 'null') : req.body;
+
+  if (modo === 'mcp') {
+    if (req.method === 'GET') return res.status(405).json({ erro: 'Use POST.' });
+    if (req.method === 'DELETE') return res.status(200).end();
+    if (Array.isArray(body)) {
+      const out = (await Promise.all(body.map((m) => mcp(db, uid, m)))).filter(Boolean);
+      return out.length ? res.status(200).json(out) : res.status(202).end();
+    }
+    const out = await mcp(db, uid, body);
+    return out ? res.status(200).json(out) : res.status(202).end();
+  }
+
+  // API simples (ChatGPT Ações)
+  try {
+    if (req.method === 'GET') {
+      const l = await listar(db, uid, url.searchParams.get('periodo') || 'hoje');
+      return res.status(200).json({ hoje: hojeSP(), tarefas: l });
+    }
+    if (req.method === 'POST') {
+      const lista: NovaTarefa[] = Array.isArray(body?.tarefas) ? body.tarefas : [body || {}];
+      const feitas = await criar(db, uid, lista);
+      return res.status(200).json({ criadas: feitas.length, tarefas: feitas });
+    }
+    return res.status(405).json({ erro: 'Use GET ou POST.' });
+  } catch (e) {
+    return res.status(400).json({ erro: (e as Error).message });
+  }
+}

@@ -14,6 +14,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
     task.minutes ? fmtDuration(task.minutes) : null,
     task.list && task.list !== 'Geral' ? task.list : null,
     task.essential ? 'Essencial' : null,
+    task.source === 'ia' ? '✦ pela IA' : null,
   ].filter(Boolean).join(' · ');
   return (
     <div className="task">

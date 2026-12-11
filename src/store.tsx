@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { applyTheme, type Mode, type ThemeId } from './themes';
@@ -21,6 +21,7 @@ export type Task = {
   done_at: string | null;
   created_at: string;
   gcal_event_id?: string | null;
+  source?: string;
 };
 
 export type Settings = {
@@ -196,6 +197,17 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) { setGoogle((g) => ({ ...g, error: (e as Error).message })); }
   }, [google.connected]);
+
+  // Tarefas criadas pelas IAs (no servidor) também vão para o Google Agenda.
+  const iaSynced = useRef(new Set<string>());
+  useEffect(() => {
+    if (!google.connected) return;
+    for (const t of tasks) {
+      if (t.source !== 'ia' || !t.due_time || t.gcal_event_id || t.done_at || iaSynced.current.has(t.id)) continue;
+      iaSynced.current.add(t.id);
+      supabase.from('tasks').select('gcal_event_id').eq('id', t.id).maybeSingle().then(({ data }) => { if (!data?.gcal_event_id) pushToGoogle(t); });
+    }
+  }, [tasks, google.connected, pushToGoogle]);
 
   const saveSettings = useCallback(async (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };

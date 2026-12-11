@@ -1,0 +1,43 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Tempus", "version": "1.0.0", "description": "Cria e lista tarefas no Tempus, o app de tarefas do Mikael." },
+  "servers": [{ "url": "https://tempus-mu-three.vercel.app" }],
+  "paths": {
+    "/api/tarefas": {
+      "get": {
+        "operationId": "listarTarefas",
+        "summary": "Lista tarefas abertas. A resposta traz também a data de hoje.",
+        "parameters": [{ "name": "periodo", "in": "query", "required": false, "schema": { "type": "string", "enum": ["hoje", "semana", "atrasadas", "sem_data", "todas"] } }],
+        "responses": { "200": { "description": "Tarefas", "content": { "application/json": { "schema": { "type": "object", "properties": { "hoje": { "type": "string" }, "tarefas": { "type": "array", "items": { "type": "object" } } } } } } } }
+      },
+      "post": {
+        "operationId": "criarTarefas",
+        "summary": "Cria uma ou mais tarefas. Converta datas relativas para AAAA-MM-DD (fuso de Brasília).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["tarefas"], "properties": { "tarefas": { "type": "array", "items": { "$ref": "#/components/schemas/Tarefa" } } } } } }
+        },
+        "responses": { "200": { "description": "Criadas", "content": { "application/json": { "schema": { "type": "object", "properties": { "criadas": { "type": "integer" }, "tarefas": { "type": "array", "items": { "type": "object" } } } } } } } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Tarefa": {
+        "type": "object",
+        "required": ["titulo"],
+        "properties": {
+          "titulo": { "type": "string", "description": "O que fazer, curto." },
+          "data": { "type": "string", "description": "AAAA-MM-DD, ou hoje/amanhã." },
+          "hora": { "type": "string", "description": "HH:MM (24h)." },
+          "duracao_min": { "type": "integer" },
+          "notas": { "type": "string" },
+          "essencial": { "type": "boolean" },
+          "lista": { "type": "string" }
+        }
+      }
+    },
+    "securitySchemes": { "chave": { "type": "http", "scheme": "bearer" } }
+  },
+  "security": [{ "chave": [] }]
+}

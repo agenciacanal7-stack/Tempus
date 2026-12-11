@@ -8,6 +8,7 @@ import { Help } from '../components/Help';
 import { askPermission, canNotify, notify } from '../notify';
 import { supabase } from '../supabase';
 import { toast } from '../components/Toast';
+import { IAs } from '../components/IAs';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
@@ -58,6 +59,7 @@ export function Ajustes() {
         )}
       </section>
 
+      <IAs />
       <section className="card col">
         <h2 className="h2">Aparência</h2>
         <div className="grid3">
