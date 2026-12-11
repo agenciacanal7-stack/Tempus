@@ -1,3 +1,4 @@
+import { Vazio } from '../components/Vazio';
 import { useTempus, levelInfo, streak } from '../store';
 import { Help } from '../components/Help';
 
@@ -53,7 +54,7 @@ export function Arcade() {
       <section className="card col">
         <h2 className="h2">Últimos pontos</h2>
         {xpEvents.slice(0, 8).map((e, i) => <div key={i} className="row small"><span className="grow">{e.reason}</span><b>+{e.points}</b></div>)}
-        {!xpEvents.length && <div className="muted">Conclua uma tarefa para ganhar os primeiros pontos.</div>}
+        {!xpEvents.length && <Vazio desenho="sol" titulo="Sua jornada começa aqui" texto="Conclua uma tarefa para ganhar os primeiros pontos." />}
         <div className="small muted">Em breve: missões do dia, loja de recompensas e o chefão da semana.</div>
       </section>
     </>

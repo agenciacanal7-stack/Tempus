@@ -4,8 +4,10 @@ import { TempusProvider } from './store';
 import { App } from './App';
 import './styles.css';
 import { aplicarLeitura, lerLeitura } from './leitura';
+import { aplicarHumor, lerHumor } from './humor';
 
 aplicarLeitura(lerLeitura());
+aplicarHumor(lerHumor());
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

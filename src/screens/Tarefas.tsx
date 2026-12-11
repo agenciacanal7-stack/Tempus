@@ -3,6 +3,8 @@ import { useTempus, openTasks, setAsideTasks, notesOf } from '../store';
 import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
+import { Vazio } from '../components/Vazio';
+import { listaVisual } from '../listas';
 import { shortDate, today } from '../dates';
 
 export function Tarefas() {
@@ -23,16 +25,16 @@ export function Tarefas() {
       <h1 className="title">Tarefas</h1>
       <Dump />
       <div className="pills" style={{ alignItems: 'center' }}>
-        {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}>{l}</button>)}
+        {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}><span aria-hidden="true">{listaVisual(l).icone}</span> {l}</button>)}
         <Help label="Como funcionam as listas?">Para pôr uma tarefa numa lista, toque nela e escreva o nome da lista. Ex.: Trabalho, Casa, Saúde.</Help>
       </div>
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caixa de entrada</h2><Help label="O que é a caixa de entrada?">Tudo o que você anotou sem data cai aqui. Toque numa tarefa para dar um dia.</Help></div>
-        <div>{inbox.length ? inbox.map((t) => <TaskRow key={t.id} task={t} />) : <div className="muted">Vazia. Que paz.</div>}</div>
+        <div>{inbox.length ? inbox.map((t) => <TaskRow key={t.id} task={t} />) : <Vazio desenho="folha" titulo="Caixa vazia. Que paz." texto="Quando algo vier à cabeça, anote ali em cima." />}</div>
       </section>
       {Object.entries(groups).map(([k, ts]) => (
         <section key={k} className="card col">
-          <h2 className="h2">{k === 'atrasadas' ? 'De outros dias' : shortDate(k)}</h2>
+          <h2 className="h2">{k === 'atrasadas' ? 'Para revisar, sem pressa' : shortDate(k)}</h2>
           <div>{ts.map((t) => <TaskRow key={t.id} task={t} showDate={k === 'atrasadas'} />)}</div>
         </section>
       ))}

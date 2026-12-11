@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store';
 import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
@@ -7,6 +8,30 @@ import { toast } from '../components/Toast';
 import { Vazio } from '../components/Vazio';
 import { useLeitura } from '../leitura';
 import { longDate, today, tomorrow } from '../dates';
+
+// Linha do tempo do dia: o que já passou fica clarinho e uma linha marca o "agora".
+function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: string; google: boolean }[] }) {
+  const [agora, setAgora] = useState(() => new Date().toTimeString().slice(0, 5));
+  useEffect(() => { const i = setInterval(() => setAgora(new Date().toTimeString().slice(0, 5)), 60000); return () => clearInterval(i); }, []);
+  const diaTodo = itens.filter((t) => !/^\d/.test(t.time));
+  const comHora = itens.filter((t) => /^\d/.test(t.time));
+  const corte = comHora.findIndex((t) => t.time > agora);
+  const pos = corte === -1 ? comHora.length : corte;
+  const Item = ({ t, passou }: { t: (typeof itens)[number]; passou?: boolean }) => (
+    <div className={`lt-item ${passou ? 'passou' : ''}`}>
+      <span className="lt-hora">{t.time}</span>
+      <div className={`lt-caixa ${t.google ? 'google' : ''}`}>{t.title}{t.google ? <span className="small muted"> · Google</span> : null}</div>
+    </div>
+  );
+  return (
+    <div className="linha-tempo">
+      {diaTodo.map((t) => <Item key={t.id} t={t} />)}
+      {comHora.slice(0, pos).map((t) => <Item key={t.id} t={t} passou />)}
+      <div className="lt-agora" aria-label={`Agora, ${agora}`}>agora · {agora}</div>
+      {comHora.slice(pos).map((t) => <Item key={t.id} t={t} />)}
+    </div>
+  );
+}
 
 export function Hoje() {
   const { tasks, settings, badDay, postpone, events, google } = useTempus();
@@ -66,12 +91,7 @@ export function Hoje() {
         <section className="card col" aria-label="Horários de hoje">
           <h2 className="h2">Horários</h2>
           <div className="small">{google.connected ? (google.error ? <span className="warn">Google Agenda com problema. Veja em Ajustes.</span> : <span className="ok">● Google Agenda conectado</span>) : <span className="muted">Conecte o Google Agenda em Ajustes.</span>}</div>
-          {timed.length ? timed.map((t) => (
-            <div key={t.id} className="row" style={{ gap: 12, flexWrap: 'nowrap' }}>
-              <span className="small muted" style={{ width: 56, fontWeight: 700 }}>{t.time}</span>
-              <div className={t.google ? 'grow' : 'soft grow'} style={{ borderRadius: 12, padding: '10px 12px', border: t.google ? '1px solid var(--line)' : 0 }}>{t.title}{t.google ? <span className="small muted"> · Google</span> : null}</div>
-            </div>
-          )) : <Vazio desenho="sol" titulo="Dia livre de horários." />}
+          {timed.length ? <LinhaDoTempo itens={timed} /> : <Vazio desenho="sol" titulo="Dia livre de horários." />}
         </section>
         </div>
       </div>

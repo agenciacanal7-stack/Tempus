@@ -1,4 +1,7 @@
+import { Vazio } from '../components/Vazio';
 import { useState } from 'react';
+import { UmaPorVez } from '../components/UmaPorVez';
+import { HUMORES, useHumor } from '../humor';
 import { useTempus, todayTasks, lateTasks, inboxTasks, doneToday } from '../store';
 import { Help } from '../components/Help';
 import { NextEvent } from '../components/NextEvent';
@@ -9,11 +12,13 @@ import { useCare } from '../care';
 import { fmtDuration, greeting, today } from '../dates';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
-  const { tasks, badDay, setBadDay, completeTask, updateTask, logUnplanned, name } = useTempus();
+  const { tasks, badDay, setBadDay, completeTask, reopenTask, updateTask, logUnplanned, name } = useTempus();
   const [skip, setSkip] = useState<string[]>([]);
   const [travei, setTravei] = useState(false);
   const [unplanned, setUnplanned] = useState('');
   const care = useCare();
+  const { humor, mudar: mudarHumor, info: humorInfo } = useHumor();
+  const [cheia, setCheia] = useState(false);
 
   const pool = [...todayTasks(tasks, badDay), ...(badDay ? [] : [...lateTasks(tasks), ...inboxTasks(tasks)])];
   const queue = [...pool.filter((t) => !skip.includes(t.id)), ...pool.filter((t) => skip.includes(t.id))];
@@ -24,7 +29,11 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   return (
     <>
       <NextEvent />
-      <div className="muted" style={{ fontSize: 17 }}>{greeting()}{name ? `, ${name}` : ''}. {badDay ? 'Hoje é dia de pegar leve.' : 'Uma coisa de cada vez.'}</div>
+      <div className="muted" style={{ fontSize: 17 }}>{greeting()}{name ? `, ${name}` : ''}. {badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}</div>
+      <div className="humor" aria-label="Como você está hoje?">
+        <span className="small muted" style={{ fontWeight: 700 }}>Como você está?</span>
+        {HUMORES.map((h) => <button key={h.id} type="button" className={humor === h.id ? 'on' : ''} aria-pressed={humor === h.id} onClick={() => { mudarHumor(humor === h.id ? null : h.id); if (h.id === 'pesado' && humor !== 'pesado' && !badDay) toast('Quer deixar só o essencial hoje?', { label: 'Dia ruim', run: () => setBadDay(true) }); }}>{h.icone} {h.nome}</button>)}
+      </div>
 
       <section className="card col" style={{ padding: '36px 40px', gap: 16, borderRadius: 28 }} aria-label="Tarefa de agora">
         <div className="label">Agora</div>
@@ -39,15 +48,15 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               {now.due_date && now.due_date < today() ? <span className="chip">De outro dia</span> : null}
             </div>
             <div className="row" style={{ paddingTop: 6 }}>
-              <button className="btn big primary" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`); }}>Feito</button>
-              <button className="btn big" onClick={() => go('foco', now.id)}>Começar foco</button>
-              <button className="btn big ghost" onClick={() => { setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>Agora não</button>
+              <button className="btn big primary" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
+              <button className="btn big" onClick={() => go('foco', now.id)}>▶ Começar foco</button>
+              <button className="btn big" onClick={() => setCheia(true)}>⛶ Tela cheia</button>
+              <button className="btn big ghost" onClick={() => { setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
             </div>
           </>
         ) : (
           <>
-            <h1 style={{ fontSize: 34, fontWeight: 800 }}>Nada pendente agora.</h1>
-            <div className="muted" style={{ fontSize: 18 }}>Respira. Se lembrar de algo, anote aqui embaixo.</div>
+            <Vazio desenho="xicara" titulo="Nada pendente agora." texto="Respira. Se lembrar de algo, anote aqui embaixo." />
             <Dump />
           </>
         )}
@@ -94,6 +103,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         </div>
       </div>
 
+      {cheia && <UmaPorVez fila={queue} onFechar={() => setCheia(false)} />}
       {travei && <Travei task={now || null} onClose={() => setTravei(false)} onStart={() => go('foco', now ? now.id + ':2' : ':2')} />}
     </>
   );

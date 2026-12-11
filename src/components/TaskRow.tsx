@@ -4,6 +4,16 @@ import { TaskEditor } from './TaskEditor';
 import { TimerTarefa } from './Timer';
 import { toast } from './Toast';
 import { fmtDuration, shortDate } from '../dates';
+import { quebrarLinhas } from '../linhas';
+import { listaVisual } from '../listas';
+
+// Notas viram tópicos curtos: respeita as linhas; se for um bloco só, quebra nas frases.
+export function topicos(txt: string): string[] {
+  const linhas = txt.split(/\n+/).map((l) => l.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+  if (linhas.length > 1) return linhas;
+  const frases = txt.split(/(?<=[.!?;])\s+/).map((f) => f.trim()).filter(Boolean);
+  return frases.length > 1 ? frases : quebrarLinhas(txt);
+}
 
 export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boolean }) {
   const { completeTask, reopenTask, updateTask } = useTempus();
@@ -18,13 +28,13 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
     showDate && task.due_date ? shortDate(task.due_date) : null,
     task.due_time ? task.due_time.slice(0, 5) : null,
     task.minutes ? fmtDuration(task.minutes) : null,
-    task.list && task.list !== 'Geral' ? task.list : null,
+    task.list && task.list !== 'Geral' ? `${listaVisual(task.list).icone} ${task.list}` : null,
     task.kind === 'compromisso' ? '📅 Agenda' : null,
     task.repeat ? '↻' : null,
     task.source === 'ia' ? '✦ pela IA' : null,
   ].filter(Boolean).join(' · ');
   return (
-    <div className="task">
+    <div className={`task ${task.priority === 'essencial' || task.essential ? 'essencial' : ''}`} style={task.list && task.list !== 'Geral' ? { boxShadow: `inset 3px 0 0 ${listaVisual(task.list).cor}`, paddingLeft: 10 } : undefined}>
       {task.kind === 'nota' ? <span className="nota-icone" aria-hidden="true">📝</span> : <button
         type="button"
         className={`check ${done ? 'done' : ''}`}
@@ -32,17 +42,20 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
         onClick={async () => {
           if (done) return reopenTask(task);
           const pts = await completeTask(task);
-          toast(`Boa! +${pts} XP`);
+          toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) });
         }}
       />}
       <div style={{ flex: 1, minWidth: 0 }}>
         <button type="button" onClick={() => setEdit(true)} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
-          <div style={{ fontSize: 17, fontWeight: 700, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.6 : 1 }}>
+          <div className="task-titulo" style={{ fontWeight: 700, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.6 : 1 }}>
             {prio && prio.id !== 'normal' && <span className="prio" style={{ background: prio.cor }} title={prio.nome} />}
             {task.title}
           </div>
           {meta && <div className="small muted">{meta}</div>}
         </button>
+        {task.kind === 'nota' && task.notes && (
+          <ul className="nota-topicos">{topicos(task.notes).map((x, k) => <li key={k}>{x}</li>)}</ul>
+        )}
         {(subs.length > 0 || (task.tags || []).length > 0 || (prio && prio.id !== 'normal')) && (
           <div className="task-meta">
             {prio && prio.id !== 'normal' && <span className="tag" style={{ background: prio.cor, color: '#fff' }}>{prio.nome}</span>}
@@ -60,7 +73,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
           </ul>
         )}
       </div>
-      {!done && task.kind !== 'nota' && <TimerTarefa task={task} onFim={async () => { const pts = await completeTask(task); toast(`Boa! +${pts} XP`); }} />}
+      {!done && task.kind !== 'nota' && <TimerTarefa task={task} onFim={async () => { const pts = await completeTask(task); toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) }); }} />}
       <MenuTarefa task={task} onEdit={() => setEdit(true)} />
       {edit && <TaskEditor task={task} onClose={() => setEdit(false)} />}
     </div>

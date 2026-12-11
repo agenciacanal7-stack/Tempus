@@ -62,7 +62,7 @@ h1, h2, h3 { margin: 0; }
 .confetti i { position: absolute; top: 40%; width: 10px; height: 10px; border-radius: 3px; animation: fly 1s ease-out forwards; }
 @keyframes fly { to { transform: translate(var(--dx), var(--dy)) rotate(260deg); opacity: 0; } }
 @keyframes pop { from { transform: translate(-50%, 10px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .confetti { display: none; } * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 .fab { display: none; }
 
@@ -192,3 +192,32 @@ html[data-tema="baixo"] .confetti { display: none; }
 .mural span { border-radius: 14px; padding: 8px 12px; font-weight: 700; font-size: 14px; }
 .revisar { background: var(--soft); border-radius: 18px; padding: 12px 18px; }
 .task.essencial .task-titulo { font-size: 19px; }
+.fonte-op { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.fonte-op.on { border-color: var(--primary); background: var(--soft); }
+.task-titulo { font-size: 17px; }
+.nota-topicos { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; font-size: 15px; color: var(--muted); }
+.nota-topicos li::marker { color: var(--primary); }
+/* Uma tarefa por vez, em tela cheia */
+.uma-vez { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.uma-vez-sair { position: absolute; top: 18px; right: 18px; }
+.uma-vez-centro { max-width: 640px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.uma-vez-centro h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.15; font-weight: 800; margin: 0; }
+/* Humor do dia: fundo suave que acompanha */
+html[data-humor="bem"] body { background: linear-gradient(180deg, color-mix(in srgb, #F2D98A 22%, var(--bg)) 0%, var(--bg) 380px); }
+html[data-humor="ok"] body { background: linear-gradient(180deg, color-mix(in srgb, #B9CBDD 20%, var(--bg)) 0%, var(--bg) 380px); }
+html[data-humor="cansado"] body { background: linear-gradient(180deg, color-mix(in srgb, #A9A2C8 22%, var(--bg)) 0%, var(--bg) 380px); }
+html[data-humor="pesado"] body { background: linear-gradient(180deg, color-mix(in srgb, #9FB3B0 24%, var(--bg)) 0%, var(--bg) 380px); }
+.humor { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.humor button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; min-height: 40px; }
+.humor button.on { border-color: var(--primary); background: var(--soft); }
+/* Linha do tempo de hoje */
+.linha-tempo { position: relative; display: grid; gap: 10px; padding-left: 4px; }
+.lt-item { display: flex; gap: 12px; align-items: flex-start; }
+.lt-item.passou { opacity: .5; }
+.lt-hora { width: 56px; flex: none; font-weight: 700; font-size: 14px; color: var(--muted); padding-top: 10px; }
+.lt-caixa { flex: 1; border-radius: 12px; padding: 10px 12px; background: var(--soft); }
+.lt-caixa.google { background: transparent; border: 1px solid var(--line); }
+.lt-agora { display: flex; align-items: center; gap: 8px; color: var(--primary); font-weight: 800; font-size: 14px; }
+.lt-agora::after { content: ''; flex: 1; height: 2px; background: var(--primary); border-radius: 2px; }
+.lista-chip { display: inline-flex; align-items: center; gap: 4px; }
+.lista-ponto { width: 9px; height: 9px; border-radius: 99px; display: inline-block; }

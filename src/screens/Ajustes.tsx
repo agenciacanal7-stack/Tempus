@@ -11,6 +11,7 @@ import { supabase } from '../supabase';
 import { toast } from '../components/Toast';
 import { IAs } from '../components/IAs';
 import { isDesktop, registerDesktop } from '../desktop';
+import { FONTES, useLeitura, type Leitura } from '../leitura';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
@@ -30,6 +31,10 @@ export function Ajustes() {
       <span className={ok ? 'ok' : 'warn'} style={{ width: 20 }}>{ok ? '✓' : '!'}</span>
       <div className="grow"><b>{label}</b><div className="small muted">{detail}</div></div>
     </div>
+  );
+  const { leitura, mudar } = useLeitura();
+  const Seg = <K extends keyof Leitura>({ k, op }: { k: K; op: [Leitura[K], string][] }) => (
+    <div className="segmentos" role="radiogroup">{op.map(([v, n]) => <button key={String(v)} type="button" role="radio" aria-checked={leitura[k] === v} className={leitura[k] === v ? 'on' : ''} onClick={() => mudar({ [k]: v } as Partial<Leitura>)}>{n}</button>)}</div>
   );
   const num = (v: string, min: number) => Math.max(min, Number(v) || min);
   return (
@@ -68,6 +73,29 @@ export function Ajustes() {
         </div>
         <label className="row"><input type="checkbox" checked={settings.auto_mode} onChange={(e) => saveSettings({ auto_mode: e.target.checked })} style={{ width: 22, height: 22 }} />Escurecer sozinho à noite (das 19h às 6h)</label>
         <label className="row"><input type="checkbox" checked={settings.sounds} onChange={(e) => saveSettings({ sounds: e.target.checked })} style={{ width: 22, height: 22 }} />Sons suaves ao concluir</label>
+      </section>
+
+      <section className="card col">
+        <h2 className="h2">Leitura</h2>
+        <p className="small muted">Deixe o texto do jeito que fica mais fácil para você ler. Vale só para este aparelho.</p>
+        <b>Fonte</b>
+        <div className="grid2">
+          {FONTES.map((f) => (
+            <button key={f.id} type="button" className={`fonte-op ${leitura.fonte === f.id ? 'on' : ''}`} aria-pressed={leitura.fonte === f.id} onClick={() => mudar({ fonte: f.id })} style={{ fontFamily: f.css }}>
+              <b>{f.nome}</b><span className="small muted">{f.desc}</span>
+            </button>
+          ))}
+        </div>
+        <b>Tamanho da letra</b>
+        <Seg k="tamanho" op={[['p', 'Pequena'], ['m', 'Normal'], ['g', 'Grande'], ['gg', 'Bem grande']]} />
+        <b>Espaço entre letras e linhas</b>
+        <Seg k="espaco" op={[['normal', 'Normal'], ['amplo', 'Mais espaçado']]} />
+        <b>Densidade das listas</b>
+        <Seg k="densidade" op={[['arejado', 'Arejado'], ['normal', 'Normal'], ['compacto', 'Compacto']]} />
+        <b>Movimento</b>
+        <Seg k="movimento" op={[['normal', 'Transições suaves'], ['reduzido', 'Sem animação']]} />
+        <label className="row"><input type="checkbox" checked={leitura.regua} onChange={(e) => mudar({ regua: e.target.checked })} style={{ width: 22, height: 22 }} />Régua de leitura: destaca a linha onde você está</label>
+        <label className="row"><input type="checkbox" checked={leitura.contagem} onChange={(e) => mudar({ contagem: e.target.checked })} style={{ width: 22, height: 22 }} />Mostrar quantas tarefas faltam (desligado deixa a tela mais leve)</label>
       </section>
 
       </>)}
