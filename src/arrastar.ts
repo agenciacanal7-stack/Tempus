@@ -19,7 +19,7 @@ export function iniciarArraste(e: Ponto, id: string, linha: HTMLElement) {
   window.addEventListener('touchmove', travarRolagem, { passive: false });
   let marca: HTMLElement | null = null; let lista: HTMLElement | null = null; let antes = true;
   const limpar = () => { marca?.classList.remove('marca-antes', 'marca-depois'); lista?.classList.remove('lista-sobre'); };
-  const mover = (ev: PointerEvent) => {
+  const mover = (ev: { clientX: number; clientY: number }) => {
     fantasma.style.left = `${ev.clientX - dx}px`; fantasma.style.top = `${ev.clientY - dy}px`;
     const el = document.elementFromPoint(ev.clientX, ev.clientY);
     limpar();
@@ -32,7 +32,8 @@ export function iniciarArraste(e: Ponto, id: string, linha: HTMLElement) {
     // rolar a página perto das bordas
     if (ev.clientY < 70) window.scrollBy(0, -12); else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 12);
   };
-  const fim = () => {
+  const fim = (ev?: PointerEvent) => {
+    if (ev && ev.type === 'pointerup') mover(ev);
     window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fim); window.removeEventListener('pointercancel', cancelar); window.removeEventListener('touchmove', travarRolagem);
     fantasma.remove(); linha.classList.remove('arrastando'); document.body.classList.remove('modo-arraste');
     const chave = lista?.dataset.lista;
@@ -44,6 +45,7 @@ export function iniciarArraste(e: Ponto, id: string, linha: HTMLElement) {
     limpar();
     if (chave && listas.has(chave)) listas.get(chave)!(id, antesDe === id ? null : antesDe);
   };
-  const cancelar = () => { lista = null; fim(); };
+  const cancelar = () => { lista = null; marca = null; fim(); };
   window.addEventListener('pointermove', mover); window.addEventListener('pointerup', fim); window.addEventListener('pointercancel', cancelar);
+  mover(e);
 }
