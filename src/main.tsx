@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { TempusProvider } from './store';
 import { App } from './App';
 import './styles.css';
+import { aplicarLeitura, lerLeitura } from './leitura';
+
+aplicarLeitura(lerLeitura());
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

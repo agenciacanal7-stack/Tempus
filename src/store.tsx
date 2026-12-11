@@ -58,7 +58,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'calma', mode: 'claro', auto_mode: true, daily_limit: 5, hyperfocus_min: 120,
+  theme: 'sereno', mode: 'claro', auto_mode: true, daily_limit: 5, hyperfocus_min: 120,
   water_every_min: 105, meds_times: '08:00', meal_times: '12:30, 19:30', sounds: true, remedios: [], agua_meta_ml: 2000, agua_copo_ml: 250,
 };
 

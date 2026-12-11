@@ -12,6 +12,7 @@ import { Agenda } from './screens/Agenda';
 import { Foco } from './screens/Foco';
 import { Arcade } from './screens/Arcade';
 import { Ajustes } from './screens/Ajustes';
+import { CuidadosTela } from './screens/Cuidados';
 import { levelInfo } from './store';
 import { minutesUntil, today } from './dates';
 import { notify, once } from './notify';
@@ -20,10 +21,25 @@ import { toast } from './components/Toast';
 import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
 import { todayTasks } from './store';
 
-const SCREENS = [
-  { id: 'agora', name: 'Agora' }, { id: 'hoje', name: 'Hoje' }, { id: 'tarefas', name: 'Tarefas' },
-  { id: 'agenda', name: 'Agenda' }, { id: 'foco', name: 'Foco' }, { id: 'arcade', name: 'Arcade' }, { id: 'ajustes', name: 'Ajustes' },
+// Menu separado por assunto, para não virar bagunça.
+export const GRUPOS: { nome: string; itens: { id: string; name: string; desc: string }[] }[] = [
+  { nome: 'Meu dia', itens: [
+    { id: 'agora', name: 'Agora', desc: 'Só a próxima coisa' },
+    { id: 'hoje', name: 'Hoje', desc: 'O plano do dia e os horários' },
+    { id: 'agenda', name: 'Agenda', desc: 'Os próximos dias' },
+  ] },
+  { nome: 'Organizar', itens: [
+    { id: 'tarefas', name: 'Tarefas', desc: 'Listas, anotações e guardadas' },
+  ] },
+  { nome: 'Cuidar de mim', itens: [
+    { id: 'cuidados', name: 'Cuidados', desc: 'Água, remédios e hábitos' },
+    { id: 'foco', name: 'Foco', desc: 'Pomodoro e hiperfoco' },
+  ] },
+  { nome: 'Conquistas', itens: [
+    { id: 'arcade', name: 'Arcade', desc: 'XP, níveis e conquistas' },
+  ] },
 ];
+const SCREENS = [...GRUPOS.flatMap((g) => g.itens), { id: 'ajustes', name: 'Ajustes', desc: '' }];
 
 function readHash() {
   const [s, param] = window.location.hash.replace('#', '').split('/');
@@ -90,12 +106,21 @@ export function App() {
     <div className="app">
       <nav className="side" aria-label="Menu">
         <div className="brand"><Icon name="logo" size={28} color="var(--primary)" />Tempus</div>
-        {SCREENS.map((x) => (
-          <button key={x.id} className={`nav ${s === x.id ? 'on' : ''}`} onClick={() => go(x.id)} aria-current={s === x.id ? 'page' : undefined}>
-            <Icon name={x.id} />{x.name}
+        <div className="side-scroll">
+          {GRUPOS.map((g) => (
+            <div key={g.nome} className="nav-grupo">
+              <div className="nav-titulo">{g.nome}</div>
+              {g.itens.map((x) => (
+                <button key={x.id} className={`nav ${s === x.id ? 'on' : ''}`} onClick={() => go(x.id)} aria-current={s === x.id ? 'page' : undefined}>
+                  <Icon name={x.id} />{x.name}
+                </button>
+              ))}
+            </div>
+          ))}
+          <button className={`nav ${s === 'ajustes' ? 'on' : ''}`} onClick={() => go('ajustes')} aria-current={s === 'ajustes' ? 'page' : undefined} style={{ marginTop: 8 }}>
+            <Icon name="ajustes" />Ajustes
           </button>
-        ))}
-        <div style={{ flex: 1 }} />
+        </div>
         <button className="btn primary" onClick={() => setQuick(true)} style={{ marginBottom: 12 }}>+ Anotar (tecla N)</button>
         <button className="card col" onClick={() => go('arcade')} style={{ border: 0, textAlign: 'left', gap: 8, padding: 14, borderRadius: 16 }}>
           <span className="row small" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>Nível {level}</span><span className="muted">{inLevel} / {need} XP</span></span>
@@ -111,12 +136,25 @@ export function App() {
         {s === 'foco' && <Foco taskParam={route.param} />}
         {s === 'arcade' && <Arcade />}
         {s === 'ajustes' && <Ajustes />}
+        {s === 'cuidados' && <CuidadosTela />}
         {s === 'mais' && (
           <>
-            <h1 className="title">Mais</h1>
-            {SCREENS.filter((x) => ['tarefas', 'agenda', 'arcade', 'ajustes'].includes(x.id)).map((x) => (
-              <button key={x.id} className="card row" style={{ border: 0, textAlign: 'left', fontSize: 18, fontWeight: 700 }} onClick={() => go(x.id)}><Icon name={x.id} size={24} color="var(--primary)" />{x.name}</button>
+            <h1 className="title">Tudo do Tempus</h1>
+            {GRUPOS.map((g) => (
+              <section key={g.nome} className="col" style={{ gap: 8 }}>
+                <div className="nav-titulo">{g.nome}</div>
+                {g.itens.map((x) => (
+                  <button key={x.id} className="card row mais-item" onClick={() => go(x.id)}>
+                    <span className="mais-icone"><Icon name={x.id} size={22} color="var(--primary)" /></span>
+                    <span className="grow col" style={{ gap: 2 }}><strong>{x.name}</strong><span className="small muted">{x.desc}</span></span>
+                  </button>
+                ))}
+              </section>
             ))}
+            <button className="card row mais-item" onClick={() => go('ajustes')}>
+              <span className="mais-icone"><Icon name="ajustes" size={22} color="var(--primary)" /></span>
+              <span className="grow col" style={{ gap: 2 }}><strong>Ajustes</strong><span className="small muted">Aparência, leitura, avisos e conexões</span></span>
+            </button>
           </>
         )}
       </main>
@@ -124,7 +162,8 @@ export function App() {
       <nav className="tabbar" aria-label="Menu">
         {[['agora', 'Agora'], ['hoje', 'Hoje']].map(([id, n]) => <button key={id} className={`tab ${s === id ? 'on' : ''}`} onClick={() => go(id)}><Icon name={id} size={22} />{n}</button>)}
         <button className="tabplus" aria-label="Anotar algo" onClick={() => setQuick(true)}><Icon name="plus" size={26} width={2.6} /></button>
-        {[['foco', 'Foco'], ['ajustes', 'Mais']].map(([id, n]) => <button key={id} className={`tab ${s === id || (id === 'ajustes' && ['mais', 'tarefas', 'agenda', 'arcade'].includes(s)) ? 'on' : ''}`} onClick={() => go(id === 'ajustes' ? 'mais' : id)}><Icon name={id} size={22} />{n}</button>)}
+        <button className={`tab ${s === 'tarefas' ? 'on' : ''}`} onClick={() => go('tarefas')}><Icon name="tarefas" size={22} />Tarefas</button>
+        <button className={`tab ${!['agora', 'hoje', 'tarefas'].includes(s) ? 'on' : ''}`} onClick={() => go('mais')}><Icon name="mais" size={22} />Mais</button>
       </nav>
 
       {quick && (

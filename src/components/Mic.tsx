@@ -76,7 +76,7 @@ export function Mic({ onText, onFinal }: { onText: (t: string) => void; onFinal:
 
   return (
     <button type="button" onClick={() => (on ? stop() : start())} aria-label={on ? 'Parar de gravar' : 'Ditar por voz'} aria-pressed={on}
-      style={{ width: 44, height: 44, borderRadius: 99, border: 0, flexShrink: 0, background: on ? 'var(--accent)' : 'var(--soft)', color: on ? '#fff' : 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', animation: on ? 'pulse 1.2s infinite' : 'none' }}>
+      style={{ width: 44, height: 44, borderRadius: 99, border: 0, flexShrink: 0, background: on ? 'var(--accent)' : 'var(--soft)', color: on ? '#fff' : 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', animation: on ? "pulse 2.4s ease-in-out infinite" : "none" }}>
       {on
         ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
         : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}
