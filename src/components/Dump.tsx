@@ -40,7 +40,7 @@ export function Dump({ autoFocus = false, onDone }: { autoFocus?: boolean; onDon
     <form className="dump" onSubmit={(e) => { e.preventDefault(); save(text); }}>
       <Icon name="plus" size={22} color="var(--primary)" width={2.4} />
       <label style={{ position: 'absolute', left: -9999 }} htmlFor="dump">Despejo mental</label>
-      <textarea id="dump" rows={1} autoFocus={autoFocus} value={text} placeholder="O que está na sua cabeça? Escreva ou fale." autoComplete="off"
+      <textarea id="dump" rows={1} autoFocus={autoFocus} value={text} placeholder="Anote ou fale o que vier à cabeça…" autoComplete="off"
         onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`; }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const t = text; save(t, t.includes('\n')); (e.target as HTMLTextAreaElement).style.height = 'auto'; } }} />
       <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); setDitado(d); }} />

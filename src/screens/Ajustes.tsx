@@ -36,7 +36,7 @@ export function Ajustes() {
     <>
       <h1 className="title">Ajustes</h1>
 
-      <div className="row" role="tablist" style={{ gap: 6, flexWrap: 'wrap' }}>
+      <div className="pills" role="tablist">
         {[['personalizar', 'Personalizar'], ['rotina', 'Rotina e cuidados'], ['avisos', 'Notificações'], ['conexoes', 'Conexões e IAs'], ['conta', 'Conta e diagnóstico']].map(([id, n]) => (
           <button key={id} role="tab" aria-selected={aba === id} className={`btn ${aba === id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => setAba(id)}>{n}</button>
         ))}

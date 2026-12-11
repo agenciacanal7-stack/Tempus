@@ -13,7 +13,7 @@ h1, h2, h3 { margin: 0; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 22px; font-size: 22px; font-weight: 800; }
 .nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; font-weight: 600; color: var(--muted); background: none; border: 0; text-align: left; width: 100%; font-size: 16px; }
 .nav.on { background: var(--soft); color: var(--text); font-weight: 800; }
-.main { flex: 1; min-width: 0; padding: 28px 44px 120px; display: flex; flex-direction: column; gap: 22px; max-width: 1100px; }
+.main { flex: 1; min-width: 0; padding: 28px 44px 120px; display: flex; flex-direction: column; gap: 22px; max-width: 1180px; margin: 0 auto; width: 100%; }
 .tabbar { display: none; }
 
 .card { background: var(--card); border-radius: 22px; padding: 22px; }
@@ -143,3 +143,20 @@ h1, h2, h3 { margin: 0; }
 .timer-x { border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 26px; height: 26px; cursor: pointer; }
 @keyframes respira { 0%, 100% { box-shadow: 0 0 0 0 rgba(79,122,94,.0); } 50% { box-shadow: 0 0 0 6px rgba(79,122,94,.18); } }
 @media (prefers-reduced-motion: reduce) { .timer.fim { animation: none; } .timer-anel circle { transition: none !important; } }
+
+/* Organização visual */
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.dump textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dump textarea { overflow: hidden; }
+.card > .h2:first-child, .card > .row:first-child .h2 { letter-spacing: .2px; }
+@media (max-width: 760px) {
+  .pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px 2px; }
+  .pills::-webkit-scrollbar { display: none; }
+  .pills > * { flex-shrink: 0; }
+  .card { padding: 18px; border-radius: 20px; }
+  .task { gap: 10px; }
+  .modal { padding: 20px; border-radius: 20px; max-height: 92vh; }
+  .overlay { padding: 10px; align-items: flex-end; }
+  .toast { bottom: calc(env(safe-area-inset-bottom) + 90px); max-width: calc(100vw - 24px); }
+  .timer-btn { width: 34px; height: 34px; }
+}

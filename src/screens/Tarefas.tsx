@@ -22,7 +22,7 @@ export function Tarefas() {
     <>
       <h1 className="title">Tarefas</h1>
       <Dump />
-      <div className="row" style={{ gap: 8 }}>
+      <div className="pills" style={{ alignItems: 'center' }}>
         {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}>{l}</button>)}
         <Help label="Como funcionam as listas?">Para pôr uma tarefa numa lista, toque nela e escreva o nome da lista. Ex.: Trabalho, Casa, Saúde.</Help>
       </div>
