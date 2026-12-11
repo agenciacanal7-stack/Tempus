@@ -32,3 +32,4 @@ Na Vercel, as mesmas duas variáveis vão em Settings › Environment Variables.
 - 3: missões, loja de recompensas, chefão da semana e outros extras.
 
 <!-- deploy 2026-12-11T17:03:44Z -->
+
