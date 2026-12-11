@@ -24,7 +24,7 @@ const SCHEMA = {
           data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio.' },
           hora: { type: 'STRING', description: 'HH:MM (24h) ou vazio.' },
           duracao_min: { type: 'INTEGER', description: 'Minutos, se a pessoa disse. 0 se não.' },
-          repetir: { type: 'STRING', enum: ['', 'diario', 'dias_uteis', 'semanal'], description: 'Se a pessoa disse que é todo dia, dias úteis ou toda semana.' },
+          repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'], description: '"nao" se não repete. Se a pessoa disse que é todo dia, dias úteis ou toda semana.' },
           essencial: { type: 'BOOLEAN', description: 'true se a pessoa disse que é prioridade/importante/urgente.' },
           notas: { type: 'STRING', description: 'Detalhe útil que não cabe no título, ou vazio.' },
           sugerido: { type: 'BOOLEAN', description: 'true se o dia/hora foi escolhido por você (não dito pela pessoa).' },
@@ -93,6 +93,7 @@ export default async function handler(req: Req, res: Res) {
   const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
   try {
     const out = JSON.parse(txt);
+    for (const t of out.tarefas || []) if (t.repetir === 'nao') t.repetir = '';
     return res.status(200).json(out);
   } catch {
     return res.status(502).json({ erro: 'A IA respondeu num formato estranho. Tente de novo.' });
