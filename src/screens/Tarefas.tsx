@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { useTempus, openTasks } from '../store';
+import { useTempus, openTasks, setAsideTasks } from '../store';
 import { Dump } from '../components/Dump';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
 import { shortDate, today } from '../dates';
 
 export function Tarefas() {
-  const { tasks } = useTempus();
+  const { tasks, setStatus, deleteTask } = useTempus();
+  const guardadas = setAsideTasks(tasks);
   const [list, setList] = useState<string>('Todas');
   const open = openTasks(tasks);
   const lists = ['Todas', ...Array.from(new Set(open.map((t) => t.list || 'Geral')))];
@@ -34,6 +35,24 @@ export function Tarefas() {
           <div>{ts.map((t) => <TaskRow key={t.id} task={t} showDate={k === 'atrasadas'} />)}</div>
         </section>
       ))}
+      {guardadas.length > 0 && (
+        <details className="card col guardadas">
+          <summary className="h2" style={{ cursor: 'pointer' }}>Guardadas ({guardadas.length})</summary>
+          <div className="muted small" style={{ margin: '6px 0 4px' }}>Tarefas que você arquivou ou decidiu não fazer. Nada se perde: dá para trazer de volta.</div>
+          <div>
+            {guardadas.map((t) => (
+              <div key={t.id} className="task">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, opacity: 0.75 }}>{t.title}</div>
+                  <div className="small muted">{t.status === 'nao_farei' ? '🙅 Não farei' : '🗂️ Arquivada'}{t.due_date ? ` · era para ${shortDate(t.due_date)}` : ''}</div>
+                </div>
+                <button type="button" className="btn ghost" style={{ minHeight: 40, padding: '8px 12px' }} onClick={() => setStatus(t, null)}>Voltar para a lista</button>
+                <button type="button" className="btn link" onClick={() => deleteTask(t.id)} aria-label={`Apagar ${t.title}`}>Apagar</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </>
   );
 }

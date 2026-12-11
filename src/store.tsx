@@ -24,6 +24,8 @@ export type Task = {
   gcal_event_id?: string | null;
   source?: string;
   repeat?: string | null;
+  status?: 'arquivada' | 'nao_farei' | null;
+  status_at?: string | null;
 };
 
 export type Settings = {
@@ -60,6 +62,7 @@ type Ctx = {
   completeTask: (t: Task) => Promise<number>;
   reopenTask: (t: Task) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  setStatus: (t: Task, status: Task['status']) => Promise<void>;
   postpone: (t: Task, date: string) => Promise<void>;
   logUnplanned: (title: string) => Promise<void>;
   addXp: (points: number, reason: string) => Promise<void>;
@@ -281,6 +284,20 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     if (old) pushToGoogle(old, true);
   }, [tasks, pushToGoogle]);
 
+  // Arquivar / Não farei: sai das listas e do Google Agenda, sem apagar. null devolve.
+  const setStatus = useCallback(async (t: Task, status: Task['status']) => {
+    const patch: Partial<Task> = { status: status || null, status_at: status ? new Date().toISOString() : null };
+    setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, ...patch } : x)));
+    await supabase.from('tasks').update(patch).eq('id', t.id);
+    if (status) {
+      if (t.gcal_event_id) {
+        await pushToGoogle(t, true);
+        setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, gcal_event_id: null } : x)));
+        await supabase.from('tasks').update({ gcal_event_id: null }).eq('id', t.id);
+      }
+    } else pushToGoogle({ ...t, ...patch, gcal_event_id: null });
+  }, [pushToGoogle]);
+
   const postpone = useCallback(async (t: Task, date: string) => {
     await updateTask(t.id, { due_date: date, postponed: (t.postponed || 0) + 1 });
   }, [updateTask]);
@@ -307,7 +324,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     session, loading, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
-    completeTask, reopenTask, deleteTask, postpone, logUnplanned, addXp, celebrate,
+    completeTask, reopenTask, deleteTask, setStatus, postpone, logUnplanned, addXp, celebrate,
     name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime,
   };
   return <TempusCtx.Provider value={value}>{children}</TempusCtx.Provider>;
@@ -320,7 +337,8 @@ export function useTempus(): Ctx {
 }
 
 // Seleções usadas pelas telas.
-export function openTasks(tasks: Task[]) { return tasks.filter((t) => !t.done_at); }
+export function openTasks(tasks: Task[]) { return tasks.filter((t) => !t.done_at && !t.status); }
+export function setAsideTasks(tasks: Task[]) { return tasks.filter((t) => t.status).sort((a, b) => (b.status_at || '').localeCompare(a.status_at || '')); }
 
 export function todayTasks(tasks: Task[], badDay: boolean): Task[] {
   const d = today();

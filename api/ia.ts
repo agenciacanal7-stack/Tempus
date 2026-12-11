@@ -61,7 +61,7 @@ async function criar(db: SupabaseClient, uid: string, itens: NovaTarefa[]) {
 }
 
 async function listar(db: SupabaseClient, uid: string, periodo: string) {
-  let q = db.from('tasks').select('id,title,due_date,due_time,minutes,essential,list,done_at').eq('user_id', uid).is('done_at', null);
+  let q = db.from('tasks').select('id,title,due_date,due_time,minutes,essential,list,done_at').eq('user_id', uid).is('done_at', null).is('status', null);
   if (periodo === 'hoje') q = q.eq('due_date', hojeSP());
   else if (periodo === 'atrasadas') q = q.lt('due_date', hojeSP());
   else if (periodo === 'semana') q = q.gte('due_date', hojeSP()).lte('due_date', hojeSP(6));
