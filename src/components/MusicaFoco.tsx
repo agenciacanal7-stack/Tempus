@@ -174,7 +174,9 @@ export function MusicaFoco() {
                   ) : (
                     <span className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                       <strong className="grow">{x.dados.nome}</strong>
-                      <button type="button" className="fita-editar" aria-label={`Mudar o nome de ${x.dados.nome}`} title="Mudar o nome" onClick={() => setEditando({ id: x.id, nome: x.dados.nome })}>✏️</button>
+                      <button type="button" className="fita-editar" aria-label={`Mudar o nome de ${x.dados.nome}`} title="Mudar o nome" onClick={() => setEditando({ id: x.id, nome: x.dados.nome })}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
+                      </button>
                     </span>
                   )}
                   <span className="small muted">{[x.dados.genero, ...(x.dados.usos || []).slice(0, 2)].join(' · ')}</span>
@@ -220,19 +222,26 @@ function Fita({ cor, nome, emoji, capa, progresso = 50, pequena = false }: { cor
       <rect x="58" y="68" width="124" height="38" rx="19" fill="#1E2220" />
       <rect x="92" y="72" width="56" height="30" rx="4" fill="#3A2F27" opacity=".9" />
       <line className="fita-fio" x1="80" y1={87 + esq + 4} x2="160" y2={87 + dir + 4} stroke="#4A3A2C" strokeWidth="2" strokeDasharray="4 3" />
-      <g className="rolo" style={{ transformOrigin: '80px 87px' }}>
-        <circle cx="80" cy="87" r={esq + 4} fill="#5A4636" />
-        <circle cx="80" cy="87" r="9" fill="#F3EDE4" />
-        {[0, 60, 120].map((a) => <rect key={a} x="78.5" y="79" width="3" height="16" fill="#2F3432" transform={`rotate(${a} 80 87)`} />)}
-      </g>
-      <g className="rolo" style={{ transformOrigin: '160px 87px' }}>
-        <circle cx="160" cy="87" r={dir + 4} fill="#5A4636" />
-        <circle cx="160" cy="87" r="9" fill="#F3EDE4" />
-        {[0, 60, 120].map((a) => <rect key={a} x="158.5" y="79" width="3" height="16" fill="#2F3432" transform={`rotate(${a} 160 87)`} />)}
-      </g>
+      <Rolo cx={80} r={esq + 4} />
+      <Rolo cx={160} r={dir + 4} />
       <path d="M52 150 L66 122 H174 L188 150 Z" fill="#3B403D" />
       {[84, 120, 156].map((x) => <circle key={x} cx={x} cy="137" r="4" fill="#1E2220" />)}
       <circle cx="20" cy="138" r="4" fill="#4A504C" /><circle cx="220" cy="138" r="4" fill="#4A504C" />
     </svg>
+  );
+}
+
+// Rolo da fita: carretel com a fita enrolada; quanto menor, mais rápido gira (como numa fita de verdade).
+function Rolo({ cx, r }: { cx: number; r: number }) {
+  const cy = 87;
+  return (
+    <g className="rolo" style={{ transformOrigin: `${cx}px ${cy}px`, ['--dur' as string]: `${(0.9 + r * 0.09).toFixed(2)}s` }}>
+      <circle cx={cx} cy={cy} r={r} fill="#4A3628" />
+      {[0.55, 0.75, 0.92].map((k) => <circle key={k} cx={cx} cy={cy} r={r * k} fill="none" stroke="#5E4634" strokeWidth="0.8" />)}
+      <path d={`M${cx} ${cy - r + 1.5} A${r - 1.5} ${r - 1.5} 0 0 1 ${cx + r * 0.55} ${cy - r * 0.78}`} fill="none" stroke="#7A5C44" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r="9.5" fill="#F3EDE4" />
+      {[0, 60, 120, 180, 240, 300].map((ang) => <rect key={ang} x={cx - 1.4} y={cy - 9.5} width="2.8" height="3.2" rx=".6" fill="#2F3432" transform={`rotate(${ang} ${cx} ${cy})`} />)}
+      <circle cx={cx} cy={cy} r="3.2" fill="#2F3432" />
+    </g>
   );
 }
