@@ -77,12 +77,12 @@ export function Ajustes() {
       <section className="card col">
         <h2 className="h2">Menu</h2>
         <b>Quantas telas mostrar</b>
-        <div className="segmentos">{([['simples', 'Simples (só o essencial)'], ['completo', 'Completo (todas as telas)']] as const).map(([m, n]) => <button key={m} type="button" className={nav.modo === m ? 'on' : ''} onClick={() => mudarNav({ modo: m })}>{n}</button>)}</div>
-        <b>Favoritos (até 5, aparecem fixos no menu)</b>
+        <div className="segmentos">{([['simples', 'Simples (Mais telas fechado)'], ['completo', 'Completo (Mais telas aberto)']] as const).map(([m, n]) => <button key={m} type="button" className={nav.modo === m ? 'on' : ''} onClick={() => mudarNav({ modo: m })}>{n}</button>)}</div>
+        <b>Menu principal (toque para pôr ou tirar, quantas quiser)</b>
         <div className="segmentos">
-          {TELAS.filter((t) => t.id !== 'ajustes').map((t) => <button key={t.id} type="button" className={nav.favoritos.includes(t.id) ? 'on' : ''} style={{ borderColor: GRUPO_INFO[t.grupo].cor }} onClick={() => { if (!alternarFavorito(t.id)) toast('No máximo 5 favoritos. Tire um antes.'); }}>{nav.favoritos.includes(t.id) ? '★ ' : '☆ '}{t.name}</button>)}
+          {TELAS.filter((t) => t.id !== 'ajustes').map((t) => <button key={t.id} type="button" className={nav.favoritos.includes(t.id) ? 'on' : ''} style={{ borderColor: GRUPO_INFO[t.grupo].cor }} onClick={() => alternarFavorito(t.id)}>{nav.favoritos.includes(t.id) ? '★ ' : '☆ '}{t.name}</button>)}
         </div>
-        <div className="small muted">No iPhone, os 4 primeiros favoritos vão para a barra de baixo.</div>
+        <div className="small muted">As outras telas continuam em "Mais telas". No iPhone, as 4 primeiras do menu vão para a barra de baixo.</div>
         <div className="row" style={{ gap: 8 }}>
           <button className="btn ghost" onClick={abrirTour}>🧭 Ver o tour de novo</button>
           <button className="btn ghost" onClick={abrirCheckIn}>☀️ Fazer o check-in do dia</button>

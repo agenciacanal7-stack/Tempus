@@ -437,3 +437,11 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .interruptor:checked { background: var(--primary); }
 .interruptor:checked::after { transform: translateX(18px); }
 .interruptor:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.nav-linha { display: flex; align-items: center; }
+.nav-linha .nav { flex: 1; min-width: 0; }
+.nav-fixar { border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; opacity: .35; }
+.nav-linha:hover .nav-fixar, .nav-fixar:focus-visible { opacity: 1; }
+.nav-fixar:hover { background: var(--soft); color: var(--primary); }
+.mais-linha { display: flex; align-items: stretch; gap: 8px; }
+.mais-linha .mais-item { flex: 1; min-width: 0; }
+.mais-fixar { border: 1px solid var(--line); background: var(--card); color: var(--primary); font-size: 22px; width: 52px; border-radius: 16px; cursor: pointer; }

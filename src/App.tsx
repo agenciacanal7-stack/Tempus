@@ -43,8 +43,8 @@ export function App() {
   const [route, setRoute] = useState(readHash);
   const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
   const [busca, setBusca] = useState(false);
-  const { nav, outras } = useNav();
-  const [maisAberto, setMaisAberto] = useState(() => localStorage.getItem('tempus.mais') === '1');
+  const { nav, outras, alternarFavorito } = useNav();
+  const [maisAberto, setMaisAberto] = useState(() => localStorage.getItem('tempus.mais') === '1' || nav.modo === 'completo');
 
   useEffect(() => { const on = () => setRoute(readHash()); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   const go = (s: string, param?: string) => { window.location.hash = param ? `${s}/${param}` : s; window.scrollTo(0, 0); };
@@ -123,9 +123,12 @@ export function App() {
                   <div key={g}>
                     <div className="nav-subtitulo" style={{ color: GRUPO_INFO[g].cor }}>{GRUPO_INFO[g].nome}</div>
                     {xs.map((t) => (
-                      <button key={t.id} className={`nav ${s === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={s === t.id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
-                        <span className="nav-icone"><Icon name={t.id} /></span>{t.name}
-                      </button>
+                      <div key={t.id} className="nav-linha">
+                        <button className={`nav ${s === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={s === t.id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
+                          <span className="nav-icone"><Icon name={t.id} /></span>{t.name}
+                        </button>
+                        <button type="button" className="nav-fixar" title="Pôr no menu principal" aria-label={`Pôr ${t.name} no menu principal`} onClick={() => { alternarFavorito(t.id); toast(`${t.name} foi para o menu principal`); }}>☆</button>
+                      </div>
                     ))}
                   </div>
                 );
@@ -160,16 +163,19 @@ export function App() {
           <>
             <div className="row" style={{ gap: 10 }}><h1 className="title grow">Tudo do Tempus</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> Buscar</button></div>
             {(Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
-              const xs = TELAS.filter((t) => t.grupo === g && (nav.modo === 'completo' || t.simples));
+              const xs = TELAS.filter((t) => t.grupo === g);
               if (!xs.length) return null;
               return (
                 <section key={g} className="col" style={{ gap: 8 }}>
                   <div className="nav-titulo" style={{ color: GRUPO_INFO[g].cor }}>{GRUPO_INFO[g].icone} {GRUPO_INFO[g].nome}</div>
                   {xs.map((x) => (
-                    <button key={x.id} className="card row mais-item" onClick={() => go(x.id)}>
+                    <div key={x.id} className="mais-linha">
+                    <button className="card row mais-item" onClick={() => go(x.id)}>
                       <span className="mais-icone" style={{ background: GRUPO_INFO[g].cor }}><Icon name={x.id} size={22} color="#fff" /></span>
                       <span className="grow col" style={{ gap: 2 }}><strong>{x.name}</strong><span className="small muted">{x.desc}</span></span>
                     </button>
+                    {x.id !== 'ajustes' && <button type="button" className="mais-fixar" aria-pressed={nav.favoritos.includes(x.id)} aria-label={nav.favoritos.includes(x.id) ? `Tirar ${x.name} do menu principal` : `Pôr ${x.name} no menu principal`} onClick={() => alternarFavorito(x.id)}>{nav.favoritos.includes(x.id) ? '★' : '☆'}</button>}
+                    </div>
                   ))}
                 </section>
               );

@@ -37,11 +37,10 @@ export function useNav() {
   const alternarFavorito = (id: string) => {
     const f = lerNav().favoritos;
     if (f.includes(id)) { if (f.length > 1) mudar({ favoritos: f.filter((x) => x !== id) }); return true; }
-    if (f.length >= 5) return false;
     mudar({ favoritos: [...f, id] });
     return true;
   };
-  // Telas que aparecem em "Mais": no modo simples, só as essenciais.
-  const outras = TELAS.filter((t) => !n.favoritos.includes(t.id) && t.id !== 'ajustes' && (n.modo === 'completo' || t.simples));
+  // Todas as telas que não estão no menu principal ficam em "Mais telas" (nada some).
+  const outras = TELAS.filter((t) => !n.favoritos.includes(t.id) && t.id !== 'ajustes');
   return { nav: n, mudar, alternarFavorito, outras };
 }
