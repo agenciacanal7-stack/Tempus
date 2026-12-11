@@ -60,6 +60,10 @@ drop policy if exists "dono dos ajustes" on public.settings;
 create policy "dono dos ajustes" on public.settings for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.tasks, public.xp_events, public.settings to authenticated;
+grant all on public.tasks, public.xp_events, public.settings to service_role;
+
 -- Sincronização ao vivo entre Mac e iPhone.
 do $$
 begin
