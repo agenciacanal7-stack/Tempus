@@ -130,3 +130,16 @@ h1, h2, h3 { margin: 0; }
 .dose-hora { font-weight: 800; font-variant-numeric: tabular-nums; width: 46px; }
 .remedio-ed { display: grid; grid-template-columns: 2fr 1fr 1.4fr auto; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .remedio-ed { grid-template-columns: 1fr 1fr; } .remedio-ed input:first-child { grid-column: 1 / -1; } }
+/* Timer de cada tarefa */
+.timer-btn { width: 36px; height: 36px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--primary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.timer-btn:hover { background: var(--soft); }
+.timer { display: flex; align-items: center; gap: 6px; flex-shrink: 0; background: var(--soft); border-radius: 999px; padding: 2px 8px 2px 2px; }
+.timer-anel { position: relative; width: 40px; height: 40px; border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--primary); }
+.timer-anel svg { display: block; }
+.timer-icone { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 900; }
+.timer-tempo { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 42px; }
+.timer.pausado .timer-tempo { opacity: .55; }
+.timer.fim { animation: respira 2.4s ease-in-out infinite; }
+.timer-x { border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 26px; height: 26px; cursor: pointer; }
+@keyframes respira { 0%, 100% { box-shadow: 0 0 0 0 rgba(79,122,94,.0); } 50% { box-shadow: 0 0 0 6px rgba(79,122,94,.18); } }
+@media (prefers-reduced-motion: reduce) { .timer.fim { animation: none; } .timer-anel circle { transition: none !important; } }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
+import { TimerTarefa } from './Timer';
 import { toast } from './Toast';
 import { fmtDuration, shortDate } from '../dates';
 
@@ -59,6 +60,7 @@ export function TaskRow({ task, showDate = false }: { task: Task; showDate?: boo
           </ul>
         )}
       </div>
+      {!done && task.kind !== 'nota' && <TimerTarefa task={task} onFim={async () => { const pts = await completeTask(task); toast(`Boa! +${pts} XP`); }} />}
       <MenuTarefa task={task} onEdit={() => setEdit(true)} />
       {edit && <TaskEditor task={task} onClose={() => setEdit(false)} />}
     </div>
