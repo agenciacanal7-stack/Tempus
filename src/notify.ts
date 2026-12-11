@@ -1,14 +1,18 @@
 // Notificações enquanto o Tempus está aberto (em qualquer aba ou janela).
 // As notificações com o app fechado chegam na versão 1.1, enviadas pelo servidor.
+import { isDesktop, desktopNotify } from './desktop';
+
 export async function askPermission(): Promise<NotificationPermission> {
+  if (isDesktop()) return 'granted';
   if (!('Notification' in window)) return 'denied';
   if (Notification.permission === 'granted') return 'granted';
   return Notification.requestPermission();
 }
 
-export function canNotify() { return 'Notification' in window && Notification.permission === 'granted'; }
+export function canNotify() { return isDesktop() || 'Notification' in window && Notification.permission === 'granted'; }
 
 export async function notify(title: string, body: string, tag?: string) {
+  if (isDesktop()) { desktopNotify(title, body); return; }
   if (!canNotify()) return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

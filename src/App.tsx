@@ -17,6 +17,8 @@ import { minutesUntil, today } from './dates';
 import { notify, once } from './notify';
 import { pushOn } from './push';
 import { toast } from './components/Toast';
+import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
+import { todayTasks } from './store';
 
 const SCREENS = [
   { id: 'agora', name: 'Agora' }, { id: 'hoje', name: 'Hoje' }, { id: 'tarefas', name: 'Tarefas' },
@@ -63,6 +65,21 @@ export function App() {
     const id = setInterval(check, 30000);
     return () => clearInterval(id);
   }, [tasks]);
+
+  // App de desktop: texto ao lado do ícone na barra de menus + ações do menu.
+  const { badDay } = useTempus();
+  useEffect(() => {
+    if (!isDesktop()) return;
+    const upd = () => { const list = todayTasks(tasks, badDay); const r = trayText(tasks, list[0] || null); setTray(r.title, r.tooltip); };
+    upd();
+    const id = setInterval(upd, 1000);
+    return () => clearInterval(id);
+  }, [tasks, badDay]);
+  useEffect(() => onTrayAction((a) => {
+    if (a === 'nova') setQuick(true);
+    else if (a === 'foco') go('foco');
+    else if (a === 'hoje') go('hoje');
+  }), []);
 
   if (loading) return null;
   if (!session) return <Login />;

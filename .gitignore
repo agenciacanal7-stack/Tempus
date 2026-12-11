@@ -1,4 +1,6 @@
 node_modules
-dist
+/dist
 .env
 .env.local
+desktop/src-tauri/target
+desktop/src-tauri/gen

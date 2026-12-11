@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissões do Tempus (site oficial dentro do app)",
+  "windows": ["main"],
+  "remote": { "urls": ["https://tempus-mu-three.vercel.app", "https://tempus-mu-three.vercel.app/*"] },
+  "permissions": ["core:default", "core:event:default", "notification:default"]
+}
