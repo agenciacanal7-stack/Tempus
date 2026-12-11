@@ -68,7 +68,7 @@ export function Habitos() {
               <button type="button" className={`habito-check ${feitoHoje ? 'ok' : ''}`} onClick={() => marcar(id, h)} aria-pressed={feitoHoje} aria-label={feitoHoje ? `Desmarcar ${h.nome}` : `Fiz ${h.nome} hoje`}>{h.icone}</button>
               <div className="grow">
                 <b style={{ fontSize: 18 }}>{h.nome}</b>
-                <div className="small muted">{h.pausado ? '⏸️ Em pausa (não quebra a sequência)' : `🔥 ${sequencia(h, pausas)} ${sequencia(h, pausas) === 1 ? 'dia' : 'dias'} seguidos`}</div>
+                <div className="small muted">{h.pausado ? '⏸️ Em pausa (não quebra a sequência)' : `🔥 ${sequencia(h, pausas)} ${sequencia(h, pausas) === 1 ? 'dia seguido' : 'dias seguidos'}`}</div>
               </div>
               <Opcoes label="Opções do hábito">
                 <span className="col" style={{ gap: 8 }}>
