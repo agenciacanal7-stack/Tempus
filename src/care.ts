@@ -28,7 +28,7 @@ export function useCare() {
     if (!pending) for (const t of times(settings.meal_times)) if (t <= now && !checked.includes(`comida-${t}`)) { pending = { kind: `comida-${t}`, text: 'Hora de comer alguma coisa.', doneLabel: 'Já comi' }; break; }
     if (!pending && settings.water_every_min > 0) {
       const last = Number(localStorage.getItem('tempus.agua') || 0);
-      if (Date.now() - last > settings.water_every_min * 60000) pending = { kind: 'agua', text: 'Hora de beber água.', doneLabel: 'Já bebi' };
+      if (Date.now() - last > settings.water_every_min * 60000) pending = { kind: 'agua', text: 'Hora de beber água.', doneLabel: `Já bebi ${Math.min(settings.agua_copo_ml || 250, 250)} ml` };
     }
   }
 
@@ -42,7 +42,7 @@ export function useCare() {
     if (!pending) return;
     if (pending.kind === 'agua') localStorage.setItem('tempus.agua', String(Date.now()));
     else localStorage.setItem(dayKey(), JSON.stringify([...checked, pending.kind]));
-    if (pending.kind === 'agua') await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'agua', ml: settings.agua_copo_ml || 250 });
+    if (pending.kind === 'agua') await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'agua', ml: Math.min(settings.agua_copo_ml || 250, 250) });
     else if (pending.kind.startsWith('remedio-')) await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'remedio', ref: pending.kind.slice(8) });
     window.dispatchEvent(new Event('tempus-cuidados'));
     await addXp(2, 'Me cuidei');

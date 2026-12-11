@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 import { toast } from './Toast';
 import { shortDate, today } from '../dates';
 import type { Ditado } from './Mic';
+import { HoraPicker } from './HoraPicker';
 import { lerIA } from '../ia';
 
 export type Proposta = { tipo: 'tarefa' | 'compromisso' | 'nota'; titulo: string; data: string; hora: string; duracao_min: number; repetir: string; prioridade: Prioridade; tags: string[]; subtarefas: string[]; essencial: boolean; notas: string; sugerido?: boolean; on: boolean };
@@ -119,7 +120,7 @@ export function Organizar({ ditado, onClose, fallback }: { ditado: Ditado; onClo
                   {t.tipo !== 'nota' && (
                     <div className="row small" style={{ gap: 8 }}>
                       <input className="input" type="date" value={t.data} onChange={(e) => set(i, { data: e.target.value })} style={{ width: 160, minHeight: 38, padding: '6px 10px' }} aria-label="Dia" />
-                      <input className="input" type="time" value={t.hora} onChange={(e) => set(i, { hora: e.target.value })} style={{ width: 110, minHeight: 38, padding: '6px 10px' }} aria-label="Hora" />
+                      <HoraPicker value={t.hora} onChange={(v) => set(i, { hora: v })} />
                       {t.duracao_min ? <span className="muted">{t.duracao_min} min</span> : null}
                       {t.repetir && REP[t.repetir] ? <span className="muted">↻ {REP[t.repetir]}</span> : null}
                       {t.sugerido && t.data ? <span className="muted">✦ sugerido para {shortDate(t.data).toLowerCase()}</span> : null}

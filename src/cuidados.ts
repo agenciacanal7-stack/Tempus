@@ -53,7 +53,7 @@ export function useCuidados() {
 
   const agua = logs.filter((l) => l.tipo === 'agua').reduce((a, l) => a + (l.ml || 0), 0);
   const doses = dosesDoDia(settings.remedios || [], logs);
-  const beber = () => registrar('agua', null, settings.agua_copo_ml || 250);
+  const beber = (ml?: number) => registrar('agua', null, ml || settings.agua_copo_ml || 250);
   const desbeber = () => { const ult = [...logs].reverse().find((l) => l.tipo === 'agua'); if (ult) apagar(ult.id); };
   const tomar = (d: Dose) => (d.tomado ? apagar(d.tomado.id) : registrar('remedio', d.key, null));
   return { logs, agua, meta: settings.agua_meta_ml || 2000, copo: settings.agua_copo_ml || 250, doses, beber, desbeber, tomar };

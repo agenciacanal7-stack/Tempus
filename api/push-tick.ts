@@ -11,6 +11,8 @@ function local(tz: string, offsetMin = 0) {
   return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}`, min: Number(p.hour) * 60 + Number(p.minute) };
 }
 const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const fmtL = (ml: number) => `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L`;
+const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00' };
 const list = (s: string | null) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
 
 export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {
@@ -29,33 +31,61 @@ export default async function handler(req: { headers: Record<string, string | un
     const now = local(tz);
     const msgs: { key: string; title: string; body: string }[] = [];
 
+    const { data: st } = await db.from('settings').select('*').eq('user_id', userId).maybeSingle();
+    const s = st || { meds_times: '', meal_times: '12:30, 19:30', water_every_min: 105, remedios: [], agua_meta_ml: 2000, agua_copo_ml: 250, prefs: {} };
+    const n = { ...NOTIF_PADRAO, ...((s.prefs as { notif?: Record<string, unknown> } | null)?.notif || {}) } as typeof NOTIF_PADRAO;
+    const ant = Number(n.antecedencia) || 10;
+
     const { data: tasks } = await db.from('tasks').select('id,title,due_time').eq('user_id', userId).eq('due_date', now.date).is('done_at', null).is('status', null).not('due_time', 'is', null);
     for (const t of tasks || []) {
       const diff = toMin(t.due_time.slice(0, 5)) - now.min;
-      if (diff <= 10 && diff >= 8) msgs.push({ key: `antes-${t.id}`, title: '⏳ Começa em 10 min', body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
-      if (diff <= 0 && diff >= -1) msgs.push({ key: `agora-${t.id}`, title: '▶️ Começa agora', body: `${t.title}. Um passo pequeno já vale.` });
-      if (diff <= 0 && diff >= -2) msgs.push({ key: `hora-${t.id}`, title: 'Agora', body: t.title });
+      if (n.tarefa_antes && diff <= ant && diff >= ant - 2) msgs.push({ key: `antes-${t.id}`, title: `⏳ Começa em ${ant} min`, body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
+      if (n.tarefa_agora && diff <= 0 && diff >= -1) msgs.push({ key: `agora-${t.id}`, title: '▶️ Começa agora', body: `${t.title}. Um passo pequeno já vale.` });
     }
 
-    const { data: st } = await db.from('settings').select('*').eq('user_id', userId).maybeSingle();
-    const s = st || { meds_times: '', meal_times: '12:30, 19:30', water_every_min: 105, remedios: [], agua_meta_ml: 2000, agua_copo_ml: 250 };
     const { data: logs } = await db.from('cuidados_log').select('tipo,ref,ml').eq('user_id', userId).eq('dia', now.date);
     const tomados = new Set((logs || []).filter((l) => l.tipo === 'remedio').map((l) => l.ref));
     const remedios = (Array.isArray(s.remedios) ? s.remedios : []) as { nome: string; dose?: string; horarios: string[] }[];
     for (const r of remedios) for (const h of r.horarios || []) {
       const key = `${r.nome}@${h}`;
       const d = now.min - toMin(h);
-      if (d >= 0 && d <= 2 && !tomados.has(key)) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Tomei no Tempus.` });
-      if (d >= 30 && d <= 32 && !tomados.has(key)) msgs.push({ key: `remedio2-${key}`, title: '💊 Lembrete gentil', body: `Já tomou ${r.nome}? Se sim, marque no Tempus.` });
+      if (n.remedio && d >= 0 && d <= 2 && !tomados.has(key)) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Já tomei no Tempus.` });
+      if (n.remedio && n.remedio_lembrete && d >= 30 && d <= 32 && !tomados.has(key)) msgs.push({ key: `remedio2-${key}`, title: '💊 Lembrete gentil', body: `Já tomou ${r.nome}? Se sim, marque no Tempus.` });
     }
-    for (const t of list(s.meal_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `comida-${t}`, title: 'Cuidado', body: 'Hora de comer alguma coisa.' }); }
+    if (n.comida) for (const t of list(s.meal_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `comida-${t}`, title: '🍽️ Cuidado', body: 'Hora de comer alguma coisa.' }); }
     const meta = Number(s.agua_meta_ml) || 0;
     const bebido = (logs || []).filter((l) => l.tipo === 'agua').reduce((a, l) => a + (Number(l.ml) || 0), 0);
     const w = Number(s.water_every_min) || 0;
-    if (meta > 0 && bebido < meta && w > 0 && now.min >= 8 * 60 && now.min <= 22 * 60) {
+    if (n.agua && meta > 0 && bebido < meta && w > 0 && now.min >= 8 * 60 && now.min <= 22 * 60) {
       const slot = Math.floor((now.min - 8 * 60) / w);
-      const falta = ((meta - bebido) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-      if (slot > 0 && (now.min - 8 * 60) % w <= 2) msgs.push({ key: `agua-${slot}`, title: '💧 Hora da água', body: `Um copo agora. Faltam ${falta} L para a meta de hoje.` });
+      const falta = meta - bebido;
+      const esperado = Math.round(meta * Math.min(1, (now.min - 8 * 60) / (14 * 60)));
+      const copo = Number(s.agua_copo_ml) || 250;
+      const dica = bebido + 50 < esperado ? `Você está ${fmtL(esperado - bebido)} atrás do ritmo: ${copo >= 500 ? 'meia garrafa' : 'um copo'} agora ajuda.` : 'Você está no ritmo. Só um gole para manter.';
+      if (slot > 0 && (now.min - 8 * 60) % w <= 2) msgs.push({ key: `agua-${slot}`, title: '💧 Hora da água', body: `${dica} Faltam ${fmtL(falta)} para a meta.` });
+    }
+
+    // Resumos opcionais
+    const naHora = (h: string) => { const d = now.min - toMin(h); return d >= 0 && d <= 2; };
+    if (n.bom_dia && naHora(n.bom_dia_hora)) {
+      const { data: hoje } = await db.from('tasks').select('title,priority').eq('user_id', userId).eq('due_date', now.date).is('done_at', null).is('status', null);
+      const q = (hoje || []).length;
+      const primeira = (hoje || []).find((t) => t.priority === 'essencial') || (hoje || [])[0];
+      msgs.push({ key: 'bom-dia', title: '☀️ Bom dia', body: q ? `${q === 1 ? 'Uma tarefa' : `${q} tarefas`} para hoje. Comece por: ${primeira?.title}.` : 'Nada marcado para hoje. Dia livre!' });
+    }
+    if (n.fim_do_dia && naHora(n.fim_do_dia_hora)) msgs.push({ key: 'fim-dia', title: '🌙 Fechar o dia', body: '2 minutos para ver o que deu certo hoje. Sem cobrança.' });
+    if (n.prazo_amanha && naHora('18:00')) {
+      const amanha = local(tz, 24 * 60).date;
+      const { data: am } = await db.from('tasks').select('title').eq('user_id', userId).eq('due_date', amanha).is('done_at', null).is('status', null).limit(3);
+      if ((am || []).length) msgs.push({ key: 'prazo-amanha', title: '📌 Amanhã tem', body: (am || []).map((t) => t.title).join(' · ') });
+    }
+    if (n.semana && new Date(`${now.date}T12:00:00Z`).getUTCDay() === 0 && naHora('18:00')) msgs.push({ key: 'semana', title: '🗒️ Revisão da semana', body: '5 perguntas rápidas no Assistente para fechar a semana.' });
+
+    // Horário de silêncio: só remédio passa.
+    if (n.silencio) {
+      const de = toMin(n.silencio_de), ate = toMin(n.silencio_ate);
+      const dentro = de <= ate ? now.min >= de && now.min < ate : now.min >= de || now.min < ate;
+      if (dentro) for (let i = msgs.length - 1; i >= 0; i--) if (!msgs[i].key.startsWith('remedio')) msgs.splice(i, 1);
     }
 
     for (const m of msgs) {

@@ -1,3 +1,4 @@
+import { prefsLocais } from './prefs';
 import { useEffect, useState } from 'react';
 import { useTempus, openTasks } from './store';
 import { Icon } from './components/Icon';
@@ -69,7 +70,8 @@ export function App() {
       for (const t of openTasks(tasks)) {
         if (t.due_date !== d || !t.due_time) continue;
         const m = minutesUntil(d, t.due_time);
-        if (m <= 10 && m > 8 && once(`antes-${t.id}`)) { toast(`Daqui a 10 min: ${t.title}`); if (!pushOn()) notify('Daqui a 10 min', `${t.title}. Comece a encerrar o que está fazendo.`, `antes-${t.id}`); }
+        const ant = prefsLocais().notif.antecedencia || 10;
+        if (m <= ant && m > ant - 2 && once(`antes-${t.id}`)) { toast(`Daqui a ${ant} min: ${t.title}`); if (!pushOn()) notify(`Daqui a ${ant} min`, `${t.title}. Comece a encerrar o que está fazendo.`, `antes-${t.id}`); }
         if (m <= 0 && m > -3 && once(`hora-${t.id}`)) { toast(`Agora: ${t.title}`); if (!pushOn()) notify('Agora', t.title, `hora-${t.id}`); }
       }
     };

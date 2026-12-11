@@ -20,6 +20,8 @@ import { SONS_CONCLUIR, lerSom, mudarSom } from '../sons';
 import { estiloIcone, ESTILOS_ICONE, Icon, type EstiloIcone } from '../components/Icon';
 import { TELAS, GRUPO_INFO, useNav } from '../navegacao';
 import { abrirTour } from '../components/Tour';
+import { HorariosPicker } from '../components/HoraPicker';
+import { AjustesAgua, AjustesAvisos } from '../components/AjustesExtras';
 import { abrirCheckIn } from '../components/CheckIn';
 
 export function Ajustes() {
@@ -158,14 +160,7 @@ export function Ajustes() {
         <label className="row">Avisar de hiperfoco depois de <input className="input" style={{ width: 90 }} type="number" min={15} step={15} value={settings.hyperfocus_min} onChange={(e) => saveSettings({ hyperfocus_min: num(e.target.value, 15) })} /> min</label>
       </section>
 
-      <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Água</h2><Help label="Como funciona a meta de água?">Escolha quanto quer beber no dia e o tamanho do seu copo. O Tempus divide os lembretes entre 8h e 22h e para de avisar quando você bate a meta.</Help></div>
-        <div className="row" style={{ gap: 12 }}>
-          <label className="row">Meta do dia <input className="input" style={{ width: 100 }} type="number" min={0} step={250} value={settings.agua_meta_ml} onChange={(e) => { const m = Math.max(0, Number(e.target.value) || 0); saveSettings({ agua_meta_ml: m, water_every_min: m ? intervaloAgua(m, settings.agua_copo_ml) : 0 }); }} /> ml</label>
-          <label className="row">Copo de <input className="input" style={{ width: 90 }} type="number" min={50} step={50} value={settings.agua_copo_ml} onChange={(e) => { const c = Math.max(50, Number(e.target.value) || 250); saveSettings({ agua_copo_ml: c, water_every_min: settings.agua_meta_ml ? intervaloAgua(settings.agua_meta_ml, c) : 0 }); }} /> ml</label>
-        </div>
-        <div className="small muted">{settings.agua_meta_ml ? `Aviso a cada ${settings.water_every_min} min, das 8h às 22h. Coloque 0 na meta para desligar.` : 'Lembretes de água desligados.'}</div>
-      </section>
+      <AjustesAgua />
 
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Remédios</h2><Help label="Como funcionam os remédios?">Cadastre cada remédio com a dose e os horários. Eles aparecem separados em Hoje, com o botão Tomei, e o Tempus avisa na hora.</Help></div>
@@ -173,7 +168,7 @@ export function Ajustes() {
           <div key={i} className="remedio-ed">
             <input className="input" value={r.nome} placeholder="Nome do remédio" aria-label="Nome do remédio" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, nome: e.target.value } : x)) })} />
             <input className="input" value={r.dose} placeholder="Dose (ex.: 10 mg)" aria-label="Dose" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, dose: e.target.value } : x)) })} />
-            <input className="input" value={r.horarios.join(', ')} placeholder="08:00, 20:00" aria-label="Horários" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, horarios: e.target.value.split(',').map((h) => h.trim()).filter((h) => /^\d{1,2}:\d{2}$/.test(h)).map((h) => h.padStart(5, '0')) } : x)) })} />
+            <HorariosPicker value={r.horarios} novo="08:00" onChange={(v) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, horarios: v } : x)) })} />
             <button type="button" className="btn link" onClick={() => saveSettings({ remedios: settings.remedios.filter((_, k) => k !== i) })}>Tirar</button>
           </div>
         ))}
@@ -181,8 +176,8 @@ export function Ajustes() {
       </section>
 
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Comida</h2><Help label="Lembrete de comer">Horários separados por vírgula, como 12:30, 19:30. Deixe vazio para desligar.</Help></div>
-        <label className="col">Comer nos horários<input className="input" value={settings.meal_times} onChange={(e) => saveSettings({ meal_times: e.target.value })} placeholder="12:30, 19:30" /></label>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Comida</h2><Help label="Lembrete de comer">Toque em + horário para adicionar e no × para tirar. Sem horários, o lembrete fica desligado.</Help></div>
+        <div className="col" style={{ gap: 6 }}>Comer nos horários<HorariosPicker value={settings.meal_times.split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x))} onChange={(v) => saveSettings({ meal_times: v.join(', ') })} /></div>
       </section>
 
       </>)}
@@ -198,6 +193,7 @@ export function Ajustes() {
         </div>
       </section>
 
+      <AjustesAvisos />
       </>)}
 
       {aba === 'conexoes' && (<>

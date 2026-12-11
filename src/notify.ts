@@ -1,6 +1,23 @@
 // Notificações enquanto o Tempus está aberto (em qualquer aba ou janela).
 // As notificações com o app fechado chegam na versão 1.1, enviadas pelo servidor.
 import { isDesktop, desktopNotify } from './desktop';
+import { prefsLocais, type NotifPrefs } from './prefs';
+
+const hm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// Diz se o tipo de aviso (pelo tag) está ligado nas preferências e fora do horário de silêncio.
+export function permitido(tag?: string): boolean {
+  if (!tag) return true;
+  const n = prefsLocais().notif;
+  const regra: [RegExp, keyof NotifPrefs][] = [[/^antes-/, 'tarefa_antes'], [/^hora-/, 'tarefa_agora'], [/^remedio/, 'remedio'], [/^comida/, 'comida'], [/^agua/, 'agua'], [/^timer-|^foco$/, 'timer'], [/^hiperfoco$/, 'hiperfoco']];
+  const r = regra.find(([re]) => re.test(tag));
+  if (r && !n[r[1]]) return false;
+  if (n.silencio && !/^remedio/.test(tag)) {
+    const h = hm(), de = n.silencio_de, ate = n.silencio_ate;
+    const dentro = de <= ate ? h >= de && h < ate : h >= de || h < ate;
+    if (dentro) return false;
+  }
+  return true;
+}
 
 export async function askPermission(): Promise<NotificationPermission> {
   if (isDesktop()) return 'granted';
@@ -12,6 +29,7 @@ export async function askPermission(): Promise<NotificationPermission> {
 export function canNotify() { return isDesktop() || 'Notification' in window && Notification.permission === 'granted'; }
 
 export async function notify(title: string, body: string, tag?: string) {
+  if (!permitido(tag)) return;
   if (isDesktop()) { desktopNotify(title, body); return; }
   if (!canNotify()) return;
   try {

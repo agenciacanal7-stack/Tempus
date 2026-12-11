@@ -5,6 +5,7 @@ import { toast } from './Toast';
 import { fotoPequena } from '../screens/Gaveta';
 import { supabase } from '../supabase';
 import { useItensCompartilhado } from '../itens';
+import { HoraPicker } from './HoraPicker';
 import type { FotoTarefa } from './TaskRow';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
@@ -73,7 +74,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
         <label className="col small">O que é<input className="input" autoFocus value={f.title} onChange={(e) => set('title', e.target.value)} /></label>
         <div className="row">
           <label className="col small grow">Dia<input className="input" type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} /></label>
-          <label className="col small grow">Hora<input className="input" type="time" value={f.due_time} onChange={(e) => set('due_time', e.target.value)} /></label>
+          <div className="col small grow">Hora<HoraPicker value={f.due_time} onChange={(v) => set('due_time', v)} /></div>
         </div>
         <div className="row">
           <label className="col small grow">Minutos<input className="input" type="number" min="1" value={f.minutes} onChange={(e) => set('minutes', e.target.value)} /></label>

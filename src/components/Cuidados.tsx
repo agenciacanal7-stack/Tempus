@@ -4,7 +4,10 @@ import { useCuidados } from '../cuidados';
 import { TaskRow } from './TaskRow';
 import { Help } from './Help';
 import { toast } from './Toast';
+import { HoraPicker } from './HoraPicker';
 import { today } from '../dates';
+import { RECIPIENTES, recipiente, ritmoAgua, porcoes, litros, ehGarrafa } from '../agua';
+import { intervaloAgua } from '../cuidados';
 
 const agoraHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -17,23 +20,41 @@ function useTudo() {
 
 export function AguaCard() {
   const { agua, meta, copo, beber, desbeber } = useTudo();
-  const copos = Math.ceil(meta / copo);
-  const bebidos = Math.floor(agua / copo);
-  const pct = Math.min(100, Math.round((agua / meta) * 100));
+  const { saveSettings } = useTempus();
+  const [outro, setOutro] = useState(false);
+  const pct = meta ? Math.min(100, Math.round((agua / meta) * 100)) : 0;
+  const r = recipiente(copo);
+  const ritmo = ritmoAgua(meta, agua);
+  const trocar = (ml: number) => saveSettings({ agua_copo_ml: ml, water_every_min: meta ? intervaloAgua(meta, ml) : 0 });
+  const beberToast = async (ml: number) => { await beber(ml); toast(`💧 +${ml} ml. ${agua + ml >= meta ? 'Meta batida!' : `Faltam ${litros(Math.max(0, meta - agua - ml))}.`}`); };
   return (
     <section className="card col" aria-label="Água">
       <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
         <h2 className="h2 grow">💧 Água</h2>
-        <strong style={{ fontSize: 22 }}>{(agua / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</strong>
-        <span className="muted small">de {(meta / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</span>
+        <strong style={{ fontSize: 22 }}>{litros(agua)}</strong>
+        <span className="muted small">de {litros(meta)}</span>
       </div>
-      <div className="copos" role="img" aria-label={`${bebidos} de ${copos} copos`}>
-        {Array.from({ length: copos }, (_, i) => <span key={i} className={i < bebidos ? 'cheio' : ''} />)}
+      <div className="agua-linha">
+        <svg className="garrafa" viewBox="0 0 60 120" role="img" aria-label={`${pct}% da meta`}>
+          <defs><clipPath id="garrafa-corpo"><path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" /></clipPath></defs>
+          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - (pct / 100) * 112} width="60" height="120" fill="#7FB3D5" /></g>
+          <path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" fill="none" stroke="var(--line)" strokeWidth="2.5" />
+        </svg>
+        <div className="col" style={{ gap: 8, flex: 1, minWidth: 0 }}>
+          <div className="small">{pct >= 100 ? <span className="ok">Meta batida! Que bom.</span> : ritmo.noRitmo ? <span className="ok">● No ritmo do dia</span> : <span>Um pouco atrás do ritmo: {litros(ritmo.atras)}. {ehGarrafa(copo) ? 'Meia garrafa' : 'Um copo'} agora já ajuda.</span>}</div>
+          <div className="row" style={{ gap: 8 }}>
+            {porcoes(copo).map((p, i) => <button key={p.nome} type="button" className={`btn ${i === 0 ? 'primary principal' : ''}`} onClick={() => beberToast(p.ml)}>{p.nome}</button>)}
+            <button type="button" className="btn ghost" onClick={() => setOutro(!outro)}>Outra quantidade</button>
+            {agua > 0 && <button type="button" className="btn link" onClick={desbeber} aria-label="Desfazer o último registro">Desfazer</button>}
+          </div>
+          {outro && <div className="row" style={{ gap: 6 }}>{[100, 150, 200, 300, 350, 400, 600, 750].map((ml) => <button key={ml} type="button" className="tag add" onClick={() => { beberToast(ml); setOutro(false); }}>+{ml} ml</button>)}</div>}
+        </div>
       </div>
-      <div className="row" style={{ gap: 8 }}>
-        <button type="button" className="btn primary" onClick={beber}>+ 1 copo ({copo} ml)</button>
-        {agua > 0 && <button type="button" className="btn link" onClick={desbeber} aria-label="Desfazer o último copo">Desfazer</button>}
-        {pct >= 100 && <span className="ok small">Meta batida! Que bom.</span>}
+      <div className="col" style={{ gap: 6 }}>
+        <span className="small muted">Você bebe em: <b>{r.icone} {r.nome}</b></span>
+        <div className="segmentos recipientes">
+          {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => trocar(x.ml)}>{x.icone} {x.nome.replace('Garrafa ', '')}</button>)}
+        </div>
       </div>
     </section>
   );
@@ -86,7 +107,7 @@ export function OutrosCuidadosCard() {
         <div className="col" style={{ gap: 8 }}>
           <input className="input" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} placeholder="Ex.: Academia, alongar, meditar" aria-label="Nome do cuidado" />
           <div className="row" style={{ gap: 8 }}>
-            <input className="input" type="time" value={f.hora} onChange={(e) => setF({ ...f, hora: e.target.value })} style={{ width: 120 }} aria-label="Horário" />
+            <HoraPicker value={f.hora} onChange={(v) => setF({ ...f, hora: v })} rotulo="Horário" />
             <select className="input" value={f.repetir} onChange={(e) => setF({ ...f, repetir: e.target.value })} style={{ width: 'auto' }} aria-label="Repetir">
               <option value="diario">Todo dia</option><option value="dias_uteis">Dias úteis</option><option value="semanal">Toda semana</option><option value="">Só hoje</option>
             </select>

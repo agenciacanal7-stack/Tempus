@@ -414,3 +414,26 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .ia-cartao-nome { font-weight: 800; font-size: 17px; }
 .ia-cartao-faz { color: var(--muted); font-size: 14px; line-height: 1.4; }
 .ia-area { border-left: 4px solid var(--primary); }
+.hora-picker { position: relative; display: inline-block; }
+.hora-botao { cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; font-weight: 700; min-width: 120px; }
+.hora-botao.vazio { color: var(--muted); font-weight: 500; }
+.hora-pop { position: absolute; z-index: 80; top: calc(100% + 6px); left: 0; width: 300px; max-width: calc(100vw - 32px); background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.hora-grade { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.hora-grade.minutos { grid-template-columns: repeat(4, 1fr); }
+.hora-grade button { border: 0; border-radius: 10px; background: var(--soft); color: var(--text); min-height: 38px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.hora-grade button.on { background: var(--primary); color: #fff; }
+.hora-grade button:disabled { opacity: .4; cursor: default; }
+.horario-chip { display: inline-flex; align-items: center; gap: 2px; }
+.horario-chip .hora-botao { min-width: 0; min-height: 40px; padding: 6px 12px; }
+.horario-tirar { border: 0; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; min-width: 32px; min-height: 40px; }
+@media (max-width: 760px) { .hora-grade button { min-height: 44px; } }
+.agua-linha { display: flex; gap: 18px; align-items: center; }
+.garrafa { width: 64px; height: 128px; flex: none; }
+.garrafa-agua { transition: y .8s ease; }
+.recipientes { flex-wrap: wrap; }
+.notif-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.interruptor { appearance: none; width: 44px; height: 26px; border-radius: 999px; background: var(--line); position: relative; flex: none; cursor: pointer; transition: background .2s; margin-top: 2px; }
+.interruptor::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.interruptor:checked { background: var(--primary); }
+.interruptor:checked::after { transform: translateX(18px); }
+.interruptor:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
