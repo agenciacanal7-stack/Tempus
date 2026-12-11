@@ -47,7 +47,7 @@ export async function listEvents(from: Date, days: number, tempusCalendarId: str
   const start = new Date(from); start.setHours(0, 0, 0, 0);
   const end = new Date(start); end.setDate(end.getDate() + days);
   const cals = await g('/users/me/calendarList?minAccessRole=reader');
-  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== tempusCalendarId);
+  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== tempusCalendarId && (c as { summary?: string }).summary !== 'Tempus');
   const out: GEvent[] = [];
   await Promise.all(items.map(async (c: { id: string; summary: string }) => {
     const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
@@ -68,6 +68,13 @@ export async function listEvents(from: Date, days: number, tempusCalendarId: str
 export async function ensureCalendar(): Promise<string> {
   const { data } = await supabase.from('google_tokens').select('calendar_id').maybeSingle();
   if (data?.calendar_id) return data.calendar_id;
+  // Se a agenda "Tempus" já existe no Google, reaproveita em vez de criar outra.
+  const lista = await g('/users/me/calendarList?minAccessRole=owner');
+  const existente = (lista.items || []).find((c: { summary?: string }) => c.summary === 'Tempus');
+  if (existente) {
+    await supabase.from('google_tokens').update({ calendar_id: existente.id }).not('user_id', 'is', null);
+    return existente.id;
+  }
   const cal = await g('/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Tempus', timeZone: tz() }) });
   await supabase.from('google_tokens').update({ calendar_id: cal.id }).not('user_id', 'is', null);
   return cal.id;
