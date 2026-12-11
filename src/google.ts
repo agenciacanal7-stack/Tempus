@@ -8,7 +8,7 @@ const API = 'https://www.googleapis.com/calendar/v3';
 let cache: { token: string; until: number } | null = null;
 
 export async function connectGoogle() {
-  const opts = { redirectTo: `${window.location.origin}/#ajustes`, scopes: SCOPE, queryParams: { access_type: 'offline', prompt: 'consent' } };
+  const opts = { redirectTo: `${window.location.origin}/?google=1`, scopes: SCOPE, queryParams: { access_type: 'offline', prompt: 'consent' } };
   const { data } = await supabase.auth.getUser();
   const linked = data.user?.identities?.some((i) => i.provider === 'google');
   const r = linked ? await supabase.auth.signInWithOAuth({ provider: 'google', options: opts }) : await supabase.auth.linkIdentity({ provider: 'google', options: opts });

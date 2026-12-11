@@ -112,7 +112,11 @@ export function TempusProvider({ children }: { children: ReactNode }) {
         const email = (gid?.identity_data?.email as string | undefined) || null;
         setTimeout(() => {
           supabase.from('google_tokens').upsert({ user_id: s.user.id, refresh_token: s.provider_refresh_token, email, updated_at: new Date().toISOString() })
-            .then(() => window.dispatchEvent(new Event('tempus-google')));
+            .then(({ error }) => {
+              if (error) console.error('google_tokens', error);
+              window.dispatchEvent(new Event('tempus-google'));
+              if (window.location.search.includes('google=1')) { window.history.replaceState(null, '', '/'); window.location.hash = 'ajustes'; }
+            });
         }, 0);
       }
     });
