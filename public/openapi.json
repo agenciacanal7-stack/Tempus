@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Tempus", "version": "1.0.0", "description": "Cria e lista tarefas no Tempus, o app de tarefas do Mikael." },
+  "info": { "title": "Tempus", "version": "1.0.0", "description": "Cria e lista tarefas no Tempus, o app de tarefas do Micael." },
   "servers": [{ "url": "https://tempus-mu-three.vercel.app" }],
   "paths": {
     "/api/tarefas": {

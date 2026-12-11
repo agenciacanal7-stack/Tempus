@@ -38,7 +38,7 @@ const SCHEMA = {
 };
 
 function prompt(textoExtra: string, agenda: string, limite: number) {
-  return `Você organiza as tarefas do Mikael no app Tempus. Agora é ${agora()} (hoje = ${hoje()}), fuso de Brasília.
+  return `Você organiza as tarefas do Micael no app Tempus. Agora é ${agora()} (hoje = ${hoje()}), fuso de Brasília.
 ${textoExtra}
 1) Transcreva/reescreva a fala em português do Brasil correto, com pontuação e quebras de linha entre assuntos. Corrija palavras mal reconhecidas pelo contexto (ex.: "tempos" → "Tempus", o nome do app; "carisma" pode ser "Carisma", nome de cliente/marca). Tire repetições e muletas ("tá", "né", "aí", "vamos testar aqui").
 2) Separe CADA coisa a fazer em uma tarefa própria. Não junte tudo numa só. Ignore frases que não são tarefas.
