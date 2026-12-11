@@ -1,0 +1,28 @@
+// Notificações enquanto o Tempus está aberto (em qualquer aba ou janela).
+// As notificações com o app fechado chegam na versão 1.1, enviadas pelo servidor.
+export async function askPermission(): Promise<NotificationPermission> {
+  if (!('Notification' in window)) return 'denied';
+  if (Notification.permission === 'granted') return 'granted';
+  return Notification.requestPermission();
+}
+
+export function canNotify() { return 'Notification' in window && Notification.permission === 'granted'; }
+
+export async function notify(title: string, body: string, tag?: string) {
+  if (!canNotify()) return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) return reg.showNotification(title, { body, tag, icon: '/icon-192.png' });
+    new Notification(title, { body, tag, icon: '/icon-192.png' });
+  } catch { /* ignora */ }
+}
+
+// Guarda o que já foi avisado hoje, para não repetir.
+export function once(key: string): boolean {
+  const k = `tempus.avisado.${new Date().toDateString()}`;
+  const seen: string[] = JSON.parse(localStorage.getItem(k) || '[]');
+  if (seen.includes(key)) return false;
+  seen.push(key);
+  localStorage.setItem(k, JSON.stringify(seen));
+  return true;
+}

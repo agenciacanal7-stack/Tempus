@@ -1,0 +1,243 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from './supabase';
+import { applyTheme, type Mode, type ThemeId } from './themes';
+import { today } from './dates';
+import { parseTask } from './parse';
+
+export type Task = {
+  id: string;
+  title: string;
+  notes: string | null;
+  first_step: string | null;
+  list: string;
+  due_date: string | null;
+  due_time: string | null;
+  minutes: number | null;
+  essential: boolean;
+  planned: boolean;
+  postponed: number;
+  done_at: string | null;
+  created_at: string;
+};
+
+export type Settings = {
+  theme: ThemeId;
+  mode: Mode;
+  auto_mode: boolean;
+  daily_limit: number;
+  hyperfocus_min: number;
+  water_every_min: number;
+  meds_times: string;
+  meal_times: string;
+  sounds: boolean;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'calma', mode: 'claro', auto_mode: true, daily_limit: 5, hyperfocus_min: 120,
+  water_every_min: 90, meds_times: '08:00', meal_times: '12:30, 19:30', sounds: true,
+};
+
+type XpEvent = { points: number; reason: string; created_at: string };
+
+type Ctx = {
+  session: Session | null;
+  loading: boolean;
+  tasks: Task[];
+  xp: number;
+  xpEvents: XpEvent[];
+  settings: Settings;
+  badDay: boolean;
+  setBadDay: (on: boolean) => void;
+  saveSettings: (patch: Partial<Settings>) => Promise<void>;
+  addTask: (text: string, extra?: Partial<Task>) => Promise<void>;
+  updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
+  completeTask: (t: Task) => Promise<number>;
+  reopenTask: (t: Task) => Promise<void>;
+  deleteTask: (id: string) => Promise<void>;
+  postpone: (t: Task, date: string) => Promise<void>;
+  logUnplanned: (title: string) => Promise<void>;
+  addXp: (points: number, reason: string) => Promise<void>;
+  celebrate: number;
+};
+
+const TempusCtx = createContext<Ctx | null>(null);
+
+function loadLocalSettings(): Settings {
+  try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem('tempus.settings') || '{}') }; }
+  catch { return DEFAULT_SETTINGS; }
+}
+
+function effectiveMode(s: Settings): Mode {
+  if (!s.auto_mode) return s.mode;
+  const h = new Date().getHours();
+  return h >= 19 || h < 6 ? 'escuro' : 'claro';
+}
+
+export function TempusProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [xpEvents, setXpEvents] = useState<XpEvent[]>([]);
+  const [settings, setSettings] = useState<Settings>(loadLocalSettings);
+  const [badDayDate, setBadDayDate] = useState<string | null>(() => localStorage.getItem('tempus.diaRuim'));
+  const [celebrate, setCelebrate] = useState(0);
+
+  useEffect(() => { applyTheme(settings.theme, effectiveMode(settings)); }, [settings]);
+  useEffect(() => {
+    const id = setInterval(() => applyTheme(settings.theme, effectiveMode(settings)), 5 * 60000);
+    return () => clearInterval(id);
+  }, [settings]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const uid = session?.user.id;
+
+  const reload = useCallback(async () => {
+    if (!uid) return;
+    const [t, x, s] = await Promise.all([
+      supabase.from('tasks').select('*').order('created_at', { ascending: true }),
+      supabase.from('xp_events').select('points, reason, created_at').order('created_at', { ascending: false }).limit(1000),
+      supabase.from('settings').select('*').maybeSingle(),
+    ]);
+    if (t.data) setTasks(t.data as Task[]);
+    if (x.data) setXpEvents(x.data as XpEvent[]);
+    if (s.data) {
+      const merged = { ...DEFAULT_SETTINGS, ...(s.data as Partial<Settings>) };
+      setSettings(merged);
+      localStorage.setItem('tempus.settings', JSON.stringify(merged));
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    reload();
+    const ch = supabase
+      .channel('tempus-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'xp_events' }, () => reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => reload())
+      .subscribe();
+    const onFocus = () => reload();
+    window.addEventListener('focus', onFocus);
+    return () => { supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); };
+  }, [uid, reload]);
+
+  const saveSettings = useCallback(async (patch: Partial<Settings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    localStorage.setItem('tempus.settings', JSON.stringify(next));
+    if (uid) await supabase.from('settings').upsert({ user_id: uid, ...next, updated_at: new Date().toISOString() });
+  }, [settings, uid]);
+
+  const addXp = useCallback(async (points: number, reason: string) => {
+    setXpEvents((e) => [{ points, reason, created_at: new Date().toISOString() }, ...e]);
+    if (uid) await supabase.from('xp_events').insert({ points, reason });
+  }, [uid]);
+
+  const addTask = useCallback(async (text: string, extra: Partial<Task> = {}) => {
+    const p = parseTask(text);
+    const row = { title: p.title, due_date: p.due_date, due_time: p.due_time, minutes: p.minutes, ...extra };
+    const { data } = await supabase.from('tasks').insert(row).select().single();
+    if (data) setTasks((ts) => [...ts, data as Task]);
+  }, []);
+
+  const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
+    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    await supabase.from('tasks').update(patch).eq('id', id);
+  }, []);
+
+  const completeTask = useCallback(async (t: Task) => {
+    const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0);
+    await updateTask(t.id, { done_at: new Date().toISOString() });
+    await addXp(points, t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
+    setCelebrate((c) => c + 1);
+    return points;
+  }, [updateTask, addXp]);
+
+  const reopenTask = useCallback(async (t: Task) => { await updateTask(t.id, { done_at: null }); }, [updateTask]);
+
+  const deleteTask = useCallback(async (id: string) => {
+    setTasks((ts) => ts.filter((t) => t.id !== id));
+    await supabase.from('tasks').delete().eq('id', id);
+  }, []);
+
+  const postpone = useCallback(async (t: Task, date: string) => {
+    await updateTask(t.id, { due_date: date, postponed: (t.postponed || 0) + 1 });
+  }, [updateTask]);
+
+  const logUnplanned = useCallback(async (title: string) => {
+    const now = new Date().toISOString();
+    const { data } = await supabase.from('tasks').insert({ title, planned: false, due_date: today(), done_at: now }).select().single();
+    if (data) setTasks((ts) => [...ts, data as Task]);
+    await addXp(5, 'Fiz algo fora do plano');
+    setCelebrate((c) => c + 1);
+  }, [addXp]);
+
+  const badDay = badDayDate === today();
+  const setBadDay = useCallback((on: boolean) => {
+    const v = on ? today() : null;
+    setBadDayDate(v);
+    if (v) localStorage.setItem('tempus.diaRuim', v); else localStorage.removeItem('tempus.diaRuim');
+  }, []);
+
+  const xp = useMemo(() => xpEvents.reduce((a, e) => a + e.points, 0), [xpEvents]);
+
+  const value: Ctx = {
+    session, loading, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
+    completeTask, reopenTask, deleteTask, postpone, logUnplanned, addXp, celebrate,
+  };
+  return <TempusCtx.Provider value={value}>{children}</TempusCtx.Provider>;
+}
+
+export function useTempus(): Ctx {
+  const c = useContext(TempusCtx);
+  if (!c) throw new Error('useTempus fora do TempusProvider');
+  return c;
+}
+
+// Seleções usadas pelas telas.
+export function openTasks(tasks: Task[]) { return tasks.filter((t) => !t.done_at); }
+
+export function todayTasks(tasks: Task[], badDay: boolean): Task[] {
+  const d = today();
+  let list = openTasks(tasks).filter((t) => t.due_date === d);
+  list.sort((a, b) => Number(b.essential) - Number(a.essential) || (a.due_time || '99').localeCompare(b.due_time || '99'));
+  if (badDay) {
+    const ess = list.filter((t) => t.essential);
+    list = ess.length ? ess : list.slice(0, 1);
+  }
+  return list;
+}
+
+export function lateTasks(tasks: Task[]) {
+  const d = today();
+  return openTasks(tasks).filter((t) => t.due_date && t.due_date < d);
+}
+
+export function inboxTasks(tasks: Task[]) { return openTasks(tasks).filter((t) => !t.due_date); }
+
+export function doneToday(tasks: Task[]) {
+  const d = today();
+  return tasks.filter((t) => t.done_at && t.done_at.slice(0, 10) <= d && new Date(t.done_at).toDateString() === new Date().toDateString());
+}
+
+export function levelInfo(xp: number) {
+  // Cada nível pede um pouco mais: 100, 150, 200...
+  let level = 1; let need = 100; let rest = xp;
+  while (rest >= need) { rest -= need; level += 1; need += 50; }
+  return { level, inLevel: rest, need };
+}
+
+export function streak(tasks: Task[]): number {
+  const days = new Set(tasks.filter((t) => t.done_at).map((t) => new Date(t.done_at as string).toDateString()));
+  let n = 0;
+  const d = new Date();
+  if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1);
+  while (days.has(d.toDateString())) { n += 1; d.setDate(d.getDate() - 1); }
+  return n;
+}
