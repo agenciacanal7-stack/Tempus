@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { useTempus, openTasks, doneToday, type Task } from './store';
 import { addDays, today, ymd } from './dates';
 import { reacoesTexto } from './components/FimDoDia';
+import { ansiedadeTexto } from './components/Ansiedade';
 
 // Tudo o que é "IA do Tempus" no app: preferências, retrato do dia, chamada ao assistente e voz.
 
@@ -61,7 +62,7 @@ export function useAssistente() {
   return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
     const r = await fetch('/api/assistente', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
+      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto() + ansiedadeTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);

@@ -12,7 +12,7 @@ function local(tz: string, offsetMin = 0) {
 }
 const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 const fmtL = (ml: number) => `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L`;
-const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00' };
+const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true };
 const list = (s: string | null) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
 
 export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {
@@ -29,7 +29,7 @@ export default async function handler(req: { headers: Record<string, string | un
   for (const [userId, us] of byUser) {
     const tz = us![0].tz || 'America/Sao_Paulo';
     const now = local(tz);
-    const msgs: { key: string; title: string; body: string }[] = [];
+    const msgs: { key: string; title: string; body: string; url?: string }[] = [];
 
     const { data: st } = await db.from('settings').select('*').eq('user_id', userId).maybeSingle();
     const s = st || { meds_times: '', meal_times: '12:30, 19:30', water_every_min: 105, remedios: [], agua_meta_ml: 2000, agua_copo_ml: 250, prefs: {} };
@@ -81,6 +81,14 @@ export default async function handler(req: { headers: Record<string, string | un
     }
     if (n.semana && new Date(`${now.date}T12:00:00Z`).getUTCDay() === 0 && naHora('18:00')) msgs.push({ key: 'semana', title: '🗒️ Revisão da semana', body: '5 perguntas rápidas no Assistente para fechar a semana.' });
 
+    // Check-in de ansiedade: 3 vezes ao dia, em horários que mudam a cada dia (manhã, tarde, começo da noite).
+    if (n.ansiedade) {
+      const sem = [...now.date].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+      const slots = [10 * 60, 14 * 60 + 30, 18 * 60 + 30].map((b, i) => b + ((sem * (i + 3)) % 75));
+      const FRASES = ['Está sentindo ansiedade agora? Toque para responder. Um minuto só.', 'Pausa rápida: como está o seu coração agora?', 'Respira. Como você está neste momento?'];
+      slots.forEach((m, i) => { const d = now.min - m; if (d >= 0 && d <= 2) msgs.push({ key: `ansiedade-${i}`, title: '🫶 Como você está?', body: FRASES[(sem + i) % FRASES.length], url: '/#agora/ansiedade' }); });
+    }
+
     // Horário de silêncio: só remédio passa.
     if (n.silencio) {
       const de = toMin(n.silencio_de), ate = toMin(n.silencio_ate);
@@ -98,7 +106,7 @@ export default async function handler(req: { headers: Record<string, string | un
           continue;
         }
         try {
-          await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ title: m.title, body: m.body, tag: m.key }));
+          await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ title: m.title, body: m.body, tag: m.key, url: m.url || '/' }));
           sent += 1;
         } catch (e) {
           const code = (e as { statusCode?: number }).statusCode;

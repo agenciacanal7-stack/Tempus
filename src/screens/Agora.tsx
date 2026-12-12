@@ -1,6 +1,7 @@
 import { Vazio } from '../components/Vazio';
 import { FimDoDia } from '../components/FimDoDia';
 import { AudioDoDia } from '../components/AudioDoDia';
+import { abrirAnsiedade } from '../components/Ansiedade';
 import type { Task } from '../store';
 import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
@@ -56,6 +57,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const [fora, setFora] = useState(false);
   const status = [humorInfo ? `${humorInfo.icone} ${humorInfo.nome}` : null, energia ? ENERGIAS.find((x) => x.id === energia)?.nome : null].filter(Boolean).join(' · ');
   const SOCORRO: [string, string, () => void][] = [
+    ['🫶', 'Estou com ansiedade: me ajuda a desacelerar', () => abrirAnsiedade()],
     ['🪜', 'Travei: me dá um passo pequeno', () => setTravei(true)],
     ['🌧️', badDay ? 'Sair do dia ruim' : 'Dia ruim: só o essencial', () => { setBadDay(!badDay); toast(badDay ? 'Dia normal de novo' : 'Guardei o resto. Só o essencial hoje.'); }],
     ['🚀', 'Piloto automático: escolhe por mim', () => setPiloto(true)],

@@ -719,3 +719,16 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .aniv-data { display: flex; flex-direction: column; align-items: center; width: 44px; flex: none; padding: 4px 0; border-radius: 10px; background: var(--soft); }
 .aniv-data b { font-size: 18px; line-height: 1; } .aniv-data small { font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 800; }
 .achado { padding: 8px 12px; border-radius: 12px; background: var(--soft); }
+
+/* Check-in de ansiedade */
+.ansiedade-cartao { position: fixed; top: 18px; right: 18px; z-index: 70; width: min(360px, calc(100vw - 24px)); background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px; box-shadow: 0 12px 34px rgba(0,0,0,.16); display: flex; flex-direction: column; gap: 10px; animation: reacao-entra .3s ease; }
+.ansiedade-cartao .ia-fechar { position: absolute; top: 8px; right: 10px; }
+.ansiedade-cartao b { padding-right: 24px; line-height: 1.35; }
+.ansiedade-guia { position: fixed; inset: 0; z-index: 90; background: linear-gradient(180deg, #E9F1EE, #F6F1E7); color: #2B2F2A; display: grid; place-items: center; padding: 24px; }
+.ansiedade-sair { position: absolute; top: 16px; right: 16px; }
+.ansiedade-centro { max-width: 560px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; }
+.ansiedade-centro h2 { font-size: clamp(22px, 4vw, 30px); line-height: 1.3; margin: 0; }
+.ansiedade-bola { width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #BFE0D2, #7FB3A0); }
+@media all { .ansiedade-bola { animation: respira 8s ease-in-out infinite !important; } }
+@keyframes respira { 0%,100% { transform: scale(.8) } 50% { transform: scale(1.15) } }
+@media (max-width: 760px) { .ansiedade-cartao { top: auto; bottom: 150px; left: 12px; right: 12px; width: auto; } }

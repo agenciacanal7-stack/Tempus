@@ -1,6 +1,7 @@
 import { prefsLocais } from './prefs';
 import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
+import { Ansiedade } from './components/Ansiedade';
 import { useEffect, useState } from 'react';
 import { useTempus, openTasks } from './store';
 import { Icon } from './components/Icon';
@@ -212,6 +213,7 @@ export function App() {
       <CheckIn />
       <CentralIA />
       <MiniPlayer />
+      <Ansiedade />
       <Tour go={go} />
       <Confetti />
       <Toaster />
