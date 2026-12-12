@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 const PALAVRAS = ['Pensou.', 'Falou.', 'Feito.'];
 
-// Slogan em loop suave (uma palavra por vez), respeitando "menos movimento".
+// Slogan em loop suave: uma palavra por vez (Pensou. -> Falou. -> Feito.).
 export function SloganAnimado({ tamanho = 12 }: { tamanho?: number }) {
   const [idx, setIdx] = useState(0);
 
@@ -14,7 +14,6 @@ export function SloganAnimado({ tamanho = 12 }: { tamanho?: number }) {
   return (
     <div className="slogan-loop" style={{ fontSize: tamanho }} aria-label="Pensou. Falou. Feito.">
       <span key={idx} className="slogan-palavra">{PALAVRAS[idx]}</span>
-      <span className="slogan-estatico">Pensou. Falou. Feito.</span>
     </div>
   );
 }

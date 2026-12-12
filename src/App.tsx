@@ -154,7 +154,7 @@ export function App() {
   return (
     <div className="app">
       <nav className="side" aria-label="Menu">
-        <div className="brand"><img className="brand-logo logo-claro" src="/logo-claro.png" alt="Dito" /><img className="brand-logo logo-escuro" src="/logo-escuro.png" alt="Dito" /><SloganAnimado tamanho={12} /></div>
+        <button type="button" className="brand" onClick={() => go('agora')} title="Ir para Agora" aria-label="Dito — ir para Agora"><img className="brand-logo logo-claro" src="/logo-claro.png" alt="Dito" /><img className="brand-logo logo-escuro" src="/logo-escuro.png" alt="Dito" /><SloganAnimado tamanho={12} /></button>
         <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />Buscar<kbd>⌘K</kbd></button>
         <div className="side-scroll">
           <div className="nav-grupo">
