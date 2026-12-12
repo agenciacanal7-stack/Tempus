@@ -615,10 +615,10 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .garrafinha.cheia { border-color: #7FB3D5; }
 .reacoes { display: flex; gap: 2px; align-items: center; }
 .reacoes button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent; padding: 0; cursor: pointer; display: grid; place-items: center; transition: background .15s, transform .15s; }
-.reacoes button span { font-size: 17px; line-height: 1; filter: grayscale(1) opacity(.55); transition: filter .15s; }
+.reacoes button span { font-size: 17px; line-height: 1; opacity: .85; transition: opacity .15s, transform .15s; }
 .reacoes button small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .reacoes button:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
-.reacoes button:hover span, .reacoes button.on span { filter: none; }
+.reacoes button:hover span, .reacoes button.on span { opacity: 1; transform: scale(1.12); }
 .reacoes button:active { transform: scale(.9); }
 .reacoes button.on { background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .reacoes.pequeno { justify-content: center; }
