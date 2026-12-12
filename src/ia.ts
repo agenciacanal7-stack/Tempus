@@ -48,17 +48,25 @@ export type RespostaIA = { texto: string; carga: string; mudancas: Mudanca[]; no
 export async function token() { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; }
 
 export function useAssistente() {
-  const { tasks, events, settings, name } = useTempus();
+  const { tasks, events, settings, name, xpEvents } = useTempus();
   const { ia } = useIAConfig();
+  // O que aconteceu hoje, além das tarefas: compromissos que já passaram e tudo que deu pontos.
+  const hojeExtra = () => {
+    const d0 = today(); const agoraHM = new Date().toTimeString().slice(0, 5);
+    const passou = events.filter((e) => e.date === d0 && (!e.time || e.time <= agoraHM)).map((e) => `${e.time || 'dia todo'} ${e.title}`);
+    const vem = events.filter((e) => e.date === d0 && e.time && e.time > agoraHM).map((e) => `${e.time} ${e.title}`);
+    const pts = xpEvents.filter((e) => new Date(e.created_at).toDateString() === new Date().toDateString()).map((e) => `${new Date(e.created_at).toTimeString().slice(0, 5)} ${e.reason} (+${e.points})`);
+    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}`;
+  };
   return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
     const r = await fetch('/api/assistente', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + reacoesTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
+      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
     return j as RespostaIA;
-  }, [tasks, events, settings.daily_limit, name, ia.personalidade, ia.glossario]);
+  }, [tasks, events, xpEvents, settings.daily_limit, name, ia.personalidade, ia.glossario]);
 }
 
 // Voz: tenta a voz natural do Gemini; se não der, usa a voz do aparelho em português.
