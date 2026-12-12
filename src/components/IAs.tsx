@@ -97,14 +97,15 @@ export function IAs() {
 
           {aba === 'siri' && (
             <div className="col" style={{ gap: 10 }}>
-              <div className="small">Diga <b>"E aí Siri, Tempus nova tarefa"</b> e fale a tarefa. Ela cai na sua caixa de entrada. Monte uma vez no app <b>Atalhos</b> do iPhone:</div>
+              <div className="small">Diga só <b>"E aí Siri, Tempus"</b> ou toque duas vezes nas costas do iPhone, e fale a tarefa. Ela cai na sua caixa de entrada. Monte uma vez no app <b>Atalhos</b> do iPhone:</div>
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-                <li>Abra <b>Atalhos</b> › <b>+</b> (novo atalho). Dê o nome <b>Tempus nova tarefa</b> (é o que você vai falar para a Siri). Não comece o nome com "anota" ou "lembra": a Siri usa essas palavras para as Notas e os Lembretes dela.</li>
+                <li>Abra <b>Atalhos</b> › <b>+</b> (novo atalho). Dê o nome <b>Tempus</b> (é o que você vai falar para a Siri). Não use "anota" nem "lembra" no nome: a Siri manda essas palavras para as Notas e os Lembretes dela.</li>
                 <li>Adicione a ação <b>Ditar Texto</b> (idioma: Português do Brasil).</li>
                 <li>Adicione <b>Obter Conteúdo do URL</b>. Cole o link abaixo no URL.</li>
                 <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Requisição <b>JSON</b>, adicione o campo de texto <b>titulo</b> com o valor <b>Texto Ditado</b>.</li>
                 <li>(Opcional) Adicione <b>Mostrar Notificação</b> com "Anotado no Tempus ✓".</li>
-                <li>Pronto. Teste falando: "E aí Siri, Tempus nova tarefa".</li>
+                <li>Sem falar com a Siri: <b>Ajustes</b> › <b>Acessibilidade</b> › <b>Toque</b> › <b>Tocar Atrás</b> › <b>Toque Duplo</b> › escolha o atalho <b>Tempus</b>. Aí é só dar duas batidinhas nas costas do iPhone.</li>
+                <li>Pronto. Teste falando: "E aí Siri, Tempus".</li>
               </ol>
               <Copiar label="Link para o atalho" value={`${BASE}/api/tarefas?k=${key}`} />
             </div>
