@@ -979,3 +979,25 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
   .agora-ferramentas button { min-height: 40px; }
   .agora-topo .mascote-fala svg { width: 36px; height: 36px; }
 }
+
+/* Agora sem barra de rolar no computador: tudo cabe na janela */
+@media (min-width: 761px) {
+  .main:has(> .agora-heroi) { padding-bottom: 20px; min-height: 100vh; }
+  html:has(.agora-heroi) { scrollbar-width: none; }
+  html:has(.agora-heroi)::-webkit-scrollbar, body:has(.agora-heroi)::-webkit-scrollbar { display: none; width: 0; height: 0; }
+}
+@media (min-width: 761px) and (max-height: 720px) {
+  .main:has(> .agora-heroi) { padding-top: 12px; gap: 10px; }
+  .agora-heroi { padding: 14px 20px; gap: 8px; }
+  .agora-heroi .label { font-size: 12px; }
+  .agora-titulo { font-size: 22px; }
+  .agora-passo { font-size: 14px; }
+  .agora-sub { padding: 2px; font-size: 14px; }
+  .agora-feito { min-height: 42px; font-size: 17px; }
+  .agora-acoes-2 .btn { min-height: 38px; font-size: 15px; }
+  .agora-ferramentas button { min-height: 36px; padding: 6px 8px; }
+  .agora-faixa .audio-dia, .agora-faixa .dia-destaque { padding: 8px 12px; }
+  .agora-faixa .audio-dia small { display: none; }
+  .agora-topo .balao { padding: 6px 12px; font-size: 14px; }
+  .btn.preciso { min-height: 38px; padding: 6px 14px; }
+}
