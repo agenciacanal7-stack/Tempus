@@ -58,8 +58,11 @@ export function Foco({ taskParam }: { taskParam?: string }) {
     }
   });
 
-  const sessionMin = t.sessionStart ? Math.floor((Date.now() - t.sessionStart) / 60000) : 0;
-  const hyper = sessionMin >= settings.hyperfocus_min;
+  // A sessão só conta enquanto o timer roda ou numa pausa curta (até 10 min). Parou de vez: a sessão acabou.
+  const sessaoViva = !!t.sessionStart && (running || (!!t.lastActive && Date.now() - t.lastActive < 10 * 60000));
+  const sessionMin = sessaoViva ? Math.floor((Date.now() - (t.sessionStart as number)) / 60000) : 0;
+  const hyper = sessaoViva && sessionMin >= settings.hyperfocus_min;
+  const encerrar = () => { save({ ...t, endAt: null, leftMs: t.length * 60000, sessionStart: null, lastActive: Date.now() }); alerted.current = false; toast('Sessão encerrada. Bom descanso!'); };
   useEffect(() => {
     if (hyper && !alerted.current) { alerted.current = true; notify('Tempus', `Você está há ${Math.floor(sessionMin / 60)}h nisso. Que tal uma pausa?`, 'hiperfoco'); }
   }, [hyper]);
@@ -132,9 +135,12 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             {hyper ? (
               <>
                 <div>Que tal uma pausa curta? Escolha uma pausa boa aqui embaixo.</div>
-                <button className="btn" style={{ alignSelf: 'flex-start', background: 'var(--card)' }} onClick={() => { save({ ...t, sessionStart: Date.now() }); alerted.current = false; }}>Mais um pouco</button>
+                <div className="row" style={{ gap: 8 }}>
+                  <button className="btn" style={{ background: 'var(--card)' }} onClick={() => { save({ ...t, sessionStart: Date.now() }); alerted.current = false; }}>Continuar mais um pouco</button>
+                  <button className="btn" style={{ background: 'var(--card)' }} onClick={encerrar}>Encerrei por hoje</button>
+                </div>
               </>
-            ) : <div className="muted">{t.sessionStart ? `Sessão de ${sessionMin} min até agora.` : 'Tudo tranquilo.'}</div>}
+            ) : <div className="row" style={{ gap: 8 }}><span className="muted grow">{sessaoViva ? `Sessão de ${sessionMin} min até agora.` : 'Nenhuma sessão agora. Tudo tranquilo.'}</span>{sessaoViva && !running && <button className="btn link" onClick={encerrar}>Encerrar sessão</button>}</div>}
           </section>
 
           <EstatisticasFoco sessoes={sessoes.itens.map((x) => x.dados)} />
