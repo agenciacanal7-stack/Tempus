@@ -17,7 +17,12 @@ export const CONTAGEM_PADRAO = 60;
 // Tarefa com dia e sem hora: os avisos contam a partir das 09:00 desse dia.
 export const HORA_SEM_HORA = '09:00';
 
-export const nomeAntes = (m: number) => OPCOES_AVISO.find((x) => x.min === m)?.nome || (m >= 1440 ? `${Math.round(m / 1440)} dia(s)` : m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`);
+export const nomeAntes = (m: number) => {
+  const fixo = OPCOES_AVISO.find((x) => x.min === m)?.nome;
+  if (fixo) return fixo;
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
+  return [d ? `${d} dia${d > 1 ? 's' : ''}` : '', h ? `${h} h` : '', mi ? `${mi} min` : ''].filter(Boolean).join(' e ') || '0 min';
+};
 
 export function quandoTarefa(t: Pick<Task, 'due_date' | 'due_time'>): Date | null {
   if (!t.due_date) return null;
@@ -79,4 +84,15 @@ export function relogio(ms: number) {
   const p = (n: number) => String(n).padStart(2, '0');
   const base = h || d ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
   return d ? `${d} dia${d > 1 ? 's' : ''} ${base}` : base;
+}
+
+// Salva na hora (tela de ver a tarefa): um salvamento por vez, sempre olhando o que já existe.
+let fila: Promise<unknown> = Promise.resolve();
+export function salvarAlertaDaTarefa(dados: AlertaTarefa) {
+  fila = fila.catch(() => {}).then(async () => {
+    let atual: Item<AlertaTarefa> | undefined;
+    mexerCompartilhado<AlertaTarefa>('alerta', (xs) => { atual = alertaDe(xs, dados.task_id); return xs; });
+    await salvarAlerta(atual, dados);
+  });
+  return fila;
 }
