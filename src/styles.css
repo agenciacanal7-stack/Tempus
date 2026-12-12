@@ -735,3 +735,81 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 @media all { .ansiedade-bola { animation: respira 8s ease-in-out infinite !important; } }
 @keyframes respira { 0%,100% { transform: scale(.8) } 50% { transform: scale(1.15) } }
 @media (max-width: 760px) { .ansiedade-cartao { top: auto; bottom: 150px; left: 12px; right: 12px; width: auto; } }
+
+/* ============================================================
+   Reformulação para celular (dez/2026): nada passa da largura,
+   textos menores e respirando, alvos de toque de 44px+, nada
+   escondido atrás do + Anotar e da barra de baixo.
+   ============================================================ */
+@media (max-width: 760px) {
+  html, body { overflow-x: hidden; }
+  .main { padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 170px); gap: 14px; }
+  .main > * { min-width: 0; max-width: 100%; }
+  .card { padding: 16px; border-radius: 20px; min-width: 0; }
+  .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .grid2 > *, .grid3 > *, .hoje-blocos > *, .col > * { min-width: 0; }
+  .h2 { font-size: 18px; }
+  .btn { white-space: normal; line-height: 1.25; }
+  .input, select.input, textarea.input { font-size: 16px; } /* iPhone não dá zoom ao tocar */
+
+  /* Cabeçalho das telas: ícone ao lado do título, frase menor embaixo */
+  .titulo-tela { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; row-gap: 2px; }
+  .titulo-tela .titulo-icone { grid-row: 1; width: 36px; height: 36px; border-radius: 12px; }
+  .titulo-tela > .grow { display: contents; }
+  .titulo-tela .title { grid-column: 2; grid-row: 1; font-size: 24px; line-height: 1.15; }
+  .titulo-tela .grow > .muted { grid-column: 1 / -1; grid-row: 2; font-size: 14px; line-height: 1.4; margin-top: 4px; }
+  .titulo-tela > :last-child:not(.grow):not(.titulo-icone) { grid-column: 3; grid-row: 1; }
+
+  /* Pílulas e abas: uma linha que desliza, sem quebrar a tela */
+  .pills, .arcade-abas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; }
+  .pills::-webkit-scrollbar, .arcade-abas::-webkit-scrollbar { display: none; }
+  .pills > * { flex: none; }
+
+  /* Agora */
+  .mascote-fala svg { width: 40px; height: 40px; }
+  .agora-heroi { padding: 18px 16px; border-radius: 22px; gap: 12px; }
+  .agora-titulo { font-size: 26px; }
+  .agora-feito { min-height: 56px; }
+  .agora-acoes-2 .btn { font-size: 15px; padding: 10px 8px; }
+  .dia-destaque { padding: 12px 14px; }
+  .dia-destaque-data { font-size: 15px; }
+  .fim-dia { flex-direction: row; align-items: flex-start; gap: 12px; }
+  .fim-dia-mascote svg { width: 48px; height: 48px; }
+  .fim-dia-frase { font-size: 18px; }
+  .audio-dia { padding: 10px 12px; gap: 12px; }
+  .socorro { grid-template-columns: minmax(0, 1fr); }
+  .linha-discreta { font-size: 14px; gap: 6px 12px; }
+
+  /* Água */
+  .agua-linha { gap: 12px; align-items: flex-start; }
+  .garrafa { width: 48px; height: 96px; }
+  .agua-linha .row .btn { flex: 1 1 140px; }
+  .recipientes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .recipientes button { flex: none; }
+
+  /* Arcade */
+  .arcade-nivel { grid-template-columns: 1fr; }
+  .arcade-lv { grid-row: auto; font-size: 18px; }
+  .arcade-placar b { font-size: 22px; }
+  .arcade-badges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Mural */
+  .coach { padding: 16px; gap: 12px; border-radius: 22px; }
+  .coach-mascote { display: none; }
+  .coach-texto { font-size: 17px; }
+  .coach-nova { flex-wrap: wrap; }
+  .mural { grid-template-columns: repeat(5, 82%); margin: 0 -14px; padding: 0 14px 6px; scrollbar-width: none; }
+
+  /* Agenda */
+  .anivs, .sugestoes-gaveta { grid-template-columns: minmax(0, 1fr); }
+  .dias-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Painéis e caixinhas flutuantes acima da barra de baixo */
+  .central-ia, .mini-player, .ansiedade-cartao { max-width: calc(100vw - 24px); }
+  .modal { max-width: 100%; }
+}
+@media (max-width: 380px) {
+  .agora-acoes-2 { grid-template-columns: minmax(0, 1fr); }
+  .arcade-placar { gap: 8px; }
+  .agora-ferramentas button { font-size: 11px; padding: 8px 4px; }
+}
