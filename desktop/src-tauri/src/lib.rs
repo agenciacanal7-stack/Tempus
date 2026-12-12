@@ -125,9 +125,24 @@ fn set_alerta(app: AppHandle, state: tauri::State<Guardado>, som: String, pular:
     gravar(&app, &e);
 }
 
-// Toca um som do sistema para a pessoa ouvir antes de escolher.
+// Toca o som escolhido (Dito Sounds ou som do sistema).
 #[tauri::command]
 fn tocar_som(som: String) {
+    let bytes: Option<&[u8]> = match som.as_str() {
+        "dito-01" => Some(include_bytes!("../../../public/sons/dito-01.mp3")),
+        "dito-02" => Some(include_bytes!("../../../public/sons/dito-02.mp3")),
+        "dito-03" => Some(include_bytes!("../../../public/sons/dito-03.mp3")),
+        "dito-04" => Some(include_bytes!("../../../public/sons/dito-04.mp3")),
+        _ => None,
+    };
+    if let Some(b) = bytes {
+        let p = std::env::temp_dir().join(format!("{som}.mp3"));
+        if !p.exists() {
+            let _ = std::fs::write(&p, b);
+        }
+        let _ = std::process::Command::new("afplay").arg(p).spawn();
+        return;
+    }
     if som.chars().all(|c| c.is_ascii_alphanumeric()) {
         let _ = std::process::Command::new("afplay").arg(format!("/System/Library/Sounds/{som}.aiff")).spawn();
     }
