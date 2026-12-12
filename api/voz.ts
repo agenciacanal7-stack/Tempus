@@ -33,10 +33,12 @@ export default async function handler(req: Req, res: Res) {
   const estilo = String(b.estilo || 'calorosa, calma e natural, como uma amiga brasileira conversando, com emoção e pausas naturais');
   const erros: string[] = [];
   for (const m of MODELOS) {
-    // Formato novo (voice + speech_metadata) e, se recusar, o formato antigo (prebuiltVoiceConfig + instrução no texto).
+    // Formato novo (voice + speech_metadata); se recusar, o antigo com o tom na instrução de sistema; por fim, só o texto.
     const corpos = [
       { contents: [{ role: 'user', parts: [{ text: texto, speech_metadata: { style: estilo } }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: voz } } } },
-      { contents: [{ role: 'user', parts: [{ text: `Fale em português do Brasil, de forma ${estilo}: ${texto}` }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } } },
+      // O jeito de falar vai como instrução de sistema: nunca no texto, para a voz não ler o comando em voz alta.
+      { systemInstruction: { parts: [{ text: `Leia em voz alta, em português do Brasil, SOMENTE o texto da mensagem, palavra por palavra. Não diga nenhuma instrução. Tom: ${estilo}.` }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } } },
+      { contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } } },
     ];
     for (const corpo of corpos) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey }, body: JSON.stringify(corpo) });

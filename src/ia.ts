@@ -97,8 +97,16 @@ export function pularVoz(seg: number, absoluto = false) {
   tocando.currentTime = Math.max(0, Math.min(tocando.duration || 0, absoluto ? seg : tocando.currentTime + seg));
   avisar({ ...audio, tempo: tocando.currentTime });
 }
-export async function falar(texto: string, titulo = 'Áudio do Tempus'): Promise<'natural' | 'aparelho'> {
+// Tira do texto qualquer indicação de cena ("(voz calma)", "[pausa]", "*sorrindo*", "Tom: ...") para a voz ler só o que importa.
+export function textoParaFalar(t: string) {
+  return t.replace(/\[[^\]]*\]/g, ' ').replace(/\*[^*]*\*/g, ' ')
+    .replace(/\((?=[^)]*\b(voz|tom|fale|falando|pausa|sussurr|calm|suave|amig|animad|sorri|respira fundo\)))[^)]*\)/gi, ' ')
+    .replace(/^\s*(tom|voz|estilo|narrador|locutor|instru[çc][ãa]o)\s*:[^\n]*\n?/gim, '')
+    .replace(/\s{2,}/g, ' ').trim();
+}
+export async function falar(textoOriginal: string, titulo = 'Áudio do Tempus'): Promise<'natural' | 'aparelho'> {
   pararVoz();
+  const texto = textoParaFalar(textoOriginal) || textoOriginal;
   const c = lerIA();
   if (c.vozNatural) {
     avisar({ titulo, texto, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });

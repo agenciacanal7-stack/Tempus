@@ -87,7 +87,7 @@ export default async function handler(req: Req, res: Res) {
   const acao = ACOES[String(b?.acao || '')];
   if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
   const entrada = String(b.entrada || '').slice(0, 4000);
-  const prompt = `Você é o assistente do app Tempus, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil.
+  const prompt = `Você é o assistente do app Tempus, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil. Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
 ${TOM[b.personalidade || 'calma'] || TOM.calma}
 Não use palavras com gênero para a pessoa (nada de cansado/cansada, animado/animada): prefira formas neutras. Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
 ${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
