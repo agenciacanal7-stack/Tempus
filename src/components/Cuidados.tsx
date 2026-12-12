@@ -7,8 +7,9 @@ import { Help } from './Help';
 import { toast } from './Toast';
 import { HoraPicker } from './HoraPicker';
 import { today } from '../dates';
-import { RECIPIENTES, recipiente, ritmoAgua, porcoes, litros, ehGarrafa } from '../agua';
-import { intervaloAgua } from '../cuidados';
+import { recipiente, ritmoAgua, litros, ehGarrafa } from '../agua';
+import { useAssistente } from '../ia';
+import { trabalhar } from '../iaTrabalho';
 
 const agoraHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -19,62 +20,101 @@ function useTudo() {
   return { tasks, addTask, ...c };
 }
 
+// Água: recipiente e meta ficam em Ajustes. Aqui é só olhar a garrafa e tocar no nível que você vê.
+const NIVEIS = [[0.75, '¾'], [0.5, 'Metade'], [0.25, '¼'], [0, 'Acabou']] as const;
+type CoachAgua = { dia: string; texto: string; antigas: string[] };
+const lerCoachAgua = (): CoachAgua => { try { const c = JSON.parse(localStorage.getItem('tempus.agua.coach') || 'null'); if (c) return c.dia === today() ? c : { dia: today(), texto: '', antigas: c.antigas || [] }; } catch { /* nada */ } return { dia: today(), texto: '', antigas: [] }; };
+
+export function planoAgua(meta: number, agua: number, copo: number, agora = new Date()) {
+  const falta = Math.max(0, meta - agua);
+  if (!falta) return '';
+  const horas = 22 - (agora.getHours() + agora.getMinutes() / 60);
+  if (horas <= 0.75) return `Já é tarde: faltaram ${litros(falta)}, mas não force agora para não atrapalhar o sono. Amanhã a gente começa mais cedo.`;
+  const porHora = falta / horas;
+  if (ehGarrafa(copo)) { const cada = copo / porHora; return `Faltam ${litros(falta)} até as 22h. Realista: uns ${Math.round(porHora / 50) * 50 || 50} ml por hora, ${cada >= 1.5 ? `uma garrafa a cada ${Math.round(cada * 2) / 2} h` : 'deixe a garrafa sempre à vista'}.`; }
+  const min = Math.round((60 * copo) / porHora / 5) * 5;
+  return `Faltam ${litros(falta)} até as 22h. Realista: 1 copo a cada ${min >= 60 ? `${Math.round(min / 6) / 10} h` : `${Math.max(10, min)} min`}.`;
+}
+
 export function AguaCard() {
-  const { agua, meta, copo, beber, desbeber } = useTudo();
-  const { saveSettings } = useTempus();
-  const [outro, setOutro] = useState(false);
-  const pct = meta ? Math.min(100, Math.round((agua / meta) * 100)) : 0;
+  const { agua, meta, copo, beber, desbeber, logs } = useTudo();
+  const pedir = useAssistente();
+  const [coach, setCoach] = useState(lerCoachAgua);
+  const [pensando, setPensando] = useState(false);
   const r = recipiente(copo);
-  const ritmo = ritmoAgua(meta, agua);
   const garrafa = ehGarrafa(copo);
   const total = Math.max(1, Math.ceil(meta / copo));
   const atual = Math.floor(agua / copo);
-  const totalVis = Math.max(total, atual + (agua % copo > 0 ? 1 : 0));
   const bebidoNela = agua - atual * copo;
   const resta = copo - bebidoNela;
+  const nivel = resta / copo;
   const metaBatida = agua >= meta;
-  const trocar = (ml: number) => saveSettings({ agua_copo_ml: ml, water_every_min: meta ? intervaloAgua(meta, ml) : 0 });
-  const beberToast = async (ml: number) => { await beber(ml); const acabou = garrafa && ml >= resta; toast(`💧 +${ml} ml. ${agua + ml >= meta ? 'Meta batida!' : acabou ? `Garrafa terminada! Agora a próxima. Faltam ${litros(Math.max(0, meta - agua - ml))}.` : `Faltam ${litros(Math.max(0, meta - agua - ml))}.`}`); };
+  const ritmo = ritmoAgua(meta, agua);
+  const pct = Math.min(100, Math.round((agua / meta) * 100));
+  const ult = [...logs].reverse().find((l) => l.tipo === 'agua');
+  const plano = planoAgua(meta, agua, copo);
+  const registrar = async (ml: number, fimGarrafa: boolean) => {
+    if (ml <= 0) return;
+    await beber(ml);
+    const depois = agua + ml;
+    toast(depois >= meta && agua < meta ? `Meta do dia batida: ${litros(depois)}! Que orgulho.` : fimGarrafa && garrafa ? `+${ml} ml. ${atual + 2 <= total ? `Pode encher a ${atual + 2}ª garrafa.` : 'Última garrafa do dia terminada.'}` : `+${ml} ml registrados.`);
+  };
+  const pedirCoach = () => {
+    setPensando(true);
+    const antes = lerCoachAgua();
+    trabalhar('Coach da água', ['Olhando quanto você já bebeu…', 'Vendo o seu dia e a agenda…', 'Montando um plano realista…'],
+      () => pedir('agua', JSON.stringify({ bebido_ml: agua, meta_ml: meta, recipiente: r.nome, ultimo_gole: ult ? hm(ult.created_at) : 'nenhum hoje', ritmo_ideal_ate_agora_ml: ritmo.esperado, antigas: antes.antigas.slice(-6) })),
+      (res) => { const texto = (res.texto || '').trim(); const n = { dia: today(), texto, antigas: [...antes.antigas, texto].slice(-12) }; localStorage.setItem('tempus.agua.coach', JSON.stringify(n)); setCoach(n); setPensando(false); return { resumo: 'Plano da água pronto no card de Água.' }; },
+      { sumirEm: 3500, aoErrar: () => { setPensando(false); return {}; } }).catch(() => setPensando(false));
+  };
   return (
-    <section className="card col" aria-label="Água">
+    <section className="card col agua-card" aria-label="Água">
       <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
         <h2 className="h2 grow"><Ic e="💧" /> Água</h2>
         <strong style={{ fontSize: 22 }}>{litros(agua)}</strong>
         <span className="muted small">de {litros(meta)}</span>
       </div>
+      <div className="agua-barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Meta de água do dia">
+        {Array.from({ length: total }, (_, i) => { const f = Math.max(0, Math.min(1, (agua - i * copo) / Math.min(copo, meta - i * copo))); return <span key={i}><i style={{ width: `${Math.round(f * 100)}%` }} /></span>; })}
+      </div>
       <div className="agua-linha">
-        <svg className="garrafa" viewBox="0 0 60 120" role="img" aria-label={`Restam ${resta} ml ${garrafa ? 'nesta garrafa' : 'neste copo'}`}>
+        <svg className="garrafa" viewBox="0 0 60 120" role="img" aria-label={`${garrafa ? 'Garrafa' : 'Copo'} com ${resta} ml`}>
           <defs><clipPath id="garrafa-corpo"><path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" /></clipPath></defs>
-          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - (resta / copo) * 112} width="60" height="120" fill="#7FB3D5" /></g>
+          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - nivel * 112} width="60" height="120" fill="#7FB3D5" /></g>
           <path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" fill="none" stroke="var(--line)" strokeWidth="2.5" />
         </svg>
-        <div className="col" style={{ gap: 8, flex: 1, minWidth: 0 }}>
-          {metaBatida ? <div className="agua-status"><b className="ok">Meta batida! Que bom. <Ic e="💧" /></b><span className="muted small">{bebidoNela > 0 ? `Na garrafa atual restam ${resta} ml, se quiser.` : 'Pode parar por aqui ou seguir bebendo.'}</span></div> : (
-            <div className="agua-status">
-              <b>{garrafa ? 'Garrafa' : 'Copo'} {atual + 1} de {total}</b>
-              <span className="muted small">{bebidoNela > 0 ? `Já bebeu ${bebidoNela} ml dela. Restam ${resta} ml.` : `Cheia: ${litros(copo)}. Vai marcando conforme bebe.`}</span>
+        <div className="col" style={{ gap: 10, flex: 1, minWidth: 0 }}>
+          <div className="agua-status">
+            {metaBatida ? <b className="ok">Meta batida! <Ic e="💧" /></b> : <b>{garrafa ? 'Garrafa' : 'Copo'} {Math.min(atual + 1, total)} de {total}</b>}
+            <span className="muted small">{garrafa ? (bebidoNela > 0 ? `Nela ainda tem ${resta} ml.` : `Cheia: ${litros(copo)}.`) : `Copo de ${copo} ml.`}{ult ? ` Último gole às ${hm(ult.created_at)}.` : ''}</span>
+          </div>
+          {garrafa ? (
+            <div className="col" style={{ gap: 6 }}>
+              <b className="small">Quanto tem na garrafa agora?</b>
+              <div className="agua-niveis" role="group" aria-label="Nível da garrafa agora">
+                {NIVEIS.filter(([f]) => f < nivel - 0.01).map(([f, nome]) => (
+                  <button key={nome} type="button" className={`btn ${f === 0 ? 'primary principal' : ''}`} onClick={() => registrar(Math.round(resta - f * copo), f === 0)}>
+                    <span className="nivel-mini" aria-hidden="true"><i style={{ height: `${f * 100}%` }} /></span>{nome}
+                  </button>
+                ))}
+              </div>
+              <span className="small muted">Toque no nível que você vê. O Tempus calcula quanto você bebeu.</span>
+            </div>
+          ) : (
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn primary principal" onClick={() => registrar(copo, true)}>Bebi 1 copo</button>
+              <button type="button" className="btn" onClick={() => registrar(Math.round(copo / 2), false)}>Meio copo</button>
             </div>
           )}
-          <div className="agua-garrafinhas" aria-label={`${atual} de ${total} terminadas`}>
-            {Array.from({ length: totalVis }, (_, i) => { const f = i < atual ? 1 : i === atual ? bebidoNela / copo : 0; return <span key={i} className={`garrafinha ${f >= 1 ? 'cheia' : ''}`} title={f >= 1 ? 'Terminada' : i === atual ? 'Bebendo agora' : 'Próxima'}><i style={{ height: `${Math.round(f * 100)}%` }} /></span>; })}
-          </div>
-          {!metaBatida && <div className="small">{ritmo.noRitmo ? <span className="ok">● No ritmo do dia</span> : <span>Um pouco atrás do ritmo: {litros(ritmo.atras)}. {garrafa ? 'Um gole maior' : 'Um copo'} agora já ajuda.</span>}</div>}
-          <div className="row" style={{ gap: 8 }}>
-            {garrafa ? <>
-              {[0.25, 0.5].map((f) => { const ml = Math.min(resta, Math.round(copo * f)); return ml < resta ? <button key={f} type="button" className="btn" onClick={() => beberToast(ml)}>Bebi {f === 0.25 ? '¼' : '½'} ({ml} ml)</button> : null; })}
-              <button type="button" className="btn primary principal" onClick={() => beberToast(resta)}>✓ Terminei {bebidoNela > 0 ? 'o resto' : 'a garrafa'} ({resta} ml)</button>
-            </> : porcoes(copo).map((p, i) => <button key={p.nome} type="button" className={`btn ${i === 0 ? 'primary principal' : ''}`} onClick={() => beberToast(p.ml)}>{p.nome}</button>)}
-            <button type="button" className="btn ghost" onClick={() => setOutro(!outro)}>Outra quantidade</button>
-            {agua > 0 && <button type="button" className="btn link" onClick={desbeber} aria-label="Desfazer o último registro">Desfazer</button>}
-          </div>
-          {outro && <div className="row" style={{ gap: 6 }}>{[100, 150, 200, 300, 350, 400, 600, 750].map((ml) => <button key={ml} type="button" className="tag add" onClick={() => { beberToast(ml); setOutro(false); }}>+{ml} ml</button>)}</div>}
         </div>
       </div>
-      <div className="col" style={{ gap: 6 }}>
-        <span className="small muted">Você bebe em: <b><Ic e={r.icone} /> {r.nome}</b></span>
-        <div className="segmentos recipientes">
-          {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => trocar(x.ml)}><Ic e={x.icone} /> {x.nome.replace('Garrafa ', '')}</button>)}
-        </div>
+      {!metaBatida && <div className={`agua-plano small ${ritmo.noRitmo ? 'ok' : ''}`}>{ritmo.noRitmo ? 'No ritmo certo para o horário. ' : `Pelo horário, o ideal seria estar em ${litros(ritmo.esperado)}. `}{plano}</div>}
+      {coach.texto && <div className="agua-coach"><Ic e="✦" /> <span>{coach.texto}</span></div>}
+      <div className="row agua-rodape" style={{ gap: 10 }}>
+        <button type="button" className="btn ghost" disabled={pensando} onClick={pedirCoach}><Ic e="✦" /> {coach.texto ? 'Outro conselho' : 'Coach da água'}</button>
+        {agua > 0 && <button type="button" className="btn link" onClick={desbeber} aria-label="Desfazer o último registro de água">Desfazer</button>}
+        <span className="grow" />
+        <a className="small muted" href="#ajustes" onClick={() => localStorage.setItem('tempus.ajustes', 'rotina')}><Ic e={r.icone} /> {r.nome} · meta {litros(meta)} · mudar em Ajustes</a>
       </div>
     </section>
   );

@@ -837,3 +837,18 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .reacoes.pequeno button { width: 32px; height: 32px; }
 .reacao-recebida-e { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--rc, var(--primary)) 16%, transparent); }
 .reacao-recebida.pequeno .reacao-recebida-e { width: 26px; height: 26px; }
+
+/* Água simplificada: barra por garrafa, níveis da garrafa e plano realista */
+.agua-barra { display: flex; gap: 4px; }
+.agua-barra span { flex: 1; height: 10px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.agua-barra i { display: block; height: 100%; background: #7FB3D5; border-radius: 99px; transition: width .6s; }
+.agua-niveis { display: flex; gap: 8px; flex-wrap: wrap; }
+.agua-niveis .btn { display: inline-flex; align-items: center; gap: 8px; padding-inline: 14px; }
+.nivel-mini { width: 12px; height: 20px; border: 2px solid currentColor; border-radius: 4px 4px 3px 3px; position: relative; overflow: hidden; opacity: .8; flex: none; }
+.nivel-mini i { position: absolute; left: 0; right: 0; bottom: 0; background: #7FB3D5; }
+.agua-plano { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #7FB3D5 14%, transparent); line-height: 1.45; }
+.agua-plano.ok { background: color-mix(in srgb, var(--ok, #4F8A68) 12%, transparent); }
+.agua-coach { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #C99A3A 12%, transparent); line-height: 1.45; }
+.agua-rodape { align-items: center; }
+.agua-rodape a { text-decoration: none; }
+@media (max-width: 640px) { .agua-niveis .btn { flex: 1 1 calc(50% - 8px); justify-content: center; } .agua-rodape a { flex-basis: 100%; } }

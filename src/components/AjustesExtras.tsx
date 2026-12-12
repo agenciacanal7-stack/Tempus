@@ -22,7 +22,7 @@ export function AjustesAgua() {
       <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">Escolha onde você bebe (copo ou garrafa) e a meta do dia. O Tempus avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
       <b>Onde você bebe</b>
       <div className="segmentos recipientes">
-        {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => saveSettings({ agua_copo_ml: x.ml })}>{x.icone} {x.nome}</button>)}
+        {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => saveSettings({ agua_copo_ml: x.ml })}><Ic e={x.icone} /> {x.nome}</button>)}
       </div>
       <b>Meta do dia</b>
       <div className="segmentos">

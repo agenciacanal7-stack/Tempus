@@ -52,12 +52,13 @@ export function useAssistente() {
   const { tasks, events, settings, name, xpEvents } = useTempus();
   const { ia } = useIAConfig();
   // O que aconteceu hoje, além das tarefas: compromissos que já passaram e tudo que deu pontos.
+  const aguaTexto = () => { try { const a = JSON.parse(localStorage.getItem('tempus.agua.hoje') || 'null'); if (!a || a.dia !== today() || !a.meta) return ''; return `\nÁGUA HOJE: bebeu ${a.ml} ml de uma meta de ${a.meta} ml (bebe em recipiente de ${a.recipiente} ml)${a.ultimo ? `, último gole às ${new Date(a.ultimo).toTimeString().slice(0, 5)}` : ', nada registrado ainda'}. Se fizer sentido, lembre com leveza e realismo.`; } catch { return ''; } };
   const hojeExtra = () => {
     const d0 = today(); const agoraHM = new Date().toTimeString().slice(0, 5);
     const passou = events.filter((e) => e.date === d0 && (!e.time || e.time <= agoraHM)).map((e) => `${e.time || 'dia todo'} ${e.title}`);
     const vem = events.filter((e) => e.date === d0 && e.time && e.time > agoraHM).map((e) => `${e.time} ${e.title}`);
     const pts = xpEvents.filter((e) => new Date(e.created_at).toDateString() === new Date().toDateString()).map((e) => `${new Date(e.created_at).toTimeString().slice(0, 5)} ${e.reason} (+${e.points})`);
-    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}`;
+    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}`;
   };
   return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
     const r = await fetch('/api/assistente', {
