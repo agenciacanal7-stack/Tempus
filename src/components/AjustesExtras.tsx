@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { useTempus } from '../store';
 import { usePrefs, metaSugerida, type NotifPrefs } from '../prefs';
@@ -18,7 +19,7 @@ export function AjustesAgua() {
   const sugerida = metaSugerida({ ...prefs.agua, peso: Number(peso) || 0 });
   return (
     <section className="card col">
-      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">💧 Água</h2><Help label="Como funciona a meta de água?">Escolha onde você bebe (copo ou garrafa) e a meta do dia. O Tempus avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
+      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">Escolha onde você bebe (copo ou garrafa) e a meta do dia. O Tempus avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
       <b>Onde você bebe</b>
       <div className="segmentos recipientes">
         {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => saveSettings({ agua_copo_ml: x.ml })}>{x.icone} {x.nome}</button>)}
@@ -28,7 +29,7 @@ export function AjustesAgua() {
         {[0, 1500, 2000, 2500, 3000, 3500, 4000].map((m) => <button key={m} type="button" className={meta === m ? 'on' : ''} onClick={() => salvarMeta(m)}>{m ? litros(m) : 'Desligada'}</button>)}
       </div>
       <div className="col soft" style={{ gap: 8, borderRadius: 14, padding: '12px 14px' }}>
-        <b>✨ Meta calculada para você</b>
+        <b><Ic e="✨" /> Meta calculada para você</b>
         <span className="small muted">35 ml por quilo, mais um pouco em dia de treino ou de calor.</span>
         <div className="row" style={{ gap: 10 }}>
           <label className="row small">Seu peso <input className="input" style={{ width: 90 }} type="number" inputMode="numeric" min={20} max={250} value={peso} onChange={(e) => setPeso(e.target.value)} onBlur={() => salvarAgua({ peso: Number(peso) || 0 })} /> kg</label>
@@ -89,7 +90,7 @@ export function AjustesAvisos() {
         </div>
       ))}
       <div className="col" style={{ gap: 4 }}>
-        <b>🌙 Horário de silêncio</b>
+        <b><Ic e="🌙" /> Horário de silêncio</b>
         <div className="notif-linha">
           <label className="row grow" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
             <input type="checkbox" className="interruptor" checked={n.silencio} onChange={(e) => salvarNotif({ silencio: e.target.checked })} />

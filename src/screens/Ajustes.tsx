@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { connectGoogle } from '../google';
@@ -84,8 +85,8 @@ export function Ajustes() {
         </div>
         <div className="small muted">As outras telas continuam em "Mais telas". No iPhone, as 4 primeiras do menu vão para a barra de baixo.</div>
         <div className="row" style={{ gap: 8 }}>
-          <button className="btn ghost" onClick={abrirTour}>🧭 Ver o tour de novo</button>
-          <button className="btn ghost" onClick={abrirCheckIn}>☀️ Fazer o check-in do dia</button>
+          <button className="btn ghost" onClick={abrirTour}><Ic e="🧭" /> Ver o tour de novo</button>
+          <button className="btn ghost" onClick={abrirCheckIn}><Ic e="☀️" /> Fazer o check-in do dia</button>
         </div>
       </section>
 

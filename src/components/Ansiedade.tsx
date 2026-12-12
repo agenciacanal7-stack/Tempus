@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { falar, useAssistente, type RespostaIA } from '../ia';
@@ -79,15 +80,15 @@ export function Ansiedade() {
     <div className="ansiedade-cartao" role="dialog" aria-label="Como você está?">
       <button type="button" className="ia-fechar" onClick={fechar} aria-label="Fechar">×</button>
       {fase === 'pergunta' && <>
-        <b>🫶 Como você está agora?</b>
+        <b><Ic e="🫶" /> Como você está agora?</b>
         <div className="small muted">Está sentindo ansiedade neste momento?</div>
         <div className="row" style={{ gap: 8 }}>
           <button type="button" className="btn" onClick={sim}>Sim, estou</button>
           <button type="button" className="btn" onClick={nao}>Não, estou bem</button>
         </div>
       </>}
-      {fase === 'nao' && <><b>💪 {frase}</b><Reacoes frase={`Check-in: ${frase}`} pequeno /></>}
-      {fase === 'fim' && <><b>🌿 Que bom que melhorou. Fica comigo: um passo de cada vez.</b><button type="button" className="btn pequeno" style={{ alignSelf: 'flex-start' }} onClick={fechar}>Voltar ao dia</button></>}
+      {fase === 'nao' && <><b><Ic e="💪" /> {frase}</b><Reacoes frase={`Check-in: ${frase}`} pequeno /></>}
+      {fase === 'fim' && <><b><Ic e="🌿" /> Que bom que melhorou. Fica comigo: um passo de cada vez.</b><button type="button" className="btn pequeno" style={{ alignSelf: 'flex-start' }} onClick={fechar}>Voltar ao dia</button></>}
     </div>
   );
 
@@ -105,7 +106,7 @@ export function Ansiedade() {
           {passo === 0 && <p className="muted">{guia.texto}</p>}
           <h2>{passos[passo]}</h2>
           <div className="row" style={{ gap: 10, justifyContent: 'center' }}>
-            <button type="button" className="btn ghost" onClick={() => falar(passos[passo], guia.titulo)}>🔊 Ouvir</button>
+            <button type="button" className="btn ghost" onClick={() => falar(passos[passo], guia.titulo)}><Ic e="🔊" /> Ouvir</button>
             <button type="button" className="btn big primary" onClick={() => setPasso(passo + 1)}>{passo + 1 < passos.length ? 'Próximo passo' : 'Terminei'}</button>
           </div>
         </div>

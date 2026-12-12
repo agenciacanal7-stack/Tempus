@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { trabalhar } from '../iaTrabalho';
 import { useState } from 'react';
 import { useTempus, type Task } from '../store';
@@ -65,10 +66,10 @@ export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?
       <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
         <div className="grow resposta-texto">{r.texto.split('\n').filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}</div>
         <button type="button" className="btn ghost" style={{ minHeight: 38, padding: '6px 12px' }} aria-label="Ouvir"
-          onClick={() => falar(r.texto, 'Resposta da IA')}>🔊 Ouvir</button>
+          onClick={() => falar(r.texto, 'Resposta da IA')}><Ic e="🔊" /> Ouvir</button>
       </div>
       {CARGA[r.carga] && <span className="tag" style={{ background: CARGA[r.carga].cor, color: '#fff', alignSelf: 'flex-start' }}>{CARGA[r.carga].nome}</span>}
-      {r.escolha && <div className="resposta-escolha">👉 {r.escolha}</div>}
+      {r.escolha && <div className="resposta-escolha"><Ic e="👉" /> {r.escolha}</div>}
       {r.titulo && alvo && !feito.includes('titulo') && (
         <div className="row" style={{ gap: 8 }}>
           <span className="grow">“{r.titulo}”</span>

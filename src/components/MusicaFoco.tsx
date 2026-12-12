@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useEffect, useRef, useState } from 'react';
 import { iniciarArraste, registrarLista } from '../arrastar';
 import { controles, gravarMusica, lerMusica, tocar, useMusica, type Playlist } from '../musica';
@@ -98,7 +99,7 @@ export function MusicaFoco() {
   return (
     <section className="card col musica" aria-label="Música do foco">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow">📼 Toca-fitas</h2>
+        <h2 className="h2 grow"><Ic e="📼" /> Toca-fitas</h2>
         <Help label="Como funciona?">Cada playlist vira uma fita na estante. Toque numa fita para colocar no toca-fitas. Para guardar uma nova, cole o link do YouTube Music (ou YouTube) uma vez só: a IA dá nome, capa, estilo e para que serve. A estante aparece em todos os seus aparelhos.</Help>
       </div>
 
@@ -134,7 +135,7 @@ export function MusicaFoco() {
 
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <h3 className="estante-titulo grow">Estante de fitas {lib.itens.length ? <span className="small muted">· {lib.itens.length}</span> : null}</h3>
-        {lib.itens.length > 1 && <button type="button" className="btn ghost pequeno" onClick={surpresa}>🎲 Qualquer uma{filtro ? ` de ${filtro}` : ''}</button>}
+        {lib.itens.length > 1 && <button type="button" className="btn ghost pequeno" onClick={surpresa}><Ic e="🎲" /> Qualquer uma{filtro ? ` de ${filtro}` : ''}</button>}
         <button type="button" className="btn pequeno" onClick={() => setAddAberto(!addAberto)}>{addAberto ? 'Fechar' : '+ Nova fita'}</button>
       </div>
 

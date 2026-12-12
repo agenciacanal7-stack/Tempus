@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
@@ -92,7 +93,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
           </div>
           {meta && <div className="small muted">{meta}</div>}
         </button>
-        {foto && <button type="button" className="tag add" onClick={() => setVerFoto(!verFoto)}>📷 {verFoto ? 'esconder foto' : 'ver foto'}</button>}
+        {foto && <button type="button" className="tag add" onClick={() => setVerFoto(!verFoto)}><Ic e="📷" /> {verFoto ? 'esconder foto' : 'ver foto'}</button>}
         {foto && verFoto && <img src={foto.dados.foto} alt={`Foto de ${task.title}`} style={{ maxWidth: 260, borderRadius: 12, marginTop: 6, display: 'block' }} />}
         {task.kind === 'nota' && task.notes && (
           <ul className="nota-topicos">{topicos(task.notes).map((x, k) => <li key={k}>{x}</li>)}</ul>
@@ -159,13 +160,13 @@ export function MenuTarefa({ task, onEdit, onContinuar, onEstender }: { task: Ta
       {aberto && (
         <div className="menu" role="menu">
           {onContinuar && <button type="button" role="menuitem" onClick={() => { setAberto(false); onContinuar(); }}>◐ Continuar depois</button>}
-          {onEstender && <button type="button" role="menuitem" onClick={() => { setAberto(false); onEstender(); }}>⏱️ Estender o tempo</button>}
-          <button type="button" role="menuitem" onClick={() => { setAberto(false); onEdit(); }}>✏️ Editar</button>
-          {!guardarAberto ? <button type="button" role="menuitem" onClick={() => setGuardarAberto(true)}>🗂️ Guardar ▸</button> : <>
-            <button type="button" role="menuitem" className="sub" onClick={() => guardar('arquivada')}>🗂️ Arquivar (ver depois)</button>
-            <button type="button" role="menuitem" className="sub" onClick={() => guardar('nao_farei')}>🙅 Não vou fazer</button>
+          {onEstender && <button type="button" role="menuitem" onClick={() => { setAberto(false); onEstender(); }}><Ic e="⏱️" /> Estender o tempo</button>}
+          <button type="button" role="menuitem" onClick={() => { setAberto(false); onEdit(); }}><Ic e="✏️" /> Editar</button>
+          {!guardarAberto ? <button type="button" role="menuitem" onClick={() => setGuardarAberto(true)}><Ic e="🗂️" /> Guardar ▸</button> : <>
+            <button type="button" role="menuitem" className="sub" onClick={() => guardar('arquivada')}><Ic e="🗂️" /> Arquivar (ver depois)</button>
+            <button type="button" role="menuitem" className="sub" onClick={() => guardar('nao_farei')}><Ic e="🙅" /> Não vou fazer</button>
           </>}
-          <button type="button" role="menuitem" className={confirmar ? 'perigo' : ''} onClick={apagar}>🗑️ {confirmar ? 'Toque de novo para apagar' : 'Apagar'}</button>
+          <button type="button" role="menuitem" className={confirmar ? 'perigo' : ''} onClick={apagar}><Ic e="🗑️" /> {confirmar ? 'Toque de novo para apagar' : 'Apagar'}</button>
         </div>
       )}
     </div>

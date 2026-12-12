@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useItens } from '../itens';
@@ -55,7 +56,7 @@ export function Habitos() {
         </div>
         <div className="segmentos">{ICONES.map((i) => <button key={i} type="button" className={icone === i ? 'on' : ''} onClick={() => setIcone(i)}>{i}</button>)}</div>
       </form>
-      {ativa && <div className="revisar">✈️ Modo Viagem até {ativa.dados.volta.split('-').reverse().slice(0, 2).join('/')}: sua sequência está protegida.</div>}
+      {ativa && <div className="revisar"><Ic e="✈️" /> Modo Viagem até {ativa.dados.volta.split('-').reverse().slice(0, 2).join('/')}: sua sequência está protegida.</div>}
       {pronto && !itens.length && <Vazio desenho="folha" titulo="Nenhum hábito ainda." texto="Comece com um só, bem pequeno." />}
       {itens.map(({ id, dados: h }) => {
         const feitoHoje = h.feitos.includes(hoje);

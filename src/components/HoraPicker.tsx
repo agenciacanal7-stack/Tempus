@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useEffect, useRef, useState } from 'react';
 
 const HORAS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
@@ -21,7 +22,7 @@ export function HoraPicker({ value, onChange, vazio = 'Sem hora', limpar = true,
   return (
     <div className="hora-picker" ref={ref}>
       <button type="button" className={`input hora-botao ${value ? '' : 'vazio'}`} aria-label={`${rotulo}: ${value ? value.slice(0, 5) : vazio}`} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-        🕒 {value ? value.slice(0, 5) : vazio}
+        <Ic e="🕒" /> {value ? value.slice(0, 5) : vazio}
       </button>
       {aberto && (
         <div className="hora-pop" role="dialog" aria-label={`Escolher ${rotulo.toLowerCase()}`}>

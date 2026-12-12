@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { useTempus, openTasks } from '../store';
 import { useCuidados } from '../cuidados';
@@ -37,7 +38,7 @@ export function AguaCard() {
   return (
     <section className="card col" aria-label="Água">
       <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
-        <h2 className="h2 grow">💧 Água</h2>
+        <h2 className="h2 grow"><Ic e="💧" /> Água</h2>
         <strong style={{ fontSize: 22 }}>{litros(agua)}</strong>
         <span className="muted small">de {litros(meta)}</span>
       </div>
@@ -85,7 +86,7 @@ export function RemediosCard() {
   return (
     <section className="card col" aria-label="Remédios">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow">💊 Remédios</h2>
+        <h2 className="h2 grow"><Ic e="💊" /> Remédios</h2>
         <Help label="Como funcionam os remédios?">Cadastre em Ajustes › Rotina e cuidados. O Tempus avisa na hora e, se você não marcar, lembra de novo com carinho 30 min depois.</Help>
       </div>
       {doses.length ? (
@@ -119,7 +120,7 @@ export function OutrosCuidadosCard() {
   return (
     <section className="card col" aria-label="Outros cuidados">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow">🏃 Outros cuidados</h2>
+        <h2 className="h2 grow"><Ic e="🏃" /> Outros cuidados</h2>
         <button type="button" className="tag add" onClick={() => setNovo(!novo)}>+ cuidado</button>
       </div>
       {novo && (
@@ -146,8 +147,8 @@ export function CuidadosResumo() {
   const pend = doses.filter((d) => !d.tomado && d.hora <= agora).length;
   return (
     <a href="#cuidados" className="card row cuidados-resumo" aria-label="Ver cuidados">
-      <span>💧 <strong>{(agua / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</strong> de {(meta / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</span>
-      {doses.length > 0 && <span>💊 {pend ? <strong>{pend === 1 ? '1 remédio na hora' : `${pend} remédios na hora`}</strong> : 'remédios em dia'}</span>}
+      <span><Ic e="💧" /> <strong>{(agua / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</strong> de {(meta / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</span>
+      {doses.length > 0 && <span><Ic e="💊" /> {pend ? <strong>{pend === 1 ? '1 remédio na hora' : `${pend} remédios na hora`}</strong> : 'remédios em dia'}</span>}
       <span className="grow" />
       <span className="small muted">Cuidados ›</span>
     </a>

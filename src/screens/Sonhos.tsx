@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { useEffect, useRef, useState } from 'react';
 import { Titulo } from '../components/Titulo';
 import { Help } from '../components/Help';
@@ -120,7 +121,7 @@ export function Sonhos() {
           {coach?.r.sonhos && coach.r.sonhos.length > 0 && ativos.length === 0 && <Sugeridos lista={coach.r.sonhos} criar={criar} />}
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="coach-acao" disabled={pensando} onClick={provocar}>↻ Me provoca de novo</button>
-            <button type="button" className="coach-acao" onClick={sonharMaior}>🚀 Quero sonhar maior</button>
+            <button type="button" className="coach-acao" onClick={sonharMaior}><Ic e="🚀" /> Quero sonhar maior</button>
           </div>
           {maiores && maiores.length > 0 && <Sugeridos lista={maiores} criar={async (t, h, p) => { await criar(t, h, p); setMaiores(maiores.filter((x) => x.titulo !== t)); }} />}
         </div>
@@ -146,8 +147,8 @@ export function Sonhos() {
 
       {conquistados.length > 0 && (
         <details className="card col">
-          <summary className="h2" style={{ cursor: 'pointer' }}>🏆 Sonhos conquistados ({conquistados.length})</summary>
-          {conquistados.map((x) => <div key={x.id} className="row small" style={{ padding: '6px 0' }}><span className="grow">🏆 {x.dados.titulo}</span><span className="muted">{shortDate(x.dados.conquistado as string)}</span></div>)}
+          <summary className="h2" style={{ cursor: 'pointer' }}><Ic e="🏆" /> Sonhos conquistados ({conquistados.length})</summary>
+          {conquistados.map((x) => <div key={x.id} className="row small" style={{ padding: '6px 0' }}><span className="grow"><Ic e="🏆" /> {x.dados.titulo}</span><span className="muted">{shortDate(x.dados.conquistado as string)}</span></div>)}
         </details>
       )}
 
@@ -221,7 +222,7 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
         <div className="sonho-banner" style={d.imagem ? { backgroundImage: `url(${d.imagem})` } : { background: `linear-gradient(135deg, ${hz(d.horizonte).cor}, color-mix(in srgb, ${hz(d.horizonte).cor} 40%, #fff))` }}>
           <button type="button" className="btn pequeno sonho-fechar" onClick={onClose}>✕ Fechar</button>
           <div className="sonho-banner-botoes">
-            <button type="button" className="btn pequeno" onClick={() => arquivo.current?.click()}>🖼️ {d.imagem ? 'Trocar imagem' : 'Pôr imagem'}</button>
+            <button type="button" className="btn pequeno" onClick={() => arquivo.current?.click()}><Ic e="🖼️" /> {d.imagem ? 'Trocar imagem' : 'Pôr imagem'}</button>
             <input ref={arquivo} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) await mexer({ imagem: await fotoPequena(f) }); }} />
           </div>
         </div>
@@ -250,7 +251,7 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
         {d.perguntas && d.perguntas.length > 0 && <div className="coach-mini"><b>Pense nisso:</b><ul>{d.perguntas.map((q) => <li key={q}>{q}</li>)}</ul></div>}
 
         <div className="row" style={{ gap: 8 }}>
-          <h3 className="h2 grow" style={{ margin: 0, fontSize: 18 }}>🗺️ Mapa até o sonho</h3>
+          <h3 className="h2 grow" style={{ margin: 0, fontSize: 18 }}><Ic e="🗺️" /> Mapa até o sonho</h3>
           <button type="button" className="btn primary principal" disabled={mapeando} onClick={mapa}>{d.passos.length ? 'IA, mais marcos' : 'IA, monta o mapa'}</button>
         </div>
         {d.passos.length === 0 && <div className="small muted">A IA cria os marcos com datas, de hoje até o prazo. Você escolhe o que vira tarefa.</div>}
@@ -271,7 +272,7 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
         {d.passos.some((p) => !p.feito && !p.virouTarefa) && <button type="button" className="btn" onClick={todasViram}>Todos os passos viram tarefas</button>}
 
         <div className="row" style={{ gap: 8, marginTop: 6 }}>
-          <button type="button" className="btn grow" onClick={async () => { await mexer({ conquistado: today() }); await addXp(50, 'Sonho conquistado'); toast('🏆 Sonho conquistado! +50 XP. Que orgulho!'); onClose(); }}>🏆 Conquistei!</button>
+          <button type="button" className="btn grow" onClick={async () => { await mexer({ conquistado: today() }); await addXp(50, 'Sonho conquistado'); toast('🏆 Sonho conquistado! +50 XP. Que orgulho!'); onClose(); }}><Ic e="🏆" /> Conquistei!</button>
           <button type="button" className="btn link" onClick={apagar}>Tirar do mural</button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -50,7 +51,7 @@ export function SaidaDeCasa({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div className="overlay" onClick={onClose}>
       <div className="modal" role="dialog" aria-label="Saída de casa" onClick={(e) => e.stopPropagation()}>
-        <div className="row"><h2 className="h2 grow">🚪 Antes de sair</h2><button className="btn ghost" onClick={onClose}>✕</button></div>
+        <div className="row"><h2 className="h2 grow"><Ic e="🚪" /> Antes de sair</h2><button className="btn ghost" onClick={onClose}>✕</button></div>
         {saida ? <RotinaChecklist item={saida} salvar={salvar} /> : pronto && <button className="btn primary" onClick={() => criar({ ...MODELOS[0], feitos: {} })}>Criar minha lista de saída</button>}
         <div className="small muted">Edite os itens em Rotinas.</div>
       </div>
@@ -77,11 +78,11 @@ export function Rotinas() {
       <Titulo id="rotinas" />
 
       <section className="card col">
-        <h2 className="h2">🔁 Minhas rotinas</h2>
+        <h2 className="h2"><Ic e="🔁" /> Minhas rotinas</h2>
         {rot.itens.map((it) => (
           <div key={it.id} className="col rotina">
             <div className="row" style={{ gap: 8 }}>
-              <b className="grow" style={{ fontSize: 18 }}>{it.dados.icone} {it.dados.nome}</b>
+              <b className="grow" style={{ fontSize: 18 }}><Ic e={it.dados.icone} /> {it.dados.nome}</b>
               <Opcoes label={`Opções de ${it.dados.nome}`}>
                 <span className="col" style={{ gap: 8 }}>
                   <button className="btn" onClick={() => { setEditando(it.id); setPassosTxt(it.dados.passos.join('\n')); }}>Editar passos</button>
@@ -107,8 +108,8 @@ export function Rotinas() {
       </section>
 
       <section className="card col">
-        <h2 className="h2">🧳 Modo Viagem</h2>
-        {ativa && <div className="revisar">✈️ Você está em <b>{ativa.dados.destino}</b> até {shortDate(ativa.dados.volta)}. Os hábitos estão em pausa e não quebram a sequência.</div>}
+        <h2 className="h2"><Ic e="🧳" /> Modo Viagem</h2>
+        {ativa && <div className="revisar"><Ic e="✈️" /> Você está em <b>{ativa.dados.destino}</b> até {shortDate(ativa.dados.volta)}. Os hábitos estão em pausa e não quebram a sequência.</div>}
         {via.itens.map(({ id, dados: v }) => (
           <div key={id} className="col viagem">
             <div className="row" style={{ gap: 8 }}><b className="grow">{v.destino}</b><span className="small muted">{shortDate(v.ida)} → {shortDate(v.volta)}{v.fuso ? ` · fuso ${v.fuso}` : ''}</span><button className="btn link" onClick={() => via.apagar(id)}>Tirar</button></div>
@@ -129,7 +130,7 @@ export function Rotinas() {
       </section>
 
       <section className="card col">
-        <h2 className="h2">💌 Cápsula do tempo</h2>
+        <h2 className="h2"><Ic e="💌" /> Cápsula do tempo</h2>
         <div className="small muted">Escreva para o você do futuro. A carta fica trancada e aparece no Hoje no dia certo.</div>
         <textarea className="input" rows={3} value={carta} onChange={(e) => setCarta(e.target.value)} placeholder="Querido eu do futuro…" />
         <div className="row" style={{ gap: 8 }}>
@@ -138,7 +139,7 @@ export function Rotinas() {
         </div>
         {cap.itens.map(({ id, dados: c }) => (
           <div key={id} className="row capsula" style={{ gap: 8 }}>
-            {c.abrir_em <= today() ? <span className="grow">📬 <b>Escrita em {shortDate(c.escrita_em)}:</b> {c.mensagem}</span> : <span className="grow muted">🔒 Carta trancada até {shortDate(c.abrir_em)}</span>}
+            {c.abrir_em <= today() ? <span className="grow"><Ic e="📬" /> <b>Escrita em {shortDate(c.escrita_em)}:</b> {c.mensagem}</span> : <span className="grow muted"><Ic e="🔒" /> Carta trancada até {shortDate(c.abrir_em)}</span>}
             <button className="btn link" onClick={() => cap.apagar(id)}>Tirar</button>
           </div>
         ))}

@@ -1,3 +1,4 @@
+import { Ic, comIcone } from './Ic';
 import { useState } from 'react';
 import { useTempus, PRIORIDADES, type Task, type Prioridade, type Subtarefa } from '../store';
 import { useAssistente, falar } from '../ia';
@@ -102,28 +103,28 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
               <button type="button" className="tag add" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs([...subs, { t: '', done: false }])}>+ subtarefa</button>
             </div>
             <div className="col ia-ajuda">
-              <span className="small" style={{ fontWeight: 700 }}>✦ Ajuda da IA</span>
+              <span className="small" style={{ fontWeight: 700 }}><Ic e="✦" /> Ajuda da IA</span>
               <div className="row" style={{ gap: 6 }}>
                 {[['encurtar', '✂️ Título mais curto'], ['passos', '🪜 Quebrar em passos'], ['ideias', '💡 Ideias para começar'], ['contexto', '🧾 O que vou precisar']].map(([a, n]) => (
                   <button key={a} type="button" className="tag add" disabled={!!iaOcupada} onClick={() => ajuda(a)}>{iaOcupada === a ? '✦ …' : n}</button>
                 ))}
-                <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : '', f.notes].filter(Boolean).join('. '))}>🔊 Ouvir</button>
+                <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : '', f.notes].filter(Boolean).join('. '))}><Ic e="🔊" /> Ouvir</button>
               </div>
               {iaTexto && <div className="small muted">{iaTexto}</div>}
             </div>
             <div className="col small" style={{ gap: 6 }}>Tipo
               <div className="segmentos">
-                {([['tarefa', '✓ Tarefa'], ['compromisso', '📅 Agenda'], ['nota', '📝 Anotação']] as const).map(([id, nome]) => <button key={id} type="button" className={tipo === id ? 'on' : ''} onClick={() => setTipo(id)}>{nome}</button>)}
+                {([['tarefa', '✓ Tarefa'], ['compromisso', '📅 Agenda'], ['nota', '📝 Anotação']] as const).map(([id, nome]) => <button key={id} type="button" className={tipo === id ? 'on' : ''} onClick={() => setTipo(id)}>{comIcone(nome)}</button>)}
               </div>
             </div>
             <label className="col small">Tags (separe por vírgula)<input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="trabalho, carisma" /></label>
-            <button type="button" className={`tag add ${chata ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} aria-pressed={chata} onClick={alternarChata}>🗝️ {chata ? 'É chata: vale +15 XP' : 'É chata? (vira tesouro, +15 XP)'}</button>
+            <button type="button" className={`tag add ${chata ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} aria-pressed={chata} onClick={alternarChata}><Ic e="🗝️" /> {chata ? 'É chata: vale +15 XP' : 'É chata? (vira tesouro, +15 XP)'}</button>
             <div className="row" style={{ gap: 8 }}>
-              <label className="btn ghost">📷 {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
+              <label className="btn ghost"><Ic e="📷" /> {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
               {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
               {foto && <button type="button" className="btn link" onClick={async () => { await supabase.from('itens').delete().eq('id', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
             </div>
-            <label className="col small">🎁 Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
+            <label className="col small"><Ic e="🎁" /> Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
             <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
           </div>
         </details>

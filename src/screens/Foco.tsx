@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, openTasks } from '../store';
@@ -175,7 +176,7 @@ function EstatisticasFoco({ sessoes }: { sessoes: SessaoFoco[] }) {
   const semana = porDia.reduce((a, b) => a + b, 0);
   return (
     <section className="card col" aria-label="Estatísticas de foco">
-      <h2 className="h2">📊 Seu foco</h2>
+      <h2 className="h2"><Ic e="📊" /> Seu foco</h2>
       {!sessoes.length ? <div className="small muted">Depois da primeira sessão, aparecem aqui seus minutos por dia, por lista e seu melhor horário.</div> : (
         <>
           <div className="small muted">{semana} min nos últimos 7 dias{melhor ? ` · melhor horário: ${melhor[0]}h` : ''}</div>

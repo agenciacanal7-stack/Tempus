@@ -813,3 +813,11 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
   .arcade-placar { gap: 8px; }
   .agora-ferramentas button { font-size: 11px; padding: 8px 4px; }
 }
+
+/* Ícones de traço fino (components/Ic.tsx) */
+.ic { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; display: inline-block; }
+.ic-emoji { font-size: .95em; }
+.btn.primary .ic, .btn.principal .ic, .segmentos button.on .ic, .arcade-abas button.on .ic, .coach .ic, .arcade-tela .ic, .audio-dia .ic, .coach-btn-principal .ic { color: currentColor !important; }
+.socorro-item .ic, .ia-cartao-icone .ic { width: 22px; height: 22px; }
+.arcade-badge-ic .ic { width: 28px; height: 28px; }
+.arcade-badge:not(.ok) .arcade-badge-ic .ic { color: var(--muted) !important; }

@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useItens } from '../itens';
 import { today } from '../dates';
 import type { Capsula } from '../screens/Rotinas';
@@ -16,7 +17,7 @@ export function Surpresas({ diaCalmo }: { diaCalmo: boolean }) {
     <>
       {carta && (
         <section className="card col carta">
-          <h2 className="h2">📬 Uma carta do passado chegou</h2>
+          <h2 className="h2"><Ic e="📬" /> Uma carta do passado chegou</h2>
           <div className="small muted">Você escreveu em {carta.dados.escrita_em.split('-').reverse().join('/')}:</div>
           <p style={{ fontSize: 18, lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{carta.dados.mensagem}</p>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => cap.salvar(carta.id, { ...carta.dados, lida: true })}>Guardar com carinho</button>
@@ -24,7 +25,7 @@ export function Surpresas({ diaCalmo }: { diaCalmo: boolean }) {
       )}
       {ideia && (
         <section className="card row" style={{ gap: 10 }}>
-          <span className="grow">💡 <b>Do seu baú de ideias:</b> {ideia.dados.texto || 'uma ideia com foto'}</span>
+          <span className="grow"><Ic e="💡" /> <b>Do seu baú de ideias:</b> {ideia.dados.texto || 'uma ideia com foto'}</span>
           <a className="btn link" href="#gaveta">Ver o baú</a>
         </section>
       )}

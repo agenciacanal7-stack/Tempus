@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { useTempus } from '../store';
 import { Icon } from './Icon';
@@ -64,7 +65,7 @@ export function Dump({ autoFocus = false, onDone, autoMic = false }: { autoFocus
       )}
       {(edicao.carregando || edicao.resposta) && (
         <div className="ouvindo">
-          {edicao.carregando ? <div className="small muted">✦ Procurando o que mudar…</div> : edicao.resposta && <RespostaCard r={edicao.resposta.r} onFeito={() => setTimeout(edicao.limpar, 1200)} />}
+          {edicao.carregando ? <div className="small muted"><Ic e="✦" /> Procurando o que mudar…</div> : edicao.resposta && <RespostaCard r={edicao.resposta.r} onFeito={() => setTimeout(edicao.limpar, 1200)} />}
           {edicao.resposta && <button type="button" className="btn link" onClick={edicao.limpar}>Fechar</button>}
         </div>
       )}

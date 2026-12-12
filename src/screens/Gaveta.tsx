@@ -1,3 +1,4 @@
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useItens } from '../itens';
@@ -36,7 +37,7 @@ export function Gaveta() {
     <>
       <Titulo id="gaveta" />
       <section className="card col">
-        <div className="pills">{CATS.map((c) => <button key={c.id} className={`btn ${aba === c.id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => setAba(c.id)}>{c.nome}</button>)}</div>
+        <div className="pills">{CATS.map((c) => <button key={c.id} className={`btn ${aba === c.id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => setAba(c.id)}>{comIcone(c.nome)}</button>)}</div>
         <form className="row" style={{ gap: 8 }} onSubmit={async (e) => { e.preventDefault(); if (!texto.trim()) return; await gaveta.criar({ categoria: aba, texto: texto.trim() }); setTexto(''); }}>
           <input className="input grow" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Guardar na gaveta…" />
           <button className="btn primary">Guardar</button>
@@ -51,13 +52,13 @@ export function Gaveta() {
             </div>
           ))}
         </div>
-        {lista.length > 1 && <button className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { const xs = lista.filter((x) => !x.dados.feito); if (xs.length) toast(`🎲 Que tal: ${xs[Math.floor(Math.random() * xs.length)].dados.texto}`); }}>🎲 Sortear uma</button>}
+        {lista.length > 1 && <button className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { const xs = lista.filter((x) => !x.dados.feito); if (xs.length) toast(`🎲 Que tal: ${xs[Math.floor(Math.random() * xs.length)].dados.texto}`); }}><Ic e="🎲" /> Sortear uma</button>}
       </section>
 
       <SugestoesIA gaveta={gaveta.itens.map((x) => x.dados)} guardar={async (c, t) => { await gaveta.criar({ categoria: c, texto: t }); setAba(c); }} />
 
       <section className="card col">
-        <h2 className="h2">💡 Baú de ideias</h2>
+        <h2 className="h2"><Ic e="💡" /> Baú de ideias</h2>
         <div className="small muted">Jogue aqui ideias soltas. Num dia calmo, uma delas aparece no Hoje para você lembrar.</div>
         <form className="row" style={{ gap: 8 }} onSubmit={async (e) => { e.preventDefault(); if (!ideia.trim() && !foto) return; await bau.criar({ texto: ideia.trim(), foto: foto || undefined }); setIdeia(''); setFoto(''); toast('Guardada no baú'); }}>
           <input className="input grow" value={ideia} onChange={(e) => setIdeia(e.target.value)} placeholder="Uma ideia…" />
@@ -103,7 +104,7 @@ function SugestoesIA({ gaveta, guardar }: { gaveta: CoisaGaveta[]; guardar: (cat
   return (
     <section className="card col" aria-label="Sugestões da IA">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow">✨ A IA sugere para você</h2>
+        <h2 className="h2 grow"><Ic e="✨" /> A IA sugere para você</h2>
         <button type="button" className="btn" disabled={buscando} onClick={buscar}>{st.lista.length ? '↻ Novas sugestões' : 'Buscar sugestões'}</button>
       </div>
       {st.texto && <div className="small muted">{st.texto}</div>}
@@ -112,7 +113,7 @@ function SugestoesIA({ gaveta, guardar }: { gaveta: CoisaGaveta[]; guardar: (cat
         {st.lista.map((x) => (
           <div key={x.titulo} className="sugestao-gaveta">
             <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
-              <span style={{ fontSize: 22 }} aria-hidden="true">{CAT_NOME[x.categoria] || '✨'}</span>
+              <Ic e={CAT_NOME[x.categoria] || '✨'} size={24} />
               <div className="grow" style={{ minWidth: 0 }}>
                 <b>{x.titulo}</b>
                 {x.quando && <div className="small" style={{ color: 'var(--primary)', fontWeight: 700 }}>{x.quando}</div>}

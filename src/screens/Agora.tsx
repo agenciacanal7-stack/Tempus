@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Vazio } from '../components/Vazio';
 import { FimDoDia } from '../components/FimDoDia';
 import { AudioDoDia } from '../components/AudioDoDia';
@@ -116,12 +117,12 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       </section>
 
       <div className="row" style={{ gap: 8 }}>
-        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}>🆘 Preciso de ajuda {socorro ? '▴' : '▾'}</button>
-        {badDay && <span className="chip">🌧️ Dia ruim ativo</span>}
+        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}><Ic e="🆘" /> Preciso de ajuda {socorro ? '▴' : '▾'}</button>
+        {badDay && <span className="chip"><Ic e="🌧️" /> Dia ruim ativo</span>}
       </div>
       {socorro && (
         <div className="socorro" role="menu">
-          {SOCORRO.map(([i, n, f]) => <button key={n} role="menuitem" className="socorro-item" onClick={() => { setSocorro(false); f(); }}><span>{i}</span>{n}</button>)}
+          {SOCORRO.map(([i, n, f]) => <button key={n} role="menuitem" className="socorro-item" onClick={() => { setSocorro(false); f(); }}><Ic e={i} size={22} />{n}</button>)}
         </div>
       )}
 
@@ -134,7 +135,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
             <input autoFocus className="input" style={{ minHeight: 38, padding: '6px 10px', width: 220 }} placeholder="O que você fez?" value={unplanned} onChange={(e) => setUnplanned(e.target.value)} />
           </form>
         ) : <button className="btn link" onClick={() => setFora(true)}>+ Fiz algo fora do plano</button>}
-        {care.pending && <span>💧 {care.pending.text} <button className="btn link" onClick={care.done}>✓ {care.pending.doneLabel}</button></span>}
+        {care.pending && <span><Ic e="💧" /> {care.pending.text} <button className="btn link" onClick={care.done}>✓ {care.pending.doneLabel}</button></span>}
       </div>
 
       {estender && now && <EstenderTempo task={now} onClose={() => setEstender(false)} />}

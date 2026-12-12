@@ -1,3 +1,4 @@
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, setAsideTasks, notesOf, type Task } from '../store';
@@ -48,13 +49,13 @@ export function Tarefas() {
     <>
       <Titulo id="tarefas" />
       <div className="pills" style={{ alignItems: 'center' }}>
-        {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}><span aria-hidden="true">{listaVisual(l).icone}</span> {l}</button>)}
+        {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}><Ic e={listaVisual(l).icone} /> {l}</button>)}
         <Help label="Como funcionam as listas?">Para pôr uma tarefa numa lista, toque nela e escreva o nome da lista. Ex.: Trabalho, Casa, Saúde.</Help>
       </div>
       <details className="filtros" open={!!filtro}>
-        <summary className="small" style={{ cursor: 'pointer', fontWeight: 700 }}>🔎 Filtros{filtro ? `: ${FILTROS.find(([id]) => id === filtro)?.[1] || filtro}` : ''}</summary>
+        <summary className="small" style={{ cursor: 'pointer', fontWeight: 700 }}><Ic e="🔎" /> Filtros{filtro ? `: ${FILTROS.find(([id]) => id === filtro)?.[1] || filtro}` : ''}</summary>
         <div className="segmentos" style={{ marginTop: 8 }}>
-          {FILTROS.map(([id, nome]) => <button key={id} type="button" className={filtro === id ? 'on' : ''} onClick={() => setFiltro(id)}>{nome}</button>)}
+          {FILTROS.map(([id, nome]) => <button key={id} type="button" className={filtro === id ? 'on' : ''} onClick={() => setFiltro(id)}>{comIcone(nome)}</button>)}
           {tagsTodas.map((g) => <button key={g} type="button" className={filtro === '#' + g ? 'on' : ''} onClick={() => setFiltro('#' + g)}>#{g}</button>)}
         </div>
       </details>
@@ -88,7 +89,7 @@ export function Tarefas() {
       )}
       {notas.length > 0 && (
         <section className="card col">
-          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">📝 Anotações</h2><Help label="O que são anotações?">Ideias e informações que você falou ou escreveu e que não são tarefas. Ficam guardadas aqui, sem data e sem cobrança.</Help></div>
+          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="📝" /> Anotações</h2><Help label="O que são anotações?">Ideias e informações que você falou ou escreveu e que não são tarefas. Ficam guardadas aqui, sem data e sem cobrança.</Help></div>
           <div>{notas.map((t) => <TaskRow key={t.id} task={t} />)}</div>
         </section>
       )}

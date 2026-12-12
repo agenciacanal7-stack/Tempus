@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useTempus, type Task } from '../store';
 import { useItens } from '../itens';
 import { PALETTES, THEME_NAMES, TEMAS_LOJA } from '../themes';
@@ -41,7 +42,7 @@ export function Missoes() {
   const pego = (id: string) => resgates.itens.some((r) => r.dados.semana === sem && r.dados.id === id);
   return (
     <section className="card col">
-      <h2 className="h2">🎯 Missões da semana</h2>
+      <h2 className="h2"><Ic e="🎯" /> Missões da semana</h2>
       <div className="small muted">Renovam toda segunda. Nada de punição se não der.</div>
       {MISSOES.map((m) => {
         const ok = m.atual >= m.meta;
@@ -66,7 +67,7 @@ export function Loja() {
   const moedas = Math.floor(xp / 10) - gastas;
   return (
     <section className="card col">
-      <div className="row"><h2 className="h2 grow">🛍️ Loja de temas</h2><b>🪙 {moedas}</b></div>
+      <div className="row"><h2 className="h2 grow"><Ic e="🛍️" /> Loja de temas</h2><b><Ic e="🪙" /> {moedas}</b></div>
       <div className="small muted">Cada 10 XP vira 1 moeda. Gastar moedas não tira o seu nível.</div>
       <div className="grid3">
         {TEMAS_LOJA.map(({ id, preco }) => {
@@ -78,7 +79,7 @@ export function Loja() {
               <span style={{ display: 'flex', gap: 6 }}>{[p.primary, p.accent, p.soft, p.card].map((c) => <i key={c} style={{ width: 22, height: 22, borderRadius: 99, background: c, border: `1px solid ${p.line}` }} />)}</span>
               {tem
                 ? <button className="btn" style={{ background: p.primary, color: p.onP }} onClick={() => { saveSettings({ theme: id, auto_mode: settings.auto_mode }); toast('Tema aplicado'); }}>{settings.theme === id ? 'Em uso' : 'Usar'}</button>
-                : <button className="btn" disabled={moedas < preco} style={{ background: p.card, color: p.text }} onClick={async () => { await compras.criar({ item: id, preco }); toast('Tema liberado! 🎉'); }}>🪙 {preco} moedas</button>}
+                : <button className="btn" disabled={moedas < preco} style={{ background: p.card, color: p.text }} onClick={async () => { await compras.criar({ item: id, preco }); toast('Tema liberado! 🎉'); }}><Ic e="🪙" /> {preco} moedas</button>}
             </div>
           );
         })}

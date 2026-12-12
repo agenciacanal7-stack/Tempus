@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { ListaArrastavel } from '../components/ListaArrastavel';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
@@ -52,7 +53,7 @@ function Ilhas() {
         return (
           <section key={id} className={`ilha ${agora === id ? 'agora' : ''}`} style={{ background: cor }}>
             <h2 className="h2" style={{ color: '#2C3430' }}>{nome}{agora === id ? ' · agora' : ''}</h2>
-            {es.map((e) => <div key={e.id} className="small" style={{ color: '#2C3430' }}>📅 {e.time} {e.title}</div>)}
+            {es.map((e) => <div key={e.id} className="small" style={{ color: '#2C3430' }}><Ic e="📅" /> {e.time} {e.title}</div>)}
             <div className="ilha-tarefas"><ListaArrastavel chave={`ilha:${id}`} tarefas={xs} entrar={(t) => mudarIlha(t, id, nome)} vazio={!es.length ? <div className="small lista-vazia" style={{ color: '#5b6460' }}>Ilha tranquila. Solte uma tarefa aqui.</div> : <div className="lista-vazia" />} /></div>
           </section>
         );
@@ -164,13 +165,13 @@ function Metas() {
         const prox = ligadas.filter((t) => !t.done_at).sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9'));
         return (
           <section key={id} className="card col linha-vida">
-            <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">{m.icone} {m.nome}</h2>{m.prazo && <span className="small muted">até {shortDate(m.prazo)}</span>}<button className="btn link" onClick={() => apagar(id)}>Tirar</button></div>
+            <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e={m.icone} /> {m.nome}</h2>{m.prazo && <span className="small muted">até {shortDate(m.prazo)}</span>}<button className="btn link" onClick={() => apagar(id)}>Tirar</button></div>
             <div className="bar"><div style={{ width: `${ligadas.length ? (feitas / ligadas.length) * 100 : 0}%`, background: 'var(--primary)' }} /></div>
             <div className="small muted">{feitas} de {ligadas.length} passos · tag #{m.tag}</div>
             <div className="vida-trilha">
-              <span>🌄 {m.nome}</span>
+              <span><Ic e="🌄" /> {m.nome}</span>
               {prox.slice(0, 4).reverse().map((t) => <span key={t.id}>↑ {t.title}{t.due_date ? ` · ${shortDate(t.due_date)}` : ''}</span>)}
-              <span>📍 Hoje</span>
+              <span><Ic e="📍" /> Hoje</span>
             </div>
           </section>
         );
@@ -203,7 +204,7 @@ function MeuAno() {
   ].filter(Boolean) as string[][];
   return (
     <>
-      <h2 className="h2">🎁 Seu {ano} no Tempus</h2>
+      <h2 className="h2"><Ic e="🎁" /> Seu {ano} no Tempus</h2>
       {!feitas.length ? <Vazio desenho="sol" titulo="Seu ano está só começando." /> : (
         <div className="wrapped">{cards.map(([i, n, d]) => <div key={d} className="wrapped-card"><span style={{ fontSize: 30 }}>{i}</span><b>{n}</b><span className="small">{d}</span></div>)}</div>
       )}

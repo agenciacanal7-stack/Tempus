@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,7 +27,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
 
   const resultado = (chave: string, alvo?: Task | null) => (
     <>
-      {carregando === chave && <div className="pensando small muted">✦ Pensando…</div>}
+      {carregando === chave && <div className="pensando small muted"><Ic e="✦" /> Pensando…</div>}
       {resposta?.chave === chave && <RespostaCard r={resposta.r} alvo={alvo} onFeito={() => {}} />}
     </>
   );
@@ -75,7 +76,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
         <input className="input grow" placeholder='Ex.: "passa a academia pra amanhã"' value={mudar} onChange={(e) => setMudar(e.target.value)} />
         <button className="btn primary principal" disabled={!!carregando || !mudar.trim()}>Sugerir mudança</button></form>{resultado('editar')}</> },
     { id: 'arquivo', grupo: 'conversar', icone: '📸', nome: 'Foto, print ou PDF', faz: 'Manda um papel, print ou PDF e a IA separa tarefas, agenda e anotações.',
-      corpo: () => <><label className="btn primary principal" style={{ alignSelf: 'flex-start' }}>📎 Escolher arquivo
+      corpo: () => <><label className="btn primary principal" style={{ alignSelf: 'flex-start' }}><Ic e="📎" /> Escolher arquivo
         <input type="file" accept="image/*,application/pdf" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) organizarNoFundo({ text: '', audio: null, arquivo: f }, { tasks, events, settings }); e.target.value = ''; }} /></label></> },
     { id: 'celebrar', grupo: 'revisar', icone: '🎉', nome: 'O que eu fiz de bom hoje?', faz: 'Lembra tudo que você conseguiu hoje, mesmo as coisas pequenas.',
       corpo: () => <>{botao('celebrar', 'celebrar', 'Ver o meu dia', true)}{resultado('celebrar')}</> },
@@ -91,14 +92,14 @@ export function Assistente({ go }: { go: (s: string) => void }) {
     <>
       <Titulo id="ia" />
       <div className="segmentos ia-abas" role="tablist" aria-label="Tipo de ajuda">
-        {GRUPOS_IA.map((g) => <button key={g.id} type="button" role="tab" aria-selected={grupo === g.id} className={grupo === g.id ? 'on' : ''} onClick={() => escolherGrupo(g.id)}>{g.icone} {g.nome}</button>)}
+        {GRUPOS_IA.map((g) => <button key={g.id} type="button" role="tab" aria-selected={grupo === g.id} className={grupo === g.id ? 'on' : ''} onClick={() => escolherGrupo(g.id)}><Ic e={g.icone} /> {g.nome}</button>)}
       </div>
       <div className="small muted">{GRUPOS_IA.find((g) => g.id === grupo)?.desc} Nada muda sem você aprovar.</div>
 
       <div className="ia-cartoes">
         {daVez.map((a) => (
           <button key={a.id} type="button" className={`card ia-cartao ${aberta === a.id ? 'on' : ''}`} aria-expanded={aberta === a.id} onClick={() => abrir(a.id)}>
-            <span className="ia-cartao-icone" aria-hidden="true">{a.icone}</span>
+            <span className="ia-cartao-icone" aria-hidden="true"><Ic e={a.icone} size={26} /></span>
             <span className="ia-cartao-nome">{a.nome}</span>
             <span className="ia-cartao-faz">{a.faz}</span>
           </button>
@@ -108,7 +109,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
       {atual && (
         <section className="card col ia-area" aria-label={atual.nome}>
           <div className="row" style={{ gap: 8 }}>
-            <h2 className="h2 grow">{atual.icone} {atual.nome}</h2>
+            <h2 className="h2 grow"><Ic e={atual.icone} /> {atual.nome}</h2>
             <button type="button" className="btn ghost pequeno" onClick={() => { setAberta(''); limpar(); }}>Fechar</button>
           </div>
           <div className="small muted">{atual.faz}</div>
@@ -150,8 +151,8 @@ function RevisaoSemanal({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div className="overlay" onClick={onClose}>
       <div className="modal" role="dialog" aria-label="Revisão da semana" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
-        <div className="row"><h2 className="h2 grow">🗒️ Revisão da semana</h2><button className="btn ghost" onClick={onClose}>✕</button></div>
-        {etapa === 'carregando' && <div className="pensando muted">✦ Pensando na sua semana…</div>}
+        <div className="row"><h2 className="h2 grow"><Ic e="🗒️" /> Revisão da semana</h2><button className="btn ghost" onClick={onClose}>✕</button></div>
+        {etapa === 'carregando' && <div className="pensando muted"><Ic e="✦" /> Pensando na sua semana…</div>}
         {etapa === 'erro' && <div className="muted">Não consegui montar a revisão agora. Tente daqui a pouco.</div>}
         {etapa === 'perguntas' && r && (
           <>

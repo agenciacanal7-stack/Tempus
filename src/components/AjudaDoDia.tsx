@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { useTempus, openTasks } from '../store';
 import { useAssistente } from '../ia';
@@ -24,11 +25,11 @@ export function AjudaDoDia() {
       {resposta && resposta.chave !== 'passos' && <RespostaCard r={resposta.r} />}
       {empurrada && (
         <div className="amigo">
-          <div>💬 Você já deixou <b>“{empurrada.title}”</b> para depois {empurrada.postponed} vezes. Tudo bem, acontece. O que está pesando nela?</div>
+          <div><Ic e="💬" /> Você já deixou <b>“{empurrada.title}”</b> para depois {empurrada.postponed} vezes. Tudo bem, acontece. O que está pesando nela?</div>
           <div className="row" style={{ gap: 8 }}>
             <button className="btn" disabled={!!carregando} onClick={() => rodar('passos', () => pedir('passos', empurrada.title))}>{carregando === 'passos' ? '✦ …' : '🪜 Está grande demais'}</button>
-            <button className="btn ghost" onClick={async () => { await updateTask(empurrada.id, { priority: 'pode_esperar', essential: false, due_date: null, due_time: null }); toast('Movida para "pode esperar", sem data', { label: 'Desfazer', run: () => updateTask(empurrada.id, { priority: empurrada.priority, due_date: empurrada.due_date, due_time: empurrada.due_time }) }); }}>🌱 Pode esperar</button>
-            <button className="btn ghost" onClick={() => setStatus(empurrada, 'nao_farei')}>🙅 Não vou fazer</button>
+            <button className="btn ghost" onClick={async () => { await updateTask(empurrada.id, { priority: 'pode_esperar', essential: false, due_date: null, due_time: null }); toast('Movida para "pode esperar", sem data', { label: 'Desfazer', run: () => updateTask(empurrada.id, { priority: empurrada.priority, due_date: empurrada.due_date, due_time: empurrada.due_time }) }); }}><Ic e="🌱" /> Pode esperar</button>
+            <button className="btn ghost" onClick={() => setStatus(empurrada, 'nao_farei')}><Ic e="🙅" /> Não vou fazer</button>
             <button className="btn link" onClick={() => dispensar(empurrada.id)}>Agora não</button>
           </div>
           {resposta?.chave === 'passos' && <RespostaCard r={resposta.r} alvo={empurrada} />}

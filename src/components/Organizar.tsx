@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { salvarAniversario } from '../aniversarios';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -130,7 +131,7 @@ export function Organizar({ resultado, onClose }: { resultado: Resultado; onClos
         {estado === 'pronto' && (
           <>
             <h2 className="h2">{itens.length} {itens.length === 1 ? 'item' : 'itens'} para revisar</h2>
-            {plano && <div className="helpbox" style={{ maxWidth: 'none' }}>✦ {plano}</div>}
+            {plano && <div className="helpbox" style={{ maxWidth: 'none' }}><Ic e="✦" /> {plano}</div>}
             <div className="col" style={{ gap: 10 }}>
               {itens.map((t, i) => (
                 <div key={i} className={`proposta ${t.on ? '' : 'off'}`}>
@@ -147,7 +148,7 @@ export function Organizar({ resultado, onClose }: { resultado: Resultado; onClos
                       <HoraPicker value={t.hora} onChange={(v) => set(i, { hora: v })} />
                       {t.duracao_min ? <span className="muted">{t.duracao_min} min</span> : null}
                       {t.repetir && REP[t.repetir] ? <span className="muted">↻ {REP[t.repetir]}</span> : null}
-                      {t.sugerido && t.data ? <span className="muted">✦ sugerido para {shortDate(t.data).toLowerCase()}</span> : null}
+                      {t.sugerido && t.data ? <span className="muted"><Ic e="✦" /> sugerido para {shortDate(t.data).toLowerCase()}</span> : null}
                     </div>
                   )}
                   {t.tipo !== 'nota' && (

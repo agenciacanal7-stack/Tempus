@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, type Task } from '../store';
@@ -145,7 +146,7 @@ function BuscaIA({ anivs }: { anivs: string[] }) {
   };
   return (
     <section className="card col" aria-label="Buscar com IA">
-      <h2 className="h2">🔎 Perguntar à agenda</h2>
+      <h2 className="h2"><Ic e="🔎" /> Perguntar à agenda</h2>
       <form className="row" style={{ gap: 8 }} onSubmit={buscar}>
         <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder='Ex.: "quando é o dentista?" ou "o que tenho sexta à tarde?"' />
         <button className="btn primary" disabled={buscando}>{buscando ? 'Procurando' : 'Perguntar'}</button>
@@ -176,7 +177,7 @@ function Aniversarios({ lista, apagar }: { lista: { id: string; dados: Aniversar
   return (
     <section className="card col" aria-label="Aniversários">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow">🎂 Aniversários</h2>
+        <h2 className="h2 grow"><Ic e="🎂" /> Aniversários</h2>
         <button type="button" className="btn" onClick={() => setAberto(!aberto)}>{aberto ? 'Fechar' : '+ Aniversário'}</button>
       </div>
       <div className="small muted">Fale "aniversário da Ana dia 12 de março" no + Anotar e a IA guarda aqui. Repete todo ano, também no Google Agenda.</div>

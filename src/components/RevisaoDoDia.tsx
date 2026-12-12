@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, doneToday, openTasks } from '../store';
@@ -30,7 +31,7 @@ export function RevisaoDoDia() {
   return (
     <>
       <section className="card row" style={{ gap: 10 }}>
-        <span className="grow">🌙 <b>Fechar o dia</b> <span className="muted">· 2 minutos, sem cobrança</span></span>
+        <span className="grow"><Ic e="🌙" /> <b>Fechar o dia</b> <span className="muted">· 2 minutos, sem cobrança</span></span>
         <button className="btn primary" onClick={() => { setAberta(true); setPasso(0); }}>Começar</button>
       </section>
       {aberta && createPortal(

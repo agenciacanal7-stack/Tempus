@@ -1,3 +1,4 @@
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store';
@@ -75,7 +76,7 @@ export function Hoje() {
       <Avisos>
         {late.length > 0 && !badDay ? (
           <div className="row revisar">
-            <span className="grow" style={{ minWidth: 220 }}>🗂️ <strong>Para revisar:</strong> {late.length === 1 ? 'uma tarefa de outro dia.' : 'algumas tarefas de outros dias.'} Quer trazer para hoje ou deixar para amanhã?</span>
+            <span className="grow" style={{ minWidth: 220 }}><Ic e="🗂️" /> <strong>Para revisar:</strong> {late.length === 1 ? 'uma tarefa de outro dia.' : 'algumas tarefas de outros dias.'} Quer trazer para hoje ou deixar para amanhã?</span>
             <button className="btn" style={{ background: 'var(--card)' }} onClick={async () => { for (const t of late) await postpone(t, today()); toast('Trouxe para hoje'); }}>Hoje</button>
             <button className="btn" style={{ background: 'var(--card)' }} onClick={async () => { for (const t of late) await postpone(t, tomorrow()); toast('Remarcado para amanhã'); }}>Amanhã</button>
           </div>
@@ -99,7 +100,7 @@ export function Hoje() {
           )}
           {proximo && (
             <section className="card col hoje-proximo" aria-label="Próxima tarefa">
-              <h2 className="h2">👉 Próximo</h2>
+              <h2 className="h2"><Ic e="👉" /> Próximo</h2>
               <ListaArrastavel chave="hoje-topo" chaveOrdem="hoje" tarefas={[proximo]} ordenada depois={resto.map((t) => t.id)} />
             </section>
           )}
@@ -109,7 +110,7 @@ export function Hoje() {
               {conta && <span className="small muted">{list.length} hoje · limite {limit}</span>}
               <Help label="O que é o limite do dia?">Dia cheio cansa. Quando passar do limite, o Tempus avisa e ajuda a mover o resto para amanhã. Você muda o limite em Ajustes. A maré (no check-in da manhã) também muda quantas aparecem.</Help>
             </div>
-            {guardadasMare > 0 && <div className="small muted">🌊 Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
+            {guardadasMare > 0 && <div className="small muted"><Ic e="🌊" /> Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
             {conta && <div className="bar"><div style={{ width: `${Math.min(100, (total / limit) * 100)}%`, background: 'var(--primary)' }} /></div>}
             <ListaArrastavel chave="hoje-lista" chaveOrdem="hoje" tarefas={resto} ordenada antes={proximo ? [proximo.id] : []} entrar={async (t) => { if (t.due_date !== today()) await updateTask(t.id, { due_date: today() }); }} vazio={<Vazio desenho="xicara" titulo={proximo ? 'Só essa por agora.' : 'Nada para hoje.'} texto={proximo ? 'Uma de cada vez já está ótimo. Arraste pela alça ⠿ para mudar a ordem.' : 'Aproveite. Se lembrar de algo, toque em + Anotar.'} />} />
           </section>}
@@ -117,7 +118,7 @@ export function Hoje() {
         </div>
 
         <section className="card col" aria-label="Agenda de hoje">
-          <h2 className="h2">📅 Agenda</h2>
+          <h2 className="h2"><Ic e="📅" /> Agenda</h2>
           <div className="small">{google.connected ? (google.error ? <span className="warn">Google Agenda com problema. Veja em Ajustes.</span> : <span className="ok">● Google Agenda conectado</span>) : <span className="muted">Conecte o Google Agenda em Ajustes.</span>}</div>
           {timed.length ? <LinhaDoTempo itens={timed} /> : <Vazio desenho="sol" titulo="Dia livre de horários." />}
         </section>

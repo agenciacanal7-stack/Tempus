@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { falar, useAssistente, useAudio } from '../ia';
 import { trabalhar } from '../iaTrabalho';
@@ -31,7 +32,7 @@ export function AudioDoDia({ fimDoDia }: { fimDoDia: boolean }) {
     <button type="button" className={`audio-dia ${qual}`} onClick={ouvir} disabled={ocupado || tocando}>
       <span className="audio-dia-play" aria-hidden="true">{tocando ? '♪' : '▶'}</span>
       <span className="col" style={{ gap: 2, textAlign: 'left' }}>
-        <b>{info.icone} {info.titulo}</b>
+        <b><Ic e={info.icone} cor="currentColor" /> {info.titulo}</b>
         <small>{ocupado ? 'A IA está escrevendo um texto novo' : tocando ? 'Tocando no player do canto' : info.texto}</small>
       </span>
     </button>

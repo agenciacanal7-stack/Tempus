@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useState } from 'react';
 import { useTempus, type Task } from '../store';
 import { estenderTimer } from './Timer';
@@ -20,7 +21,7 @@ export function EstenderTempo({ task, onClose }: { task: Task; onClose: () => vo
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" role="dialog" aria-label="Estender o tempo" onClick={(e) => e.stopPropagation()}>
-        <h2 className="h2">⏱️ Estender o tempo</h2>
+        <h2 className="h2"><Ic e="⏱️" /> Estender o tempo</h2>
         <p className="muted" style={{ margin: 0 }}>Tudo bem precisar de mais tempo. Quanto a mais para <b>{task.title}</b>?{task.minutes ? ` Hoje está em ${fmtDuration(task.minutes)}.` : ''}</p>
         <div className="grade-opcoes">
           {OPCOES.map((m) => <button key={m} type="button" className="btn" onClick={() => dar(m)}>+{fmtDuration(m)}</button>)}

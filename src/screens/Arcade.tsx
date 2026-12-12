@@ -1,3 +1,4 @@
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { Vazio } from '../components/Vazio';
 import { useState } from 'react';
@@ -14,15 +15,15 @@ export function Arcade() {
   const s = streak(tasks);
   const has = (r: string) => xpEvents.some((e) => e.reason === r);
   const conquistas = [
-    { ic: '👣', nome: 'Primeiro passo', desc: 'Concluir a primeira tarefa', ok: doneCount >= 1 },
+    { ic: '🌱', nome: 'Primeiro passo', desc: 'Concluir a primeira tarefa', ok: doneCount >= 1 },
     { ic: '🎵', nome: 'Pegando ritmo', desc: '10 tarefas feitas', ok: doneCount >= 10 },
     { ic: '⚙️', nome: 'Máquina', desc: '50 tarefas feitas', ok: doneCount >= 50 },
-    { ic: '💯', nome: 'Centenária', desc: '100 tarefas feitas', ok: doneCount >= 100 },
+    { ic: '🏆', nome: 'Centenária', desc: '100 tarefas feitas', ok: doneCount >= 100 },
     { ic: '🔥', nome: 'Semana firme', desc: '5 dias seguidos', ok: s >= 5 },
-    { ic: '🐉', nome: 'Domou a chata', desc: 'Fazer uma tarefa que vinha adiando', ok: has('Tarefa que vinha adiando') },
+    { ic: '💪', nome: 'Domou a chata', desc: 'Fazer uma tarefa que vinha adiando', ok: has('Tarefa que vinha adiando') },
     { ic: '🔓', nome: 'Destravei', desc: 'Usar o botão Travei', ok: has('Destravei') },
-    { ic: '☕', nome: 'Pausa de respeito', desc: 'Fazer uma pausa boa', ok: has('Pausa boa') },
-    { ic: '🗝️', nome: 'Caçador de tesouro', desc: 'Vencer uma tarefa marcada como chata', ok: has('Tesouro: tarefa chata vencida') },
+    { ic: '🌿', nome: 'Pausa de respeito', desc: 'Fazer uma pausa boa', ok: has('Pausa boa') },
+    { ic: '🧰', nome: 'Caçador de tesouro', desc: 'Vencer uma tarefa marcada como chata', ok: has('Tesouro: tarefa chata vencida') },
     { ic: '🔄', nome: 'Voltei', desc: 'Recomeçar depois de uns dias parado', ok: recomecos(tasks) >= 1 },
     { ic: '💧', nome: 'Autocuidado', desc: 'Marcar água, remédio ou comida', ok: has('Me cuidei') },
   ];
@@ -56,7 +57,7 @@ export function Arcade() {
       </section>
 
       <div className="arcade-abas" role="tablist">
-        {ABAS.map(([id, nome]) => <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? 'on' : ''} onClick={() => irAba(id)}>{nome}</button>)}
+        {ABAS.map(([id, nome]) => <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? 'on' : ''} onClick={() => irAba(id)}>{comIcone(nome)}</button>)}
       </div>
 
       {aba === 'missoes' && <Missoes />}
@@ -65,7 +66,7 @@ export function Arcade() {
           <div className="arcade-badges">
             {conquistas.map((c) => (
               <div key={c.nome} className={`arcade-badge ${c.ok ? 'ok' : ''}`} title={c.desc}>
-                <span className="arcade-badge-ic" aria-hidden="true">{c.ok ? c.ic : '🔒'}</span>
+                <span className="arcade-badge-ic" aria-hidden="true"><Ic e={c.ok ? c.ic : '🔒'} size={28} /></span>
                 <b>{c.nome}</b>
                 <small>{c.desc}</small>
               </div>
@@ -80,7 +81,7 @@ export function Arcade() {
             <span style={{ fontSize: 28 }}>{'🧰'.repeat(Math.min(8, baus)) || '🔒'}</span>
             <span className="small muted grow">{baus} {baus === 1 ? 'baú aberto' : 'baús abertos'}</span>
           </div>
-          {chatas.map((t) => <div key={t.id} className="small">🗝️ {t.title}</div>)}
+          {chatas.map((t) => <div key={t.id} className="small"><Ic e="🗝️" /> {t.title}</div>)}
           {!chatas.length && <div className="small muted">Nenhum tesouro escondido agora. Marque uma tarefa chata pelo menu ⋯.</div>}
         </section>
       )}
