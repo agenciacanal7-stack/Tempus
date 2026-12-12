@@ -55,18 +55,16 @@ export function Sonhos({ param }: { param?: string }) {
     const base = itensRef.current.find((x) => x.id === id); if (!base || desenhando) return;
     setDesenhando(id);
     const d0 = base.dados;
-    trabalhar('Seu coach está desenhando o sonho', ['Imaginando o sonho realizado…', 'Escolhendo os detalhes…', 'Pintando o quadro…'], async () => {
+    trabalhar('Seu coach está imaginando o sonho', ['Imaginando o sonho realizado…', 'Escolhendo os detalhes…'], async () => {
       const r = await pedir('visualizar_sonho', JSON.stringify({ sonho: d0.titulo, porque: d0.porque || '', horizonte: hz(d0.horizonte).nome }));
-      let imagem = '';
-      let semDesenho = '';
-      if (r.desenho) { try { const x = await pedir('desenhar', r.desenho); if (x.imagem) imagem = await encolher(x.imagem); } catch (e) { semDesenho = (e as Error).message; } }
-      return { r, imagem, semDesenho };
-    }, async ({ r, imagem, semDesenho }) => {
-      if (semDesenho) toast(semDesenho);
+      // Desenho com imagem desligado (precisaria de faturamento no Gemini): fica a cena escrita.
+      const imagem = '';
+      return { r, imagem };
+    }, async ({ r, imagem }) => {
       const atual = itensRef.current.find((x) => x.id === id); if (!atual) return {};
       await sonhos.salvar(id, { ...atual.dados, cena: { texto: r.texto, detalhes: r.subtarefas || [], legenda: r.titulo || '' }, ...(imagem ? { imagem } : {}) });
       setDesenhando(null);
-      return { resumo: imagem ? `O quadro de "${d0.titulo}" está pronto.` : `A cena de "${d0.titulo}" está pronta no sonho.` };
+      return { resumo: `A cena de "${d0.titulo}" está pronta no sonho.` };
     }, { sumirEm: 4000, aoErrar: () => { setDesenhando(null); return {}; } }).catch(() => setDesenhando(null));
   };
   const { mascote } = useMascote();
@@ -377,12 +375,12 @@ function Cena({ d, visualizar, desenhando }: { d: Sonho; visualizar: () => void;
     <div className="coach-mini sonho-cena">
       <div className="row" style={{ gap: 8 }}>
         <b className="grow"><Ic e="🖼️" /> {d.cena?.legenda || 'Como vai ser quando chegar lá'}</b>
-        <button type="button" className="btn pequeno" disabled={desenhando} onClick={visualizar}>{desenhando ? 'Desenhando…' : d.cena ? 'Ver de novo' : 'Desenhar com o coach'}</button>
+        <button type="button" className="btn pequeno" disabled={desenhando} onClick={visualizar}>{desenhando ? 'Imaginando…' : d.cena ? 'Ver de novo' : 'Visualizar com o coach'}</button>
       </div>
       {d.cena ? <>
         <p style={{ margin: '6px 0' }}>{d.cena.texto}</p>
         {d.cena.detalhes.length > 0 && <ul>{d.cena.detalhes.map((x) => <li key={x}>{x}</li>)}</ul>}
-      </> : <small className="muted">O coach descreve o sonho realizado e tenta pintar um quadro para você ver todo dia.</small>}
+      </> : <small className="muted">O coach descreve o sonho realizado, com detalhes, para você ver por dentro.</small>}
     </div>
   );
 }
@@ -474,7 +472,7 @@ function Oficina({ tarefa, tituloLivre, pedir, criar, sonhos, visualizar, desenh
         </div>
 
         {criados.length > 0 ? <>
-          <p className="small" style={{ margin: 0 }}>{feitos.length} {feitos.length === 1 ? 'sonho entrou' : 'sonhos entraram'} na sua jornada{tarefa ? ' e a tarefa foi concluída' : ''}. Agora veja cada um realizado: o coach descreve a cena e pinta um quadro.</p>
+          <p className="small" style={{ margin: 0 }}>{feitos.length} {feitos.length === 1 ? 'sonho entrou' : 'sonhos entraram'} na sua jornada{tarefa ? ' e a tarefa foi concluída' : ''}. Agora veja cada um realizado: o coach descreve a cena com detalhes.</p>
           <div className="col" style={{ gap: 10 }}>
             {feitos.map((x) => (
               <div key={x.id} className="oficina-feito">
