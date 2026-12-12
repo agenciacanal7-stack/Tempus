@@ -1,4 +1,5 @@
-import { Reacoes } from './FimDoDia';
+import { useEffect } from 'react';
+import { Reacoes, sincronizarReacoes } from './FimDoDia';
 import { useAudio, pararVoz, pausarVoz, pularVoz } from '../ia';
 
 // Mini player no canto: o áudio da IA continua tocando enquanto você usa o app.
@@ -6,6 +7,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 
 export function MiniPlayer() {
   const a = useAudio();
+  useEffect(() => { sincronizarReacoes().catch(() => {}); }, []);
   if (!a) return null;
   const natural = a.tipo === 'natural' && a.estado !== 'preparando';
   return (

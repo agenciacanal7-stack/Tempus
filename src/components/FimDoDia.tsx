@@ -3,6 +3,7 @@ import { useAssistente } from '../ia';
 import { useTempus, doneToday } from '../store';
 import { MascoteSVG, useMascote } from './Mascote';
 import { today } from '../dates';
+import { supabase } from '../supabase';
 
 // Fim do dia: o mascote comemora com uma frase da IA, sempre diferente.
 // Temas: produtividade, vitória, fé (buscar o Senhor), família, descanso. Sem culpa.
@@ -25,18 +26,50 @@ export const REACOES = [
 ];
 type Reacao = { data: string; frase: string; e: string };
 export const lerReacoes = (): Reacao[] => { try { return JSON.parse(localStorage.getItem('tempus.reacoes') || '[]'); } catch { return []; } };
-export function salvarReacao(frase: string, e: string) {
+const RESPOSTAS: Record<string, string[]> = {
+  '🙏': ['Amém! Recebi. Vou trazer mais fé nas próximas mensagens.', 'Amém. Guardei isso no coração do Tempus.', 'Recebido com fé. Deus no comando do seu caminho.'],
+  '❤️': ['Que bom que tocou você. Guardei isso.', 'Recebi seu carinho. Vou lembrar do que te faz bem.', 'Anotado: isso fez bem para você.'],
+  '😢': ['Recebi. Sinto muito pelo peso de hoje. Amanhã venho com mais carinho.', 'Entendi, o dia foi difícil. Vou pegar mais leve com você.', 'Recebi. Você não está sozinho(a) nessa. Respira, amanhã é novo.'],
+  '🤩': ['Que alegria! Guardei essa energia boa.', 'Recebi! Vamos manter esse ritmo bonito.', 'Anotado: dia de vitória. Vou lembrar disso.'],
+};
+const salvarLocal = (lista: Reacao[]) => localStorage.setItem('tempus.reacoes', JSON.stringify(lista.slice(-60)));
+// Salva no aparelho e na conta (tabela itens, tipo 'reacao'), para a IA ler em qualquer lugar.
+export async function salvarReacao(frase: string, e: string) {
   const lista = lerReacoes().filter((x) => !(x.data === today() && x.frase === frase));
   if (e) lista.push({ data: today(), frase, e });
-  localStorage.setItem('tempus.reacoes', JSON.stringify(lista.slice(-60)));
+  salvarLocal(lista);
+  const { data: velhas } = await supabase.from('itens').select('id, dados').eq('tipo', 'reacao');
+  for (const v of (velhas || []) as { id: string; dados: Reacao }[]) if (v.dados.data === today() && v.dados.frase === frase) await supabase.from('itens').delete().eq('id', v.id);
+  if (e) { const { error } = await supabase.from('itens').insert({ tipo: 'reacao', dados: { data: today(), frase, e } }); if (error) throw error; }
+}
+let sincronizado = false;
+export async function sincronizarReacoes() {
+  if (sincronizado) return; sincronizado = true;
+  const { data } = await supabase.from('itens').select('dados, created_at').eq('tipo', 'reacao').order('created_at');
+  if (data && data.length) salvarLocal((data as { dados: Reacao }[]).map((x) => x.dados));
 }
 export const reacaoDe = (frase: string) => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '';
 export function Reacoes({ frase, pequeno = false }: { frase: string; pequeno?: boolean }) {
   const [minha, setMinha] = useState(() => reacaoDe(frase));
-  useEffect(() => setMinha(reacaoDe(frase)), [frase]);
+  const [mudando, setMudando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(false);
+  useEffect(() => { setMinha(reacaoDe(frase)); setMudando(false); }, [frase]);
+  const resposta = minha ? RESPOSTAS[minha][(frase.length + minha.length) % RESPOSTAS[minha].length] : '';
+  if (minha && !mudando) return (
+    <div className={`reacao-recebida ${pequeno ? 'pequeno' : ''}`} role="status">
+      <span className="reacao-recebida-e" aria-hidden="true">{minha}</span>
+      <span className="grow">{erro ? 'Guardei neste aparelho. Vou tentar salvar na conta de novo depois.' : resposta}</span>
+      <button type="button" className="btn link" onClick={() => setMudando(true)}>Mudar</button>
+    </div>
+  );
   return (
     <div className={`reacoes ${pequeno ? 'pequeno' : ''}`} role="group" aria-label="Como isso te tocou?">
-      {REACOES.map((r) => <button key={r.e} type="button" className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={() => { const n = minha === r.e ? '' : r.e; salvarReacao(frase, n); setMinha(n); }}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
+      {REACOES.map((r) => <button key={r.e} type="button" disabled={salvando} className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={async () => {
+        const n = minha === r.e ? '' : r.e; setSalvando(true); setErro(false);
+        try { await salvarReacao(frase, n); } catch { setErro(true); }
+        setMinha(n); setMudando(false); setSalvando(false);
+      }}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
     </div>
   );
 }

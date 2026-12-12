@@ -649,3 +649,8 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .arcade-linha { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
 .arcade-linha .pixel { font-size: 11px; color: var(--primary); }
 @media (max-width: 760px) { .arcade-placar { grid-template-columns: repeat(2, 1fr); } .arcade-tela { padding: 18px; } .arcade-blocos { grid-template-columns: repeat(10, 1fr); } }
+.reacao-recebida { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--primary) 10%, transparent); font-weight: 700; font-size: 15px; animation: reacao-entra .35s ease; }
+.reacao-recebida-e { font-size: 26px; }
+.reacao-recebida.pequeno { font-size: 13px; padding: 8px 10px; }
+.reacao-recebida.pequeno .reacao-recebida-e { font-size: 20px; }
+@keyframes reacao-entra { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: none } }
