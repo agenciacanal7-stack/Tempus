@@ -140,10 +140,10 @@ export async function falar(textoOriginal: string, titulo = 'Áudio do Dito'): P
       }
       return 'natural';
     }
-    ultimoErro = j.detalhes?.[0] || j.erro || `HTTP ${r.status}`;
+    ultimoErro = j.erro || '';
     if (r.status === 429 || r.status === 401) break;
   }
   if (audio?.texto === texto) avisar(null);
-  window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: `A voz da IA não respondeu (${ultimoErro || 'erro de rede'}).` } }));
+  window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: ultimoErro || 'Nosso guia de voz está descansando agora. Depois ele volta.' } }));
   return 'natural';
 }
