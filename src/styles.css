@@ -821,3 +821,8 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .socorro-item .ic, .ia-cartao-icone .ic { width: 22px; height: 22px; }
 .arcade-badge-ic .ic { width: 28px; height: 28px; }
 .arcade-badge:not(.ok) .arcade-badge-ic .ic { color: var(--muted) !important; }
+@media (max-width: 760px) {
+  .row > .h2.grow { min-width: 58%; }
+  form.row > .input.grow { min-width: 0; flex: 1 1 150px; }
+  .fim-dia .chip { white-space: normal; }
+}
