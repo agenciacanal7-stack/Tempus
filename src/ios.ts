@@ -3,6 +3,7 @@
 // os lembretes (tarefas com horário, remédios e comida) e eles chegam mesmo com o app fechado.
 import type { Task, Settings } from './store';
 import { lerPrefs } from './prefs';
+import { ymd } from './dates';
 import type { Item as ItemSalvo } from './itens';
 import { quandoTarefa, textoAviso, nomeAntes, type AlertaTarefa } from './alertas';
 
@@ -40,12 +41,16 @@ const dentroSilencio = (min: number, de: string, ate: string) => {
 };
 const horarios = (s: string) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
 
-type Item = { id: number; title: string; body: string; at?: Date; on?: { hour: number; minute: number } };
+type Item = { id: number; title: string; body: string; at?: Date; on?: { weekday?: number; hour: number; minute: number } };
 let ultimo = '';
+let ultArgs: Parameters<typeof agendarIOS> | null = null;
+// Marcou um remédio: refaz a agenda para cancelar as repetições daquela dose.
+if (typeof window !== 'undefined') window.addEventListener('tempus-remedios', () => { if (ultArgs) agendarIOS(...ultArgs); });
 
 // Refaz a agenda de lembretes do iPhone. Chamado sempre que tarefas ou ajustes mudam.
 export async function agendarIOS(tasks: Task[], settings: Settings, alertas: ItemSalvo<AlertaTarefa>[] = []) {
   if (!isIOSApp()) return;
+  ultArgs = [tasks, settings, alertas];
   const n = lerPrefs(settings.prefs).notif;
   const agora = Date.now();
   const ant = Number(n.antecedencia) || 10;
@@ -89,7 +94,37 @@ export async function agendarIOS(tasks: Task[], settings: Settings, alertas: Ite
   if (n.remedio) for (const r of settings.remedios || []) for (const hm of r.horarios || []) {
     if (!r.nome) continue;
     const [hour, minute] = hm.split(':').map(Number);
-    diarios.push({ id: 0, on: { hour, minute }, title: '💊 Hora do remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Já tomei no Tempus.` });
+    const body = `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Tomei no Tempus.`;
+    // Só nos dias escolhidos (no iOS, weekday 1 = domingo).
+    const dias = r.dias && r.dias.length && r.dias.length < 7 ? r.dias : null;
+    if (dias) for (const d of dias) diarios.push({ id: 0, on: { weekday: d + 1, hour, minute }, title: '💊 Hora do remédio', body });
+    else diarios.push({ id: 0, on: { hour, minute }, title: '💊 Hora do remédio', body });
+  }
+  // Repetir até marcar: com o ntfy ligado quem repete é o servidor (para no instante em que você marca
+  // em qualquer aparelho). Sem ntfy, o próprio iPhone agenda as repetições das doses de hoje ainda abertas.
+  if (n.remedio && n.remedio_lembrete && !ntfyLigado()) {
+    const intervalo = Math.max(5, Number(n.remedio_intervalo) || 5);
+    let tomados: string[] = [];
+    try { const t = JSON.parse(localStorage.getItem('tempus.remedios.tomados') || 'null'); if (t && t.dia === ymd(new Date())) tomados = t.keys || []; } catch { /* nada */ }
+    const hoje = new Date();
+    const fim = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 23, 59).getTime();
+    const reps: Item[] = [];
+    for (const r of settings.remedios || []) {
+      if (!r.nome || (r.dias && r.dias.length && !r.dias.includes(hoje.getDay()))) continue;
+      for (const hm of r.horarios || []) {
+        if (tomados.includes(`${r.nome}@${hm}`)) continue;
+        const [hour, minute] = hm.split(':').map(Number);
+        const base = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), hour, minute).getTime();
+        for (let k = 1; k <= 24; k++) {
+          const at = base + k * intervalo * 60000;
+          if (at <= agora) continue;
+          if (at > fim) break;
+          reps.push({ id: 0, at: new Date(at), title: '💊 Ainda falta marcar o remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}, das ${hm}. Já tomou? Toque em Tomei e eu paro de avisar.` });
+        }
+      }
+    }
+    reps.sort((a, b) => a.at!.getTime() - b.at!.getTime());
+    diarios.push(...reps.slice(0, 24));
   }
   if (n.comida) for (const hm of horarios(settings.meal_times)) {
     const [hour, minute] = hm.split(':').map(Number);

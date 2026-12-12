@@ -41,6 +41,7 @@ import { isIOSApp, agendarIOS, permissaoIOS } from './ios';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 import { ContagemTarefa } from './components/ContagemTarefa';
+import { RemedioFaixa } from './components/Cuidados';
 import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes } from './alertas';
 
 const SCREENS = TELAS;
@@ -187,7 +188,7 @@ export function App() {
 
       <main className="main">
         {PUXAR.includes(s) && <PuxarAtualizar key={`puxar-${s}`} />}
-        <ContagemTarefa />
+        <div className="faixas-topo"><RemedioFaixa /><ContagemTarefa /></div>
         <Protecao key={s} nome={s}>
         {s === 'agora' && <Agora go={go} />}
         {s === 'hoje' && <Hoje />}

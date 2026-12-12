@@ -14,11 +14,12 @@ import { type Aniversario, faltam, proximo, salvarAniversario } from '../anivers
 import { useAssistente, type RespostaIA } from '../ia';
 import { trabalhar } from '../iaTrabalho';
 import { Vazio } from '../components/Vazio';
+import { remediosDoDia } from '../cuidados';
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export function Agenda() {
-  const { tasks, events, google, updateTask } = useTempus();
+  const { tasks, events, google, updateTask, settings } = useTempus();
   const open = openTasks(tasks);
   const [vista, setVistaState] = useState<string>(() => localStorage.getItem('tempus.agenda') || 'lista');
   const setVista = (v: string) => { setVistaState(v); localStorage.setItem('tempus.agenda', v); };
@@ -47,6 +48,8 @@ export function Agenda() {
   const anivs = useItens<Aniversario>('aniversario');
   const niver = (d: string) => anivs.itens.filter((a) => a.dados.dia === d.slice(5)).map((a) => ({ id: 'niver-' + a.id, title: `🎂 ${a.dados.nome}`, time: null as string | null }));
   // Os do Google com o mesmo nome não aparecem duas vezes.
+  // Remédios de cada dia (pelos dias da semana escolhidos em Ajustes).
+  const remDia = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return remediosDoDia(settings.remedios || [], new Date(y, m - 1, dd)); };
   const evDia = (d: string) => { const n = niver(d); return [...n, ...events.filter((e) => e.date === d && !n.some((x) => e.title.includes(x.title.slice(3))))]; };
 
   // Semana começando no domingo da data base; mês com semanas completas.
@@ -87,8 +90,14 @@ export function Agenda() {
                     {eventoDoMural(e.title) && <BotaoMural titulo={e.title} />}
                   </div>
                 ))}
+                {remDia(d).map((r) => (
+                  <a key={r.key} href="#cuidados" className="row small remedio-agenda" style={{ gap: 8, padding: '6px 0' }}>
+                    <span className="muted" style={{ width: 52, fontWeight: 700 }}>{r.hora}</span>
+                    <span className="grow"><Ic e="💊" /> {r.nome}{r.dose ? ` · ${r.dose}` : ''}</span>
+                  </a>
+                ))}
                 {ts.map((t) => <TaskRow key={t.id} task={t} />)}
-                {!ts.length && !evDia(d).length && <div className="muted small">Livre</div>}
+                {!ts.length && !evDia(d).length && !remDia(d).length && <div className="muted small">Livre</div>}
               </section>
             );
           })}
@@ -101,6 +110,7 @@ export function Agenda() {
             <section key={d} className={`semana-dia ${d === d0 ? 'hoje' : ''} ${sobre === d ? 'sobre' : ''}`} {...alvo(d)}>
               <div className="semana-topo"><span className="small muted">{DIAS[i]}</span><b>{Number(d.slice(8))}</b></div>
               {evDia(d).map((e) => <div key={e.id} className="chip-evento">{e.time ? <b>{e.time} </b> : null}{comIcone(e.title)}</div>)}
+              {remDia(d).map((r) => <a key={r.key} href="#cuidados" className="chip-evento chip-remedio"><b>{r.hora} </b><Ic e="💊" /> {r.nome}</a>)}
               {doDia(d).map((t) => <Chip key={t.id} t={t} />)}
             </section>
           ))}
