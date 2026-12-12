@@ -1059,3 +1059,12 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .oficina-q { font-size: 1.05em; }
 .oficina-opcoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .coach-opcao.on { background: #C99A3A; color: #fff; border-color: #C99A3A; }
+/* Oficina e painel do sonho são claros: opções com texto escuro e botões legíveis mesmo desativados */
+.sonho-painel .coach-opcao { border: 1.5px solid color-mix(in srgb, var(--primary) 55%, var(--line)); background: var(--card); color: var(--text); font-weight: 700; }
+.sonho-painel .coach-opcao:hover { background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+.sonho-painel .coach-opcao.on { background: var(--primary); color: var(--onP, #fff); border-color: var(--primary); }
+.sonho-painel .coach-opcao:disabled { opacity: .7; }
+.sonho-painel .coach-mini { color: var(--text); }
+.sonho-painel .coach-label { color: color-mix(in srgb, #C99A3A 80%, var(--text)); }
+.sonho-painel .btn:disabled { opacity: .75; filter: saturate(.6); }
+.sonho-painel .btn.primary:disabled { color: var(--onP, #fff); }
