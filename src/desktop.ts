@@ -64,8 +64,9 @@ export function sincronizarAlerta(som: string, pular: boolean) { call('set_alert
 export function tocarSomMac(som: string) { call('tocar_som', { som }).catch(() => {}); }
 
 export function desktopNotify(title: string, body: string) {
-  // App novo: aviso com som e Dock pulando. App antigo: notificação simples.
-  T()?.core.invoke('alertar', { title, body }).catch(() => T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {}));
+  // Notificação do macOS no canto (do jeito que já funcionava) e, à parte, o som e o Dock pulando.
+  T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
+  T()?.core.invoke('alertar_extras').catch(() => {});
 }
 
 let last = '';

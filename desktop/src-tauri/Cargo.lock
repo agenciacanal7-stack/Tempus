@@ -3885,7 +3885,7 @@ dependencies = [
 
 [[package]]
 name = "tempus"
-version = "1.2.3"
+version = "1.2.5"
 dependencies = [
  "serde",
  "serde_json",

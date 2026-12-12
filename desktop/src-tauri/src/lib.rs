@@ -100,8 +100,16 @@ fn alertar_interno(app: &AppHandle, titulo: &str, corpo: &str) {
         let e = app.state::<Guardado>().0.lock().unwrap().clone();
         (e.som.unwrap_or_else(|| "Glass".into()), e.pular.unwrap_or(true))
     };
-    let aviso = app.notification().builder().title(titulo).body(corpo);
-    let _ = if som == "nenhum" { aviso.show() } else { aviso.sound(som).show() };
+    // A notificação vai sem som próprio (como na 1.2.1, que aparecia no canto);
+    // o som escolhido toca à parte, pelo afplay.
+    let _ = app.notification().builder().title(titulo).body(corpo).show();
+    extras(app, &som, pular);
+}
+
+fn extras(app: &AppHandle, som: &str, pular: bool) {
+    if som != "nenhum" {
+        tocar_som(som.to_string());
+    }
     if pular {
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
@@ -128,6 +136,16 @@ fn tocar_som(som: String) {
 #[tauri::command]
 fn alertar(app: AppHandle, title: String, body: String) {
     alertar_interno(&app, &title, &body);
+}
+
+// Só o som e o Dock pulando (a notificação em si é mostrada pelo site).
+#[tauri::command]
+fn alertar_extras(app: AppHandle) {
+    let (som, pular) = {
+        let e = app.state::<Guardado>().0.lock().unwrap().clone();
+        (e.som.unwrap_or_else(|| "Glass".into()), e.pular.unwrap_or(true))
+    };
+    extras(&app, &som, pular);
 }
 
 #[tauri::command]
@@ -167,7 +185,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![alertar, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session])
+        .invoke_handler(tauri::generate_handler![alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session])
         .setup(|app| {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));

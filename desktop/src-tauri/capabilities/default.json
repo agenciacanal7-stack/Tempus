@@ -17,6 +17,7 @@
     "core:window:allow-request-user-attention",
     "notification:default",
     "allow-alertar",
+    "allow-alertar-extras",
     "allow-set-alerta",
     "allow-tocar-som",
     "allow-set-tray",
