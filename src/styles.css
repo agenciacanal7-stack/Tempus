@@ -69,7 +69,6 @@ h1, h2, h3 { margin: 0; }
 @media (max-width: 760px) {
   .side { display: none; }
   .main { padding: calc(env(safe-area-inset-top) + 20px) 18px 120px; gap: 16px; }
-  .title { font-size: 28px; }
   .grid3 { grid-template-columns: 1fr; }
   .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line); justify-content: space-around; align-items: center; padding: 8px 6px calc(env(safe-area-inset-bottom) + 8px); z-index: 40; }
   .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); background: none; border: 0; min-width: 54px; min-height: 48px; }
@@ -930,3 +929,47 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 @media (max-width: 640px) { .notif-grupos { grid-template-columns: 1fr; } }
 .notif-grupo .notif-linha > label { flex: 1 1 100%; }
 .notif-grupo .notif-linha > :not(label) { margin-left: 56px; }
+
+/* ============================================================
+   Janelas menores (dez/2026): no Mac com a janela pela metade
+   ou num notebook, tudo encaixa sem precisar rolar à toa.
+   Só na tela Agora (pedido do Micael).
+   ============================================================ */
+.agora-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.agora-topo > .proximo-pill { order: 2; flex-wrap: nowrap; align-items: flex-start; }
+.agora-topo > .proximo-pill > span { min-width: 0; }
+.agora-faixa { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: stretch; }
+.agora-faixa > * { min-width: 0; }
+.agora-faixa .dia-destaque { height: 100%; }
+.agora-passo { font-size: 18px; }
+@media (max-width: 760px) { .agora-faixa { grid-template-columns: minmax(0, 1fr); gap: 12px; } .agora-topo { flex-direction: column; align-items: flex-start; } }
+
+/* Altura curta (janela que não ocupa a tela toda) */
+@media (min-width: 761px) and (max-height: 1020px) {
+  .agora-topo .mascote-fala svg { width: 42px; height: 42px; }
+  .agora-faixa .audio-dia { padding: 10px 14px; }
+  .agora-faixa .audio-dia-play { width: 34px; height: 34px; }
+  .agora-faixa .dia-destaque { padding: 12px 16px; }
+  .agora-heroi { padding: 22px 28px; gap: 12px; border-radius: 24px; }
+  .agora-titulo { font-size: clamp(24px, 3.4vw, 32px); }
+  .agora-passo { font-size: 16px; }
+  .agora-subs { padding: 8px 12px; gap: 0; }
+  .agora-sub { padding: 4px 2px; font-size: 15px; }
+  .agora-acoes { gap: 8px; padding-top: 2px; }
+  .agora-feito { min-height: 50px; font-size: 18px; }
+  .agora-acoes-2 .btn { min-height: 46px; padding: 8px 14px; font-size: 16px; }
+  .agora-ferramentas button { flex-direction: row; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 10px; font-size: 14px; }
+  .agora-ferramentas button span { font-size: 16px; }
+  .agora-heroi .fim-dia-mascote svg { width: 56px; height: 56px; }
+}
+
+/* Bem curta (ex.: notebook pequeno ou janela baixinha) */
+@media (min-width: 761px) and (max-height: 820px) {
+  .agora-heroi { padding: 18px 24px; gap: 10px; }
+  .agora-titulo { font-size: clamp(22px, 3vw, 28px); }
+  .agora-heroi .chip { padding: 4px 10px; font-size: 13px; }
+  .agora-feito { min-height: 46px; }
+  .agora-acoes-2 .btn { min-height: 42px; }
+  .agora-ferramentas button { min-height: 40px; }
+  .agora-topo .mascote-fala svg { width: 36px; height: 36px; }
+}

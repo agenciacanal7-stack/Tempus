@@ -19,7 +19,7 @@ export function NextEvent() {
     .sort((a, b) => a.m - b.m)[0];
   if (!next) return null;
   return (
-    <div className="row" style={{ background: 'var(--card)', borderRadius: 999, padding: '10px 18px', alignSelf: 'flex-start', gap: 10 }}>
+    <div className="row proximo-pill" style={{ background: 'var(--card)', borderRadius: 999, padding: '10px 18px', alignSelf: 'flex-start', gap: 10 }}>
       <Icon name="clock" size={18} color="var(--primary)" />
       <span>Faltam <b>{fmtDuration(next.m)}</b> para: {next.t.title} ({next.t.time})</span>
     </div>
