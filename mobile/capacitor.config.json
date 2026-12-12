@@ -1,0 +1,21 @@
+{
+  "appId": "app.tempus.micael",
+  "appName": "Tempus",
+  "webDir": "www",
+  "server": {
+    "url": "https://tempus-mu-three.vercel.app/",
+    "errorPath": "index.html",
+    "allowNavigation": ["tempus-mu-three.vercel.app", "*.supabase.co", "accounts.google.com", "*.google.com", "*.googleusercontent.com", "*.gstatic.com"]
+  },
+  "ios": {
+    "contentInset": "never",
+    "overrideUserAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1 TempusIOS",
+    "backgroundColor": "#F6F3EC",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#F6F3EC", "showSpinner": false },
+    "LocalNotifications": { "presentationOptions": ["banner", "list", "sound"] },
+    "StatusBar": { "overlaysWebView": true, "style": "DEFAULT" }
+  }
+}

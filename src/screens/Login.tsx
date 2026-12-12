@@ -21,7 +21,7 @@ export function Login() {
 
   const google = async () => {
     setBusy(true); setMsg(null);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/?google=1`, scopes: 'https://www.googleapis.com/auth/calendar', queryParams: { access_type: 'offline', prompt: 'consent' } } });
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/`, queryParams: { prompt: 'select_account' } } });
     if (error) { setBusy(false); setMsg(error.message); }
   };
 

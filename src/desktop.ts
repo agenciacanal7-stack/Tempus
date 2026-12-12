@@ -9,11 +9,22 @@ export const isDesktop = () => !!T();
 const call = <R,>(cmd: string, args?: Record<string, unknown>) => (T() ? (T()!.core.invoke(cmd, args) as Promise<R>) : Promise.resolve(null as R));
 
 // Login guardado também no disco do Mac (não sai nem reiniciando o computador).
+// No app de iPhone, guarda no armazenamento do próprio app (não some com o tempo).
+type CapW = { Capacitor?: { isNativePlatform?: () => boolean; nativePromise: <R = unknown>(p: string, m: string, o?: Record<string, unknown>) => Promise<R> } };
+const capNativo = () => { const c = (window as unknown as CapW).Capacitor; return c && c.isNativePlatform?.() ? c : null; };
 export function saveDesktopSession(s: { access_token: string; refresh_token: string } | null) {
+  const cap = capNativo();
+  if (cap) {
+    const p = s ? cap.nativePromise('Preferences', 'set', { key: 'tempus.sessao', value: JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token }) }) : cap.nativePromise('Preferences', 'remove', { key: 'tempus.sessao' });
+    p.catch(() => {});
+    return;
+  }
   if (!isDesktop()) return;
   call('save_session', { data: s ? JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token }) : null }).catch(() => {});
 }
 export async function loadDesktopSession(): Promise<{ access_token: string; refresh_token: string } | null> {
+  const cap = capNativo();
+  if (cap) { try { const r = await cap.nativePromise<{ value: string | null }>('Preferences', 'get', { key: 'tempus.sessao' }); return r.value ? JSON.parse(r.value) : null; } catch { return null; } }
   if (!isDesktop()) return null;
   try { const raw = await call<string | null>('load_session'); return raw ? JSON.parse(raw) : null; } catch { return null; }
 }

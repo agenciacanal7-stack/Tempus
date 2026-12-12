@@ -17,6 +17,21 @@ const list = (s: string | null) => (s || '').split(',').map((x) => x.trim()).fil
 
 export const config = { maxDuration: 60 };
 
+// iPhone sem conta paga da Apple: os avisos do servidor chegam pelo app grátis ntfy.
+// A inscrição fica em push_subscriptions com endpoint "ntfy:<tópico secreto>".
+async function enviarNtfy(endpoint: string, m: { title: string; body: string; url?: string }) {
+  const topic = String(endpoint).slice(5);
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(topic)) return false;
+  try {
+    const r = await fetch('https://ntfy.sh/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic, title: m.title, message: m.body, priority: 4, click: `tempus://abrir${m.url && m.url !== '/' ? m.url : ''}` }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+
 // Texto curto do coach para a notificação, sempre novo. Se a IA não responder, usa uma frase pronta.
 async function fraseCoach(contexto: string, reserva: string) {
   const key = process.env.GEMINI_API_KEY;
@@ -147,6 +162,12 @@ export default async function handler(req: { headers: Record<string, string | un
       const { error } = await db.from('push_log').insert({ user_id: userId, key: m.key, day: now.date });
       if (error) continue; // já avisado
       for (const sub of us!) {
+        if (String(sub.endpoint).startsWith('ntfy:')) {
+          // O app de iPhone já agenda sozinho tarefas, remédio na hora e comida: não repetir.
+          if (/^(antes-|agora-|remedio-|comida-)/.test(m.key)) continue;
+          if (await enviarNtfy(sub.endpoint, m)) sent += 1;
+          continue;
+        }
         if (String(sub.endpoint).startsWith('desktop:')) {
           await db.from('desktop_queue').insert({ user_id: userId, endpoint: sub.endpoint, title: m.title, body: m.body });
           sent += 1;
