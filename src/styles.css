@@ -704,3 +704,5 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
   .mural { grid-template-columns: repeat(5, 78vw); }
   .sonho-banner { margin: 0 -20px; }
 }
+.sugestoes-gaveta { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.sugestao-gaveta { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; padding: 14px; border-radius: 16px; border: 1px solid var(--line); }

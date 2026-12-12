@@ -4,6 +4,8 @@ import { useItens } from '../itens';
 import { Vazio } from '../components/Vazio';
 import { toast } from '../components/Toast';
 import { useTempus } from '../store';
+import { useAssistente, type RespostaIA } from '../ia';
+import { trabalhar } from '../iaTrabalho';
 
 export type CoisaGaveta = { categoria: string; texto: string; feito?: boolean; nota?: string };
 export type Ideia = { texto: string; foto?: string };
@@ -52,6 +54,8 @@ export function Gaveta() {
         {lista.length > 1 && <button className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { const xs = lista.filter((x) => !x.dados.feito); if (xs.length) toast(`🎲 Que tal: ${xs[Math.floor(Math.random() * xs.length)].dados.texto}`); }}>🎲 Sortear uma</button>}
       </section>
 
+      <SugestoesIA gaveta={gaveta.itens.map((x) => x.dados)} guardar={async (c, t) => { await gaveta.criar({ categoria: c, texto: t }); setAba(c); }} />
+
       <section className="card col">
         <h2 className="h2">💡 Baú de ideias</h2>
         <div className="small muted">Jogue aqui ideias soltas. Num dia calmo, uma delas aparece no Hoje para você lembrar.</div>
@@ -75,5 +79,53 @@ export function Gaveta() {
         </div>
       </section>
     </>
+  );
+}
+
+type Sugestao = NonNullable<RespostaIA['sugestoes']>[number];
+const CAT_NOME: Record<string, string> = { filme: '🎬', livro: '📚', lugar: '📍', outro: '✨' };
+const lerSug = (): { data: string; texto: string; lista: Sugestao[]; recusadas: string[] } => { try { return { data: '', texto: '', lista: [], recusadas: [], ...JSON.parse(localStorage.getItem('tempus.gaveta.ia') || '{}') }; } catch { return { data: '', texto: '', lista: [], recusadas: [] }; } };
+
+// A IA olha o que você guarda e sugere lançamentos e lugares. Você decide o que entra.
+function SugestoesIA({ gaveta, guardar }: { gaveta: CoisaGaveta[]; guardar: (cat: string, texto: string) => Promise<void> }) {
+  const pedir = useAssistente();
+  const [st, setSt] = useState(lerSug);
+  const [buscando, setBuscando] = useState(false);
+  const mudar = (n: typeof st) => { localStorage.setItem('tempus.gaveta.ia', JSON.stringify(n)); setSt(n); };
+  const buscar = () => {
+    setBuscando(true);
+    trabalhar('IA procurando coisas boas', ['Olhando a sua gaveta…', 'Entendendo o seu gosto…', 'Procurando lançamentos e lugares…'],
+      () => pedir('gaveta', JSON.stringify({ tenho: gaveta.map((x) => `${x.categoria}: ${x.texto}`), nao_quero: st.recusadas.slice(-30) })),
+      (r) => { const lista = (r.sugestoes || []).filter((x) => !gaveta.some((g) => g.texto.toLowerCase() === x.titulo.toLowerCase())); mudar({ ...lerSug(), data: new Date().toISOString(), texto: r.texto, lista }); setBuscando(false); return { resumo: `${lista.length} sugestões esperando na sua gaveta.` }; },
+      { sumirEm: 4000, aoErrar: () => { setBuscando(false); return {}; } }).catch(() => setBuscando(false));
+  };
+  const tirar = (t: string, recusou: boolean) => { const c = lerSug(); mudar({ ...c, lista: c.lista.filter((x) => x.titulo !== t), recusadas: recusou ? [...c.recusadas, t] : c.recusadas }); };
+  return (
+    <section className="card col" aria-label="Sugestões da IA">
+      <div className="row" style={{ gap: 8 }}>
+        <h2 className="h2 grow">✨ A IA sugere para você</h2>
+        <button type="button" className="btn" disabled={buscando} onClick={buscar}>{st.lista.length ? '↻ Novas sugestões' : 'Buscar sugestões'}</button>
+      </div>
+      {st.texto && <div className="small muted">{st.texto}</div>}
+      {!st.lista.length && <div className="small muted">A IA olha os filmes, livros e lugares que você guarda e sugere lançamentos (Marvel, DC, livros, estreias) e lugares com o seu jeito. Nada entra sem você tocar em Guardar.</div>}
+      <div className="sugestoes-gaveta">
+        {st.lista.map((x) => (
+          <div key={x.titulo} className="sugestao-gaveta">
+            <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
+              <span style={{ fontSize: 22 }} aria-hidden="true">{CAT_NOME[x.categoria] || '✨'}</span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <b>{x.titulo}</b>
+                {x.quando && <div className="small" style={{ color: 'var(--primary)', fontWeight: 700 }}>{x.quando}</div>}
+                <div className="small muted">{x.porque}</div>
+              </div>
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              <button type="button" className="btn pequeno" onClick={async () => { await guardar(x.categoria, x.titulo); tirar(x.titulo, false); toast('Guardado na gaveta'); }}>Guardar</button>
+              <button type="button" className="btn ghost pequeno" onClick={() => tirar(x.titulo, true)}>Não curto</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
