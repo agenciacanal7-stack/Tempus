@@ -5,7 +5,7 @@ import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, type Task } from '../store';
 import { TaskRow } from '../components/TaskRow';
-import { TaskEditor } from '../components/TaskEditor';
+import { TaskView } from '../components/TaskView';
 import { toast } from '../components/Toast';
 import { listaVisual } from '../listas';
 import { addDays, shortDate, today, ymd } from '../dates';
@@ -39,7 +39,7 @@ export function Agenda() {
     onDrop: (e: React.DragEvent) => { e.preventDefault(); setSobre(''); const id = e.dataTransfer.getData('text/tempus'); if (id) mover(id, dia); },
   });
   const Chip = ({ t }: { t: Task }) => (
-    <button type="button" className="chip-tarefa" draggable onDragStart={(e) => e.dataTransfer.setData('text/tempus', t.id)} onClick={() => setEditar(t)} style={{ borderLeftColor: listaVisual(t.list).cor }} title="Arraste para outro dia ou toque para editar">
+    <button type="button" className="chip-tarefa" draggable onDragStart={(e) => e.dataTransfer.setData('text/tempus', t.id)} onClick={() => setEditar(t)} style={{ borderLeftColor: listaVisual(t.list).cor }} title="Arraste para outro dia ou toque para ver">
       {t.due_time ? <b>{t.due_time.slice(0, 5)} </b> : null}{t.title}
     </button>
   );
@@ -128,7 +128,7 @@ export function Agenda() {
       )}
       <BuscaIA anivs={anivs.itens.map((a) => `${a.dados.dia.slice(3)}/${a.dados.dia.slice(0, 2)} aniversário de ${a.dados.nome}`)} />
       <Aniversarios lista={anivs.itens} apagar={(id) => anivs.apagar(id)} />
-      {editar && <TaskEditor task={editar} onClose={() => setEditar(null)} />}
+      {editar && <TaskView task={editar} onClose={() => setEditar(null)} />}
     </>
   );
 }

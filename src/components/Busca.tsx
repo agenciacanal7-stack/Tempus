@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, type Task } from '../store';
 import { TELAS, GRUPO_INFO } from '../navegacao';
-import { TaskEditor } from './TaskEditor';
+import { TaskView } from './TaskView';
 import { Icone } from './Icon';
 import { shortDate } from '../dates';
 
@@ -27,7 +27,7 @@ export function Busca({ onClose, go }: { onClose: () => void; go: (s: string) =>
     if (!r) return;
     if (r.tipo === 'tela') { go(r.id); onClose(); } else setEditar(tasks.find((t) => t.id === r.id) || null);
   };
-  if (editar) return <TaskEditor task={editar} onClose={onClose} />;
+  if (editar) return <TaskView task={editar} onClose={onClose} />;
   return createPortal(
     <div className="overlay busca-fundo" onClick={onClose}>
       <div className="modal busca" role="dialog" aria-label="Busca rápida" onClick={(e) => e.stopPropagation()}>

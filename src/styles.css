@@ -1079,6 +1079,18 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 @keyframes puxar-gira { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .puxar-atualizando .puxar-bola { animation-duration: 2s; } }
 
+/* Ver tarefa: tocar abre só para ver; Editar e Apagar no topo. */
+.ver-topo { gap: 6px; flex-wrap: wrap; }
+.ver-topo .btn { white-space: nowrap; }
+.btn.perigo { color: var(--accent); border-color: var(--accent); }
+.ver-titulo { margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.ver-titulo .prio { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+.ver-infos { display: flex; flex-wrap: wrap; gap: 6px; }
+.ver-bloco { display: flex; flex-direction: column; gap: 4px; }
+.ver-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ver-acoes .btn { white-space: normal; line-height: 1.2; padding: 10px 12px; }
+.ver-acoes .btn:only-child { grid-column: 1 / -1; }
+@media (max-width: 420px) { .ver-acoes .btn { font-size: 15px; padding: 10px 8px; } }
 /* Contagem regressiva por tarefa (topo de todas as telas) */
 .contagem-tarefa { position: sticky; top: max(8px, env(safe-area-inset-top)); z-index: 30; display: flex; align-items: center; gap: 12px; padding: 10px 16px; margin-bottom: 14px; border-radius: 16px; background: var(--card); border: 2px solid var(--primary); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
 .contagem-tarefa .contagem-texto { line-height: 1.35; overflow-wrap: anywhere; }

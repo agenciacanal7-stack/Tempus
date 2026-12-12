@@ -4,6 +4,7 @@ import { BotaoMural } from './BotaoMural';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
+import { TaskView } from './TaskView';
 import { TimerTarefa } from './Timer';
 import { toast } from './Toast';
 import { fmtDuration, shortDate } from '../dates';
@@ -31,6 +32,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
   const f = fator(useItensCompartilhado<Tempo>('tempo'), task.list);
   const { completeTask, reopenTask, updateTask } = useTempus();
   const [edit, setEdit] = useState(false);
+  const [ver, setVer] = useState(false);
   const [continuar, setContinuar] = useState(false);
   const [estender, setEstender] = useState(false);
   const prog = useProgresso(task.id);
@@ -88,7 +90,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
         onClick={() => (done ? reopenTask(task) : concluir())}
       />}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <button type="button" onClick={() => setEdit(true)} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
+        <button type="button" onClick={() => setVer(true)} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
           <div className="task-titulo" style={{ fontWeight: 700, textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.6 : 1 }}>
             {prio && prio.id !== 'normal' && <span className="prio" style={{ background: prio.cor }} title={prio.nome} />}
             {task.title}
@@ -121,6 +123,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
       </div>
       {!done && task.kind !== 'nota' && <TimerTarefa task={task} onFim={async () => { const pts = await completeTask(task); toast(`Boa! +${pts} XP`, { label: 'Desfazer', run: () => reopenTask(task) }); }} />}
       <MenuTarefa task={task} onEdit={() => setEdit(true)} onContinuar={done ? undefined : () => setContinuar(true)} onEstender={done ? undefined : () => setEstender(true)} />
+      {ver && <TaskView task={task} onClose={() => setVer(false)} />}
       {edit && <TaskEditor task={task} onClose={() => setEdit(false)} />}
       {continuar && <ContinuarDepois task={task} onClose={() => setContinuar(false)} />}
       {estender && <EstenderTempo task={task} onClose={() => setEstender(false)} />}
