@@ -174,7 +174,7 @@ export function App() {
         {s === 'ia' && <Assistente go={go} />}
         {s === 'habitos' && <Habitos />}
         {s === 'gaveta' && <Gaveta />}
-        {s === 'sonhos' && <Sonhos />}
+        {s === 'sonhos' && <Sonhos param={route.param} />}
         {s === 'visoes' && <Visoes />}
         {s === 'rotinas' && <Rotinas />}
         {s === 'mais' && (
