@@ -1,4 +1,4 @@
-// Tempus para Mac: abre o site do Tempus (sempre atualizado) e mantém um
+// Dito para Mac: abre o site do Dito (sempre atualizado) e mantém um
 // ícone na barra de menus com o timer do foco ou a próxima tarefa.
 use tauri::{
     image::Image,
@@ -81,7 +81,7 @@ fn vigia(app: AppHandle) {
                 if let Ok(j) = resp.into_json::<serde_json::Value>() {
                     if let Some(lista) = j.get("avisos").and_then(|v| v.as_array()) {
                         for a in lista {
-                            let t = a.get("title").and_then(|v| v.as_str()).unwrap_or("Tempus");
+                            let t = a.get("title").and_then(|v| v.as_str()).unwrap_or("Dito");
                             let b = a.get("body").and_then(|v| v.as_str()).unwrap_or("");
                             alertar_interno(&app, t, b);
                         }
@@ -94,7 +94,7 @@ fn vigia(app: AppHandle) {
 }
 
 // Aviso com destaque: notificação do Mac no canto, com som forte, e o ícone do Dock
-// pulando até a pessoa abrir o Tempus.
+// pulando até a pessoa abrir o Dito.
 fn alertar_interno(app: &AppHandle, titulo: &str, corpo: &str) {
     let (som, pular) = {
         let e = app.state::<Guardado>().0.lock().unwrap().clone();
@@ -226,20 +226,20 @@ pub fn run() {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));
             vigia(app.handle().clone());
-            let abrir = MenuItem::with_id(app, "abrir", "Abrir Tempus", true, None::<&str>)?;
+            let abrir = MenuItem::with_id(app, "abrir", "Abrir Dito", true, None::<&str>)?;
             let nova = MenuItem::with_id(app, "nova", "Anotar algo  (⌘⇧Espaço)", true, None::<&str>)?;
             let foco = MenuItem::with_id(app, "foco", "Foco / Pomodoro", true, None::<&str>)?;
             let hoje = MenuItem::with_id(app, "hoje", "Tarefas de hoje", true, None::<&str>)?;
             let travei = MenuItem::with_id(app, "agora", "Travei: me ajuda a começar", true, None::<&str>)?;
             let ansiedade = MenuItem::with_id(app, "ansiedade", "Estou com ansiedade", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
-            let sair = MenuItem::with_id(app, "sair", "Sair do Tempus", true, None::<&str>)?;
+            let sair = MenuItem::with_id(app, "sair", "Sair do Dito", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&abrir, &nova, &foco, &hoje, &travei, &ansiedade, &sep, &sair])?;
 
             TrayIconBuilder::with_id("main")
                 .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
                 .icon_as_template(true) // ok
-                .tooltip("Tempus")
+                .tooltip("Dito")
                 .menu(&menu)
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -262,7 +262,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Fechar a janela só esconde: o Tempus continua na barra de menus.
+            // Fechar a janela só esconde: o Dito continua na barra de menus.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() != "main" {
                     return;
@@ -272,10 +272,10 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("erro ao iniciar o Tempus");
+        .expect("erro ao iniciar o Dito");
 
     app.run(|app, event| {
-        // ⌘Q só esconde: o Tempus continua cuidando dos avisos. Para sair de vez, use "Sair do Tempus" no menu.
+        // ⌘Q só esconde: o Dito continua cuidando dos avisos. Para sair de vez, use "Sair do Dito" no menu.
         if let tauri::RunEvent::ExitRequested { code, api, .. } = &event {
             if code.is_none() {
                 api.prevent_exit();

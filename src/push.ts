@@ -21,7 +21,7 @@ export async function pushActive(): Promise<boolean> {
 export async function enablePush(): Promise<string> {
   const p = await askPermission();
   if (p !== 'granted') return 'O navegador bloqueou as notificações. Libere nos ajustes do sistema e tente de novo.';
-  if (!pushSupported()) { localStorage.removeItem('tempus.push'); return 'Neste navegador, os avisos chegam só com o Tempus aberto.'; }
+  if (!pushSupported()) { localStorage.removeItem('tempus.push'); return 'Neste navegador, os avisos chegam só com o Dito aberto.'; }
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(VAPID as string) });

@@ -168,7 +168,7 @@ export function Ajustes() {
       <AjustesAgua />
 
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Remédios</h2><Help label="Como funcionam os remédios?">Cadastre cada remédio com a dose e os horários. Eles aparecem separados em Hoje, com o botão Tomei, e o Tempus avisa na hora.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Remédios</h2><Help label="Como funcionam os remédios?">Cadastre cada remédio com a dose e os horários. Eles aparecem separados em Hoje, com o botão Tomei, e o Dito avisa na hora.</Help></div>
         {(settings.remedios || []).map((r, i) => (
           <div key={i} className="remedio-ed">
             <input className="input" value={r.nome} placeholder="Nome do remédio" aria-label="Nome do remédio" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, nome: e.target.value } : x)) })} />
@@ -203,18 +203,18 @@ export function Ajustes() {
 
       {aba === 'avisos' && (<>
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Tempus por esse ícone e ative aqui.</Help></div>
-        <div>{ios ? (perm ? <span className="ok">● Ativas pelo app de iPhone: tarefas com horário, remédios e comida chegam mesmo com o Tempus fechado</span> : <span className="warn">Desligadas. Toque em Ativar e depois em Permitir.</span>) : push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Tempus fechado</span> : perm ? <span className="warn">Só com o Tempus aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
-        {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Tempus na Tela de Início.</div>}
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Dito por esse ícone e ative aqui.</Help></div>
+        <div>{ios ? (perm ? <span className="ok">● Ativas pelo app de iPhone: tarefas com horário, remédios e comida chegam mesmo com o Dito fechado</span> : <span className="warn">Desligadas. Toque em Ativar e depois em Permitir.</span>) : push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Dito fechado</span> : perm ? <span className="warn">Só com o Dito aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
+        {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Dito na Tela de Início.</div>}
         <div className="row">
-          <button className="btn primary" onClick={async () => { if (ios) { const ok = (await askPermission()) === 'granted'; setPerm(ok); toast(ok ? 'Notificações ativas!' : 'O iPhone bloqueou. Libere em Ajustes > Notificações > Tempus.'); return; } setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{(ios ? perm : push) ? 'Ativar de novo' : 'Ativar notificações'}</button>
-          <button className="btn" onClick={async () => { if (ios && ntfyLigado()) { notify('Tempus', 'Teste: está funcionando!'); toast(await testPush()); } else if (push && !ios) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
+          <button className="btn primary" onClick={async () => { if (ios) { const ok = (await askPermission()) === 'granted'; setPerm(ok); toast(ok ? 'Notificações ativas!' : 'O iPhone bloqueou. Libere em Ajustes > Notificações > Dito.'); return; } setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{(ios ? perm : push) ? 'Ativar de novo' : 'Ativar notificações'}</button>
+          <button className="btn" onClick={async () => { if (ios && ntfyLigado()) { notify('Dito', 'Teste: está funcionando!'); toast(await testPush()); } else if (push && !ios) toast(await testPush()); else { await askPermission(); notify('Dito', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
         </div>
       </section>
 
       {ios && (
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Coach e resumos no iPhone</h2><Help label="Por que outro app?">Sem a conta paga da Apple, o servidor não consegue mandar avisos direto para o Tempus. O app grátis ntfy faz essa ponte: coach, bom dia, fim do dia, água e revisão chegam por ele, mesmo com tudo fechado. Tocar no aviso abre o Tempus.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Coach e resumos no iPhone</h2><Help label="Por que outro app?">Sem a conta paga da Apple, o servidor não consegue mandar avisos direto para o Dito. O app grátis ntfy faz essa ponte: coach, bom dia, fim do dia, água e revisão chegam por ele, mesmo com tudo fechado. Tocar no aviso abre o Dito.</Help></div>
         <div>{ntfyLigado() ? <span className="ok">● Ligado. Os avisos do servidor chegam pelo app ntfy.</span> : <span className="muted">Desligado: coach e resumos chegam só no Mac.</span>}</div>
         <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
           <li><a href="https://apps.apple.com/app/id1625396347" target="_blank" rel="noreferrer">Instale o app ntfy</a> (grátis) e permita notificações.</li>
@@ -251,7 +251,7 @@ export function Ajustes() {
         <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { mudarIA({ glossario: glos.trim() }); toast('Guardei. A IA vai usar isso.'); }}>Salvar</button>
       </section>
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Seus eventos do Google aparecem no Hoje, na Agenda e no aviso de próximo compromisso. Tarefas com horário vão para uma agenda chamada Tempus no seu Google. Assim, o que o Gemini marcar no Google também aparece aqui.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Seus eventos do Google aparecem no Hoje, na Agenda e no aviso de próximo compromisso. Tarefas com horário vão para uma agenda chamada Dito no seu Google. Assim, o que o Gemini marcar no Google também aparece aqui.</Help></div>
         {google.connected ? (
           <>
             <div>{google.error ? <span className="warn">Conectado, mas com problema: {google.error}</span> : <span className="ok">● Conectado{google.email ? ` como ${google.email}` : ''}</span>}</div>
@@ -275,7 +275,7 @@ export function Ajustes() {
 
       {aba === 'conta' && (<>
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Um raio-x do Tempus neste aparelho. Se algo tiver um ponto de exclamação, a linha diz o que fazer.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Um raio-x do Dito neste aparelho. Se algo tiver um ponto de exclamação, a linha diz o que fazer.</Help></div>
         <Line ok={dbOk} label="Banco de dados" detail={dbOk ? `Conectado. ${tasks.length} tarefas salvas.` : 'Sem conexão com o banco. Confira a internet.'} />
         <Line ok={realtime === 'ativo'} label="Sincronização ao vivo" detail={realtime === 'ativo' ? 'O que muda aqui aparece nos outros aparelhos na hora.' : `Estado: ${realtime}. Atualiza quando você volta ao app.`} />
         <Line ok={push} label="Notificações com o app fechado" detail={push ? (desk ? 'Ativas pelo app de Mac.' : 'Ativas neste aparelho.') : pushSupported() ? 'Toque em Ativar notificações acima.' : 'Este navegador não aceita. No Mac use o Safari pelo Dock; no iPhone, a Tela de Início.'} />

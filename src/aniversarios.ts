@@ -21,7 +21,7 @@ export const diaDeData = (data: string) => data.slice(5, 10);
 
 export async function salvarAniversario(nome: string, dia: string): Promise<void> {
   let gcal: string | null = null;
-  try { gcal = await criarAniversarioGoogle(nome, ymd(proximo(dia))); } catch { /* sem Google: fica só no Tempus */ }
+  try { gcal = await criarAniversarioGoogle(nome, ymd(proximo(dia))); } catch { /* sem Google: fica só no Dito */ }
   const { error } = await supabase.from('itens').insert({ tipo: 'aniversario', dados: { nome, dia, gcal } });
   if (error) throw error;
 }

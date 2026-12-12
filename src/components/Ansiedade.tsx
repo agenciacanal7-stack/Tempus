@@ -6,7 +6,7 @@ import { usePrefs } from '../prefs';
 import { today } from '../dates';
 import { Reacoes, reacoesTexto } from './FimDoDia';
 
-// "Como você está?": algumas vezes ao dia o Tempus pergunta se há ansiedade.
+// "Como você está?": algumas vezes ao dia o Dito pergunta se há ansiedade.
 // Sim: a IA guia uma técnica diferente a cada vez, passo a passo. Não: um incentivo de coach.
 // Os mesmos horários do aviso do celular (api/push-tick.ts), para o computador perguntar junto.
 
@@ -92,7 +92,7 @@ export function Ansiedade() {
     </div>
   );
 
-  // Processo guiado: escolhe voz ou texto e o Tempus conduz tudo sozinho até o fim.
+  // Processo guiado: escolhe voz ou texto e o Dito conduz tudo sozinho até o fim.
   return createPortal(
     <div className="ansiedade-guia" role="dialog" aria-modal="true" aria-label="Vamos desacelerar">
       <button type="button" className="btn ghost ansiedade-sair" onClick={() => { pararVoz(); fechar(); }}>✕ Sair</button>

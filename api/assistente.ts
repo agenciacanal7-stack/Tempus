@@ -1,4 +1,4 @@
-// Assistente do Tempus: todas as ações de IA que olham o dia/semana da pessoa.
+// Assistente do Dito: todas as ações de IA que olham o dia/semana da pessoa.
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
 import { createClient } from '@supabase/supabase-js';
@@ -41,8 +41,8 @@ const TOM: Record<string, string> = {
 
 const COACH_TOM = 'Você é o COACH pessoal da pessoa: carinhoso, mas firme e provocador, como um mentor que acredita muito nela. Sem culpa, sem cobrança pesada, mas sempre empurrando para frente e para sonhar MAIOR (curto, médio e longo prazo). Fale direto com ela, frases curtas.';
 
-// Tudo que é escrever, listar, imaginar ou desenhar sonhos acontece DENTRO do Tempus (Mural de sonhos), nunca no papel.
-const NO_MURAL = 'IMPORTANTE: nunca mande a pessoa escrever em papel, caderno, bloco, post-it ou outro app. Tarefas de escrever, listar, descrever, imaginar ou visualizar sonhos são feitas DENTRO do Tempus, no Mural de sonhos, onde o coach ajuda: escreva o título assim, terminando em "no Mural" (ex.: "Escrever 3 sonhos no Mural", "Descrever como vai ser o dia da mudança no Mural").';
+// Tudo que é escrever, listar, imaginar ou desenhar sonhos acontece DENTRO do Dito (Mural de sonhos), nunca no papel.
+const NO_MURAL = 'IMPORTANTE: nunca mande a pessoa escrever em papel, caderno, bloco, post-it ou outro app. Tarefas de escrever, listar, descrever, imaginar ou visualizar sonhos são feitas DENTRO do Dito, no Mural de sonhos, onde o coach ajuda: escreva o título assim, terminando em "no Mural" (ex.: "Escrever 3 sonhos no Mural", "Descrever como vai ser o dia da mudança no Mural").';
 
 const ACOES: Record<string, (e: string) => string> = {
   manha: () => 'COACH DA MANHÃ. Em no máximo 3 linhas curtas (separadas por \\n), diga por onde começar hoje: 1) a primeira coisa, 2) o que é essencial, 3) uma dica de ritmo. Avalie a carga de hoje em "carga" (leve, equilibrado, pesado) considerando tarefas, durações e compromissos. Se estiver pesado, sugira em "mudancas" o que adiar (só tarefas que NÃO são essenciais; data = um dia com folga nos próximos 7 dias; hora vazia; motivo curto). Se não, mudancas vazio.',
@@ -91,19 +91,19 @@ export default async function handler(req: Req, res: Res) {
   const sk = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const db = createClient(url, sk, { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
+  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
 
   const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string; glossario?: string; limite?: number };
   if (b?.acao === 'desenhar') return desenhar(gkey, String(b.entrada || '').slice(0, 1500), res);
   const acao = ACOES[String(b?.acao || '')];
   if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
   const entrada = String(b.entrada || '').slice(0, 4000);
-  const prompt = `Você é o assistente do app Tempus, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil. Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
+  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil. Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
 ${TOM[b.personalidade || 'calma'] || TOM.calma}
 Não use palavras com gênero para a pessoa (nada de cansado/cansada, animado/animada): prefira formas neutras. Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
 ${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
 TAREFA AGORA: ${acao(entrada)}
-Nunca sugira escrever em papel ou caderno: tudo é feito dentro do app Tempus.
+Nunca sugira escrever em papel ou caderno: tudo é feito dentro do app Dito.
 Nunca diga que já aplicou ou mudou algo: você só sugere, a pessoa aprova no app. Campos que não se aplicam: arrays vazios, strings vazias, carga "nao_se_aplica". Use apenas ids que aparecem abaixo.
 
 Retrato atual (tarefas com [id]; "adiada Nx" = quantas vezes foi empurrada):

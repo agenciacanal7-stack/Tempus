@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-// Todas as telas do Tempus, por assunto. Cada assunto tem cor e ícone fixos.
+// Todas as telas do Dito, por assunto. Cada assunto tem cor e ícone fixos.
 export type Grupo = 'dia' | 'organizar' | 'cuidar' | 'conquistas' | 'ajustes';
 export const GRUPO_INFO: Record<Grupo, { nome: string; cor: string; icone: string }> = {
   dia: { nome: 'Meu dia', cor: '#6E8FB0', icone: '☀️' },
@@ -24,7 +24,7 @@ export const TELAS: Tela[] = [
   { id: 'foco', name: 'Foco', desc: 'Pomodoro e hiperfoco', grupo: 'cuidar', frase: 'Um tempo só para uma coisa, com pausas boas.', simples: true },
   { id: 'sonhos', name: 'Mural de sonhos', desc: 'Sonhos, mapas e o seu coach', grupo: 'conquistas', frase: 'Sonhe grande. O coach ajuda a transformar sonho em passo.', simples: false },
   { id: 'arcade', name: 'Arcade', desc: 'XP, níveis, missões e loja', grupo: 'conquistas', frase: 'Cada passo vale ponto. Voltar também conta.', simples: false },
-  { id: 'ajustes', name: 'Ajustes', desc: 'Aparência, leitura, avisos e conexões', grupo: 'ajustes', frase: 'Deixe o Tempus do seu jeito.', simples: true },
+  { id: 'ajustes', name: 'Ajustes', desc: 'Aparência, leitura, avisos e conexões', grupo: 'ajustes', frase: 'Deixe o Dito do seu jeito.', simples: true },
 ];
 export const tela = (id: string) => TELAS.find((t) => t.id === id);
 

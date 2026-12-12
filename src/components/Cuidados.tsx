@@ -99,7 +99,7 @@ export function AguaCard() {
                   </button>
                 ))}
               </div>
-              <span className="small muted">Toque no nível que você vê. O Tempus calcula quanto você bebeu.</span>
+              <span className="small muted">Toque no nível que você vê. O Dito calcula quanto você bebeu.</span>
             </div>
           ) : (
             <div className="row" style={{ gap: 8 }}>
@@ -147,7 +147,7 @@ function ListaDoses({ doses, tomar, agora }: { doses: Dose[]; tomar: (d: Dose) =
 const textoRepetir = (settings: { prefs?: unknown }) => {
   const n = lerPrefs(settings.prefs).notif;
   if (!n.remedio) return 'Os avisos de remédio estão desligados em Ajustes › Avisos.';
-  return n.remedio_lembrete ? `O Tempus avisa na hora e repete a cada ${Math.max(5, n.remedio_intervalo || 5)} min até você tocar em Tomei, no Mac ou no iPhone.` : 'O Tempus avisa na hora. A repetição até marcar está desligada em Ajustes › Avisos.';
+  return n.remedio_lembrete ? `O Dito avisa na hora e repete a cada ${Math.max(5, n.remedio_intervalo || 5)} min até você tocar em Tomei, no Mac ou no iPhone.` : 'O Dito avisa na hora. A repetição até marcar está desligada em Ajustes › Avisos.';
 };
 
 export function RemediosCard() {
@@ -213,7 +213,7 @@ export function CuidadosHoje() {
             <button type="button" className="btn" style={{ minHeight: 38, padding: '6px 14px' }} onClick={async () => { await beber(porcao); toast(agua + porcao >= meta && agua < meta ? `Meta do dia batida: ${litros(agua + porcao)}!` : `+${porcao} ml registrados.`); }}>{garrafa ? `+ ${porcao} ml` : 'Bebi 1 copo'}</button>
           </div>
           <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Água do dia"><div style={{ width: `${pct}%`, background: '#7FB3D5' }} /></div>
-          {agua < meta && <span className="small muted">{lerPrefs(settings.prefs).notif.agua ? 'O Tempus lembra ao longo do dia até bater a meta.' : 'Lembretes de água desligados em Ajustes › Avisos.'}</span>}
+          {agua < meta && <span className="small muted">{lerPrefs(settings.prefs).notif.agua ? 'O Dito lembra ao longo do dia até bater a meta.' : 'Lembretes de água desligados em Ajustes › Avisos.'}</span>}
         </div>
       )}
     </section>
@@ -249,7 +249,7 @@ export function OutrosCuidadosCard() {
           </div>
         </div>
       )}
-      {deCuidado.length ? <div>{deCuidado.map((t) => <TaskRow key={t.id} task={t} />)}</div> : !novo && <div className="small muted">Academia, alongar, sol… Crie e o Tempus lembra.</div>}
+      {deCuidado.length ? <div>{deCuidado.map((t) => <TaskRow key={t.id} task={t} />)}</div> : !novo && <div className="small muted">Academia, alongar, sol… Crie e o Dito lembra.</div>}
     </section>
   );
 }

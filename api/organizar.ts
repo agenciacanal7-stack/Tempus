@@ -21,7 +21,7 @@ const SCHEMA = {
         type: 'OBJECT',
         properties: {
           tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota', 'aniversario'], description: 'aniversario = a pessoa falou do aniversário de alguém (titulo = só o nome da pessoa, data = a próxima data do aniversário); tarefa = algo a fazer; compromisso = tem dia e hora marcados com alguém ou num lugar (reunião, consulta, aula); nota = ideia, lembrete solto ou informação, sem ação.' },
-          titulo: { type: 'STRING', description: 'Curto e claro. Tarefa começa com verbo. Ex.: "Finalizar o app Tempus".' },
+          titulo: { type: 'STRING', description: 'Curto e claro. Tarefa começa com verbo. Ex.: "Finalizar o app Dito".' },
           data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio.' },
           hora: { type: 'STRING', description: 'HH:MM (24h) ou vazio.' },
           duracao_min: { type: 'INTEGER', description: 'Minutos. 0 se não fizer sentido.' },
@@ -41,9 +41,9 @@ const SCHEMA = {
 };
 
 function prompt(textoExtra: string, agenda: string, limite: number) {
-  return `Você organiza a vida do Micael no app Tempus. Agora é ${agora()} (hoje = ${hoje()}), fuso de Brasília. Seja rápido e objetivo.
+  return `Você organiza a vida do Micael no app Dito. Agora é ${agora()} (hoje = ${hoje()}), fuso de Brasília. Seja rápido e objetivo.
 ${textoExtra}
-1) Reescreva a fala em português correto, com pontuação e uma linha por assunto. Corrija palavras mal reconhecidas ("tempos" → "Tempus", o app; "carisma" → "Carisma", cliente). Tire muletas ("tá", "né", "aí", "vamos testar aqui").
+1) Reescreva a fala em português correto, com pontuação e uma linha por assunto. Corrija palavras mal reconhecidas ("tempos" → "Dito", o app; "carisma" → "Carisma", cliente). Tire muletas ("tá", "né", "aí", "vamos testar aqui").
 2) Separe CADA item. Classifique em tarefa, compromisso (dia e hora marcados, com alguém ou num lugar) ou nota (ideia/informação sem ação). Nunca junte tudo numa coisa só.
 3) Datas relativas viram AAAA-MM-DD. "de manhã" = 08:00; "à tarde" = 14:00; "à noite" = 19:00. "todo dia" → repetir="diario" e data = hoje.
 3b) "aniversário de Fulano dia 12 de março" (ou "Fulano faz aniversário...") → tipo="aniversario", titulo="Fulano", data = a PRÓXIMA ocorrência dessa data, hora vazia, repetir="nao". Se pedir para comprar presente ou ligar, crie também uma tarefa separada.
@@ -65,7 +65,7 @@ export default async function handler(req: Req, res: Res) {
   const auth = String(req.headers.authorization || '').replace('Bearer ', '');
   const db = createClient(url, sk, { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(auth);
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
+  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
 
   const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; audio?: string; arquivo?: string; mime?: string; agenda?: string; limite?: number; glossario?: string };
   const glos = body?.glossario ? `\nJeito de falar da pessoa (use para entender expressões dela):\n${String(body.glossario).slice(0, 2000)}\n` : '';

@@ -152,9 +152,9 @@ function Metas() {
     <>
       <form className="card col" onSubmit={async (e) => { e.preventDefault(); if (!nome.trim()) return; const tag = nome.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 24); await criar({ nome: nome.trim(), icone: '🌄', tag, prazo: prazo || undefined }); setNome(''); setPrazo(''); }}>
         <h2 className="h2">Metas grandes</h2>
-        <div className="small muted">Uma meta grande se liga às tarefas pela tag. Ex.: meta "Lançar o Tempus" → tarefas com a tag #lancar-o-tempus.</div>
+        <div className="small muted">Uma meta grande se liga às tarefas pela tag. Ex.: meta "Lançar o Dito" → tarefas com a tag #lancar-o-tempus.</div>
         <div className="row" style={{ gap: 8 }}>
-          <input className="input grow" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Lançar o Tempus" />
+          <input className="input grow" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Lançar o Dito" />
           <input className="input" type="date" value={prazo} onChange={(e) => setPrazo(e.target.value)} aria-label="Prazo da meta" style={{ maxWidth: 170 }} />
           <button className="btn primary">Criar</button>
         </div>
@@ -204,7 +204,7 @@ function MeuAno() {
   ].filter(Boolean) as string[][];
   return (
     <>
-      <h2 className="h2"><Ic e="🎁" /> Seu {ano} no Tempus</h2>
+      <h2 className="h2"><Ic e="🎁" /> Seu {ano} no Dito</h2>
       {!feitas.length ? <Vazio desenho="sol" titulo="Seu ano está só começando." /> : (
         <div className="wrapped">{cards.map(([i, n, d]) => <div key={d} className="wrapped-card"><span>{temIcone(i) ? <Ic e={i} size={30} /> : i}</span><b>{n}</b><span className="small">{d}</span></div>)}</div>
       )}

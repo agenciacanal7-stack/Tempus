@@ -84,7 +84,7 @@ export async function agendarIOS(tasks: Task[], settings: Settings, alertas: Ite
     }
     if (a.dados.contagem) {
       const at = new Date(q.getTime() - a.dados.contagem * 60000);
-      if (at.getTime() > agora && at.getTime() <= limite && !fora(at)) itens.push({ id: id++, at, title: '⏱️ Contagem começou', body: `Faltam ${nomeAntes(a.dados.contagem)} para ${t.title}. Abra o Tempus para ver o tempo correndo.` });
+      if (at.getTime() > agora && at.getTime() <= limite && !fora(at)) itens.push({ id: id++, at, title: '⏱️ Contagem começou', body: `Faltam ${nomeAntes(a.dados.contagem)} para ${t.title}. Abra o Dito para ver o tempo correndo.` });
     }
   }
   itens.sort((a, b) => a.at!.getTime() - b.at!.getTime());
@@ -94,7 +94,7 @@ export async function agendarIOS(tasks: Task[], settings: Settings, alertas: Ite
   if (n.remedio) for (const r of settings.remedios || []) for (const hm of r.horarios || []) {
     if (!r.nome) continue;
     const [hour, minute] = hm.split(':').map(Number);
-    const body = `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Tomei no Tempus.`;
+    const body = `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Tomei no Dito.`;
     // Só nos dias escolhidos (no iOS, weekday 1 = domingo).
     const dias = r.dias && r.dias.length && r.dias.length < 7 ? r.dias : null;
     if (dias) for (const d of dias) diarios.push({ id: 0, on: { weekday: d + 1, hour, minute }, title: '💊 Hora do remédio', body });

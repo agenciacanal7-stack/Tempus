@@ -31,7 +31,7 @@ jobs:
         with:
           projectPath: desktop
           tagName: mac-v__VERSION__
-          releaseName: 'Tempus para Mac v__VERSION__'
-          releaseBody: 'Baixe o arquivo .dmg abaixo, abra e arraste o Tempus para a pasta Aplicativos.'
+          releaseName: 'Dito para Mac v__VERSION__'
+          releaseBody: 'Baixe o arquivo .dmg abaixo, abra e arraste o Dito para a pasta Aplicativos.'
           releaseDraft: false
           args: --target universal-apple-darwin

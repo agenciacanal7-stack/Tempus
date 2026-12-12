@@ -5,7 +5,7 @@ import { addDays, today, ymd } from './dates';
 import { reacoesTexto } from './components/FimDoDia';
 import { ansiedadeTexto } from './components/Ansiedade';
 
-// Tudo o que é "IA do Tempus" no app: preferências, retrato do dia, chamada ao assistente e voz.
+// Tudo o que é "IA do Dito" no app: preferências, retrato do dia, chamada ao assistente e voz.
 
 export type Personalidade = 'calma' | 'animada' | 'direta';
 export type IAConfig = { personalidade: Personalidade; glossario: string; voz: string; vozNatural: boolean };
@@ -109,7 +109,7 @@ export function textoParaFalar(t: string) {
     .replace(/^\s*(tom|voz|estilo|narrador|locutor|instru[çc][ãa]o)\s*:[^\n]*\n?/gim, '')
     .replace(/\s{2,}/g, ' ').trim();
 }
-export async function falar(textoOriginal: string, titulo = 'Áudio do Tempus'): Promise<'natural' | 'aparelho'> {
+export async function falar(textoOriginal: string, titulo = 'Áudio do Dito'): Promise<'natural' | 'aparelho'> {
   pararVoz();
   const texto = textoParaFalar(textoOriginal) || textoOriginal;
   const c = lerIA();

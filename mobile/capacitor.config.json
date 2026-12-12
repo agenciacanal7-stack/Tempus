@@ -1,6 +1,6 @@
 {
   "appId": "app.tempus.micael",
-  "appName": "Tempus",
+  "appName": "Dito",
   "webDir": "www",
   "server": {
     "url": "https://tempus-mu-three.vercel.app/",

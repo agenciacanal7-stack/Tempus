@@ -22,7 +22,7 @@ export type Leitura = {
 export const LEITURA_PADRAO: Leitura = { fonte: 'padrao', tamanho: 'm', espaco: 'normal', densidade: 'normal', movimento: 'normal', regua: false, contagem: false, botoes: 'suave', tamanhoBotao: 'normal' };
 
 export const FONTES: { id: Leitura['fonte']; nome: string; desc: string; css: string }[] = [
-  { id: 'padrao', nome: 'Nunito', desc: 'Arredondada, a padrão do Tempus', css: 'Nunito, system-ui, sans-serif' },
+  { id: 'padrao', nome: 'Nunito', desc: 'Arredondada, a padrão do Dito', css: 'Nunito, system-ui, sans-serif' },
   { id: 'lexend', nome: 'Lexend', desc: 'Feita para ler com menos esforço', css: 'Lexend, system-ui, sans-serif' },
   { id: 'atkinson', nome: 'Atkinson', desc: 'Letras bem diferentes entre si', css: '"Atkinson Hyperlegible", system-ui, sans-serif' },
   { id: 'opendyslexic', nome: 'OpenDyslexic', desc: 'Pensada para dislexia', css: 'OpenDyslexic, system-ui, sans-serif' },

@@ -62,7 +62,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
       addXp(pts, 'Foco');
       registrar(t.length);
       if (settings.sounds) ding();
-      notify('Tempus', `Tempo! Você focou ${t.length} min. +${pts} XP`, 'foco');
+      notify('Dito', `Tempo! Você focou ${t.length} min. +${pts} XP`, 'foco');
       toast(`Tempo! +${pts} XP. Que tal uma pausa boa?`);
     }
   });
@@ -73,13 +73,13 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   const hyper = sessaoViva && sessionMin >= settings.hyperfocus_min;
   const encerrar = () => { save({ ...t, endAt: null, leftMs: t.length * 60000, sessionStart: null, lastActive: Date.now() }); alerted.current = false; toast('Sessão encerrada. Bom descanso!'); };
   useEffect(() => {
-    if (hyper && !alerted.current) { alerted.current = true; notify('Tempus', `Você está há ${Math.floor(sessionMin / 60)}h nisso. Que tal uma pausa?`, 'hiperfoco'); }
+    if (hyper && !alerted.current) { alerted.current = true; notify('Dito', `Você está há ${Math.floor(sessionMin / 60)}h nisso. Que tal uma pausa?`, 'hiperfoco'); }
   }, [hyper]);
 
   // Água no hiperfoco: a cada 45 min de sessão, um lembrete gentil.
   useEffect(() => {
     const bloco = Math.floor(sessionMin / 45);
-    if (running && bloco > 0 && bloco > aguaAvisada.current) { aguaAvisada.current = bloco; notify('Tempus', 'Um gole de água? 💧 Você está focado há um tempo.', 'agua-foco'); toast('💧 Um gole de água?'); }
+    if (running && bloco > 0 && bloco > aguaAvisada.current) { aguaAvisada.current = bloco; notify('Dito', 'Um gole de água? 💧 Você está focado há um tempo.', 'agua-foco'); toast('💧 Um gole de água?'); }
   }, [sessionMin, running]);
 
   const start = () => {
@@ -147,7 +147,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
           <section className={`card col ${hyper ? 'soft' : ''}`} aria-label="Alerta de hiperfoco">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">{hyper ? `Você está há ${Math.floor(sessionMin / 60)}h${String(sessionMin % 60).padStart(2, '0')} nisso` : 'Hiperfoco'}</h2>
-              <Help label="O que é o alerta de hiperfoco?">Quando você fica muito tempo numa coisa só, o Tempus lembra de parar um pouco. Hoje o aviso vem depois de {settings.hyperfocus_min} min. Você muda em Ajustes.</Help>
+              <Help label="O que é o alerta de hiperfoco?">Quando você fica muito tempo numa coisa só, o Dito lembra de parar um pouco. Hoje o aviso vem depois de {settings.hyperfocus_min} min. Você muda em Ajustes.</Help>
             </div>
             {hyper ? (
               <>

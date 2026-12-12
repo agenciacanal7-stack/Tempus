@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-// Mascotes do Tempus. Simples, calmos, sem piscar. Escolha em Ajustes › Personalizar.
+// Mascotes do Dito. Simples, calmos, sem piscar. Escolha em Ajustes › Personalizar.
 export type MascoteId = 'tico' | 'brota' | 'lume' | 'polvo' | 'nenhum';
 export const MASCOTES: { id: MascoteId; nome: string; desc: string }[] = [
   { id: 'tico', nome: 'Tico', desc: 'Uma ampulheta tranquila' },

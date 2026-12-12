@@ -40,7 +40,7 @@ async function fraseCoach(contexto: string, reserva: string) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
       method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Você é o coach pessoal, carinhoso e próximo, de uma pessoa com TDAH e ansiedade, dentro do app Tempus. Escreva UMA notificação curta (até 120 caracteres), em português do Brasil, falando direto com a pessoa (palavras neutras de gênero, sem emoji, sem aspas). Puxe conversa: pergunte como ela está, se travou em algo ou se quer ajuda, usando a situação real abaixo. Nunca cobre nem culpe. Situação: ${contexto}` }] }], generationConfig: { temperature: 1, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } } }),
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Você é o coach pessoal, carinhoso e próximo, de uma pessoa com TDAH e ansiedade, dentro do app Dito. Escreva UMA notificação curta (até 120 caracteres), em português do Brasil, falando direto com a pessoa (palavras neutras de gênero, sem emoji, sem aspas). Puxe conversa: pergunte como ela está, se travou em algo ou se quer ajuda, usando a situação real abaixo. Nunca cobre nem culpe. Situação: ${contexto}` }] }], generationConfig: { temperature: 1, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } } }),
     });
     clearTimeout(t);
     const j = await r.json();
@@ -98,7 +98,7 @@ export default async function handler(req: { headers: Record<string, string | un
         if (c > 0 && falta <= c && falta >= c - 2) {
           const cd = Math.floor(c / 1440), ch = Math.floor((c % 1440) / 60), cm = c % 60;
           const nome = [cd ? `${cd} dia${cd > 1 ? 's' : ''}` : '', ch ? `${ch} h` : '', cm ? `${cm} min` : ''].filter(Boolean).join(' e ');
-          msgs.push({ key: `cont-${t.id}`, title: '⏱️ Contagem começou', body: `Faltam ${nome} para ${t.title}. O tempo está correndo no Tempus.` });
+          msgs.push({ key: `cont-${t.id}`, title: '⏱️ Contagem começou', body: `Faltam ${nome} para ${t.title}. O tempo está correndo no Dito.` });
         }
       }
     }
@@ -123,11 +123,11 @@ export default async function handler(req: { headers: Record<string, string | un
         const d = now.min - toMin(h);
         if (!n.remedio || d < 0 || tomados.has(key)) continue;
         const nome = `${r.nome}${r.dose ? ` (${r.dose})` : ''}`;
-        if (d <= 2) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${nome}. Toque em Tomei no Tempus.`, url: '/#cuidados' });
+        if (d <= 2) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${nome}. Toque em Tomei no Dito.`, url: '/#cuidados' });
         else if (n.remedio_lembrete && d >= intervalo) {
           const k = Math.floor(d / intervalo);
           const atraso = d >= 60 ? `${Math.floor(d / 60)} h${d % 60 ? ` ${d % 60} min` : ''}` : `${d} min`;
-          msgs.push({ key: `remedio2-${key}-${k}`, title: '💊 Ainda falta marcar o remédio', body: `${nome}, das ${h} (${atraso}). Já tomou? Toque em Tomei no Tempus e eu paro de avisar.`, url: '/#cuidados' });
+          msgs.push({ key: `remedio2-${key}-${k}`, title: '💊 Ainda falta marcar o remédio', body: `${nome}, das ${h} (${atraso}). Já tomou? Toque em Tomei no Dito e eu paro de avisar.`, url: '/#cuidados' });
         }
       }
     }

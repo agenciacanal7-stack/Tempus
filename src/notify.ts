@@ -1,4 +1,4 @@
-// Notificações enquanto o Tempus está aberto (em qualquer aba ou janela).
+// Notificações enquanto o Dito está aberto (em qualquer aba ou janela).
 // As notificações com o app fechado chegam na versão 1.1, enviadas pelo servidor.
 import { isDesktop, desktopNotify } from './desktop';
 import { isIOSApp, iosNotify, permissaoIOS, agendadoNoIOS } from './ios';

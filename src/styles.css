@@ -11,6 +11,10 @@ h1, h2, h3 { margin: 0; }
 .app { display: flex; min-height: 100vh; }
 .side { width: 230px; flex-shrink: 0; background: var(--side); padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 22px; font-size: 22px; font-weight: 800; }
+.brand-logo { height: 34px; width: auto; display: block; }
+.logo-escuro { display: none; }
+[data-modo="escuro"] .logo-claro { display: none; }
+[data-modo="escuro"] .logo-escuro { display: block; }
 .nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; font-weight: 600; color: var(--muted); background: none; border: 0; text-align: left; width: 100%; font-size: 16px; }
 .nav.on { background: var(--soft); color: var(--text); font-weight: 800; }
 .main { flex: 1; min-width: 0; padding: 28px 44px 120px; display: flex; flex-direction: column; gap: 22px; max-width: 1180px; margin: 0 auto; width: 100%; }

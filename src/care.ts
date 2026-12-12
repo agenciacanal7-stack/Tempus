@@ -34,8 +34,8 @@ export function useCare() {
 
   useEffect(() => {
     if (pushOn()) return;
-    if (pending && pending.kind !== 'agua' && once(pending.kind)) notify('Tempus', pending.text, pending.kind);
-    if (pending?.kind === 'agua' && once(`agua-${Math.floor(Date.now() / (settings.water_every_min * 60000 || 1))}`)) notify('Tempus', pending.text, 'agua');
+    if (pending && pending.kind !== 'agua' && once(pending.kind)) notify('Dito', pending.text, pending.kind);
+    if (pending?.kind === 'agua' && once(`agua-${Math.floor(Date.now() / (settings.water_every_min * 60000 || 1))}`)) notify('Dito', pending.text, 'agua');
   }, [pending?.kind, tick]);
 
   const done = async () => {

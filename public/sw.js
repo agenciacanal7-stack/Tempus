@@ -1,5 +1,5 @@
-// Service worker do Tempus: guarda o app para abrir sem internet e mostra notificações.
-const CACHE = 'tempus-v4';
+// Service worker do Dito: guarda o app para abrir sem internet e mostra notificações.
+const CACHE = 'dito-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/index.html', '/manifest.webmanifest', '/icon-192.png'])));
@@ -29,11 +29,11 @@ self.addEventListener('fetch', (event) => {
 
 // Notificações enviadas pelo servidor (versão 1.1).
 self.addEventListener('push', (event) => {
-  let data = { title: 'Tempus', body: '' };
+  let data = { title: 'Dito', body: '' };
   try { data = event.data.json(); } catch (e) { if (event.data) data.body = event.data.text(); }
   // Fica na tela até a pessoa tocar (requireInteraction) e avisa de novo mesmo com a mesma etiqueta.
   const opcoes = { body: data.body, icon: '/icon-192.png', badge: '/icon-192.png', tag: data.tag || 'tempus-' + Date.now(), renotify: true, requireInteraction: data.fixa !== false, silent: data.som === false, vibrate: [120, 60, 120], timestamp: Date.now(), data };
-  event.waitUntil(self.registration.showNotification(data.title || 'Tempus', opcoes));
+  event.waitUntil(self.registration.showNotification(data.title || 'Dito', opcoes));
 });
 
 self.addEventListener('notificationclick', (event) => {

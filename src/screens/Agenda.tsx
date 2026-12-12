@@ -203,7 +203,7 @@ function Aniversarios({ lista, apagar }: { lista: { id: string; dados: Aniversar
         </form>
       )}
       {lista.length > 3 && <input className="input" placeholder="Procurar por nome ou mês" value={busca} onChange={(e) => setBusca(e.target.value)} />}
-      {!lista.length && <Vazio desenho="sol" titulo="Nenhum aniversário ainda." texto="Guarde os aniversários de quem você ama. O Tempus lembra." />}
+      {!lista.length && <Vazio desenho="sol" titulo="Nenhum aniversário ainda." texto="Guarde os aniversários de quem você ama. O Dito lembra." />}
       <div className="anivs">
         {filtrados.map((a) => { const f = faltam(a.dados.dia); const dt = proximo(a.dados.dia); return (
           <div key={a.id} className={`aniv ${f === 0 ? 'hoje' : ''}`}>

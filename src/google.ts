@@ -42,12 +42,12 @@ function localParts(iso: string) {
   return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` };
 }
 
-// Eventos de todas as agendas marcadas no Google, menos a do próprio Tempus.
+// Eventos de todas as agendas marcadas no Google, menos a do próprio Dito.
 export async function listEvents(from: Date, days: number, tempusCalendarId: string | null): Promise<GEvent[]> {
   const start = new Date(from); start.setHours(0, 0, 0, 0);
   const end = new Date(start); end.setDate(end.getDate() + days);
   const cals = await g('/users/me/calendarList?minAccessRole=reader');
-  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== tempusCalendarId && (c as { summary?: string }).summary !== 'Tempus');
+  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== tempusCalendarId && (c as { summary?: string }).summary !== 'Tempus' && (c as { summary?: string }).summary !== 'Dito');
   const out: GEvent[] = [];
   await Promise.all(items.map(async (c: { id: string; summary: string }) => {
     const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
@@ -64,18 +64,18 @@ export async function listEvents(from: Date, days: number, tempusCalendarId: str
   return out.sort((a, b) => (a.date + (a.time || '00:00')).localeCompare(b.date + (b.time || '00:00')));
 }
 
-// Cria (uma vez) a agenda "Tempus" no Google, onde ficam as tarefas com horário.
+// Cria (uma vez) a agenda "Dito" no Google, onde ficam as tarefas com horário.
 export async function ensureCalendar(): Promise<string> {
   const { data } = await supabase.from('google_tokens').select('calendar_id').maybeSingle();
   if (data?.calendar_id) return data.calendar_id;
-  // Se a agenda "Tempus" já existe no Google, reaproveita em vez de criar outra.
+  // Se a agenda "Dito" já existe no Google, reaproveita em vez de criar outra.
   const lista = await g('/users/me/calendarList?minAccessRole=owner');
-  const existente = (lista.items || []).find((c: { summary?: string }) => c.summary === 'Tempus');
+  const existente = (lista.items || []).find((c: { summary?: string }) => (c.summary === 'Dito' || c.summary === 'Tempus'));
   if (existente) {
     await supabase.from('google_tokens').update({ calendar_id: existente.id }).not('user_id', 'is', null);
     return existente.id;
   }
-  const cal = await g('/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Tempus', timeZone: tz() }) });
+  const cal = await g('/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Dito', timeZone: tz() }) });
   await supabase.from('google_tokens').update({ calendar_id: cal.id }).not('user_id', 'is', null);
   return cal.id;
 }
@@ -94,7 +94,7 @@ export async function syncTask(task: Task, deleted = false): Promise<string | nu
   const endTime = endMin >= 24 * 60 ? '23:59' : `${p(Math.floor(endMin / 60))}:${p(endMin % 60)}`;
   const body = {
     summary: `${task.done_at ? '✓ ' : ''}${task.title}`,
-    description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Tempus',
+    description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Dito',
     start: { dateTime: `${task.due_date}T${task.due_time.slice(0, 5)}:00`, timeZone: tz() },
     end: { dateTime: `${task.due_date}T${endTime}:00`, timeZone: tz() },
   };
@@ -106,13 +106,13 @@ export async function syncTask(task: Task, deleted = false): Promise<string | nu
   return ev.id;
 }
 
-// Aniversário: evento de dia inteiro que se repete todo ano, no calendário do Tempus.
+// Aniversário: evento de dia inteiro que se repete todo ano, no calendário do Dito.
 export async function criarAniversarioGoogle(nome: string, data: string): Promise<string | null> {
   const cal = await ensureCalendar();
   const fim = new Date(data + 'T12:00'); fim.setDate(fim.getDate() + 1);
   const p = (n: number) => String(n).padStart(2, '0');
   const ev = await g(`/calendars/${encodeURIComponent(cal)}/events`, { method: 'POST', body: JSON.stringify({
-    summary: `🎂 Aniversário de ${nome}`, description: 'Criado pelo Tempus',
+    summary: `🎂 Aniversário de ${nome}`, description: 'Criado pelo Dito',
     start: { date: data }, end: { date: `${fim.getFullYear()}-${p(fim.getMonth() + 1)}-${p(fim.getDate())}` },
     recurrence: ['RRULE:FREQ=YEARLY'], transparency: 'transparent',
     reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },

@@ -1,11 +1,11 @@
-# Tempus — regras para a IA (carregadas automaticamente)
+# Dito (antes Tempus) — regras para a IA (carregadas automaticamente)
 
 > **Antes de qualquer coisa:** leia inteiro o arquivo de memória do projeto
 > `TEMPUS-MEMORIA-COMPLETA.md` (recurso do projeto, em `/home/antigravity/upload/`).
 > Ele é a **memória principal**. Este arquivo é só o resumo obrigatório.
 
 ## Como falar com o dono (Micael)
-- Chamar de **Micael** (com C). App se chama **Tempus** (com U).
+- Chamar de **Micael** (com C). App se chama **Dito** (antes Tempus).
 - Sempre **português do Brasil**, direto, listas curtas.
 - **Fazer por ele** sempre que possível. Quando precisar dele: passo a passo numerado,
   uma ação por linha, dizendo onde clicar e o que copiar, com link direto.

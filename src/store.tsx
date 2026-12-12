@@ -234,7 +234,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null });
   }, []);
 
-  // Leva tarefas com horário para a agenda "Tempus" no Google.
+  // Leva tarefas com horário para a agenda "Dito" no Google.
   const pushToGoogle = useCallback(async (t: Task, deleted = false) => {
     if (!google.connected) return;
     if (!t.due_time && !t.gcal_event_id) return;

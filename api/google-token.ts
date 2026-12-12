@@ -8,7 +8,7 @@ export default async function handler(req: { headers: Record<string, string | un
   const jwt = (req.headers.authorization || '').replace('Bearer ', '');
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(jwt);
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
+  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
   const { data: tok } = await db.from('google_tokens').select('refresh_token').eq('user_id', u.user.id).maybeSingle();
   if (!tok?.refresh_token) return res.status(404).json({ erro: 'Google Agenda não conectado.' });
   const r = await fetch('https://oauth2.googleapis.com/token', {

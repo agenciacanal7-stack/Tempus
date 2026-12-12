@@ -9,7 +9,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>pt-BR</string>
 	<key>CFBundleDisplayName</key>
-        <string>Tempus</string>
+        <string>Dito</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -38,9 +38,9 @@
 		<string>arm64</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>O Tempus usa o microfone para você ditar tarefas por voz.</string>
+	<string>O Dito usa o microfone para você ditar tarefas por voz.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>O Tempus transforma sua fala em texto para criar tarefas.</string>
+	<string>O Dito transforma sua fala em texto para criar tarefas.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

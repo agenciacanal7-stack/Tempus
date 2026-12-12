@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Tempus",
+    "title": "Dito",
     "version": "1.0.0",
-    "description": "Cria e lista tarefas no Tempus, o app de tarefas do Micael."
+    "description": "Cria e lista tarefas no Dito, o app de tarefas do Micael."
   },
   "servers": [
     {

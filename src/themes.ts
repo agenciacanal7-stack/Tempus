@@ -57,6 +57,7 @@ export const PALETTES: Record<ThemeId, Record<Mode, Palette>> = {
 export function applyTheme(theme: ThemeId, mode: Mode) {
   const p = (PALETTES[theme] || PALETTES.sereno)[mode];
   document.documentElement.dataset.tema = theme;
+  document.documentElement.dataset.modo = mode;
   const root = document.documentElement;
   Object.entries(p).forEach(([k, v]) => root.style.setProperty(`--${k}`, v));
   const meta = document.querySelector('meta[name="theme-color"]');

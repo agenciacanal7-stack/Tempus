@@ -1,4 +1,4 @@
-// Sons do Tempus, todos gerados na hora (sem arquivos): curtos ao concluir e ambientes para o foco.
+// Sons do Dito, todos gerados na hora (sem arquivos): curtos ao concluir e ambientes para o foco.
 
 export type SomConcluir = 'gota' | 'passaro' | 'sino' | 'ding';
 export type Ambiente = 'chuva' | 'cafe' | 'marrom' | 'lareira';

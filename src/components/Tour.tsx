@@ -24,7 +24,7 @@ export function Tour({ go }: { go: (s: string) => void }) {
   const fim = () => { localStorage.setItem('tempus.tour', '1'); setI(null); go('agora'); };
   const ir = (n: number) => { if (n >= PASSOS.length) return fim(); setI(n); go(PASSOS[n].tela); };
   return createPortal(
-    <div className="tour" role="dialog" aria-label="Conhecendo o Tempus">
+    <div className="tour" role="dialog" aria-label="Conhecendo o Dito">
       <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
         {mascote !== 'nenhum' && <MascoteSVG id={mascote} size={52} />}
         <div className="grow col" style={{ gap: 6 }}>

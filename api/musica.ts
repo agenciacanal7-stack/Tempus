@@ -38,7 +38,7 @@ export default async function handler(req: Req, res: Res) {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
   const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY || '', { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
+  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
   const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { links?: string[] };
   const links = (b?.links || []).map(String).filter(Boolean).slice(0, 15);
 

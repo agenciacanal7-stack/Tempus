@@ -1,4 +1,4 @@
-// Porta das IAs: Claude e ChatGPT criam, listam e concluem tarefas no Tempus.
+// Porta das IAs: Claude e ChatGPT criam, listam e concluem tarefas no Dito.
 // - /api/mcp      → servidor MCP (Claude, ChatGPT conectores)
 // - /api/tarefas  → API simples (ChatGPT GPT com Ações)
 // A chave pessoal vem em ?k=..., ou no cabeçalho Authorization: Bearer ...
@@ -42,16 +42,16 @@ async function entenderTexto(texto: string): Promise<{ itens: NovaTarefa[] | nul
     subtarefas: { type: 'ARRAY', items: { type: 'STRING' } },
     tags: { type: 'ARRAY', items: { type: 'STRING' } }, notas: { type: 'STRING', description: 'Resumo curto do que a pessoa falou sobre o assunto, ou vazio.' },
   }, required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'subtarefas', 'tags', 'notas'] } };
-  const prompt = `Você organiza as tarefas do Micael no app Tempus. Agora é ${agora} (hoje = ${hojeSP()}), fuso de Brasília.
+  const prompt = `Você organiza as tarefas do Micael no app Dito. Agora é ${agora} (hoje = ${hojeSP()}), fuso de Brasília.
 Ele ditou pela Siri (reconhecimento de voz, pode vir sem pontuação e com erros): "${texto.slice(0, 4000)}"
-Entenda e transforme em itens do Tempus:
+Entenda e transforme em itens do Dito:
 1) Descubra o ASSUNTO. Se for um assunto só (mesmo que a fala seja longa), crie UM item: título curto que resume o assunto (não copie a frase inteira), "notas" com um resumo de 1 a 2 frases do que ele falou, e "subtarefas" com os passos/partes que ele citou (até 6, curtas, começando com verbo). Só crie mais de um item se ele falou de assuntos realmente diferentes.
 2) data: AAAA-MM-DD se ele falou um dia (hoje, amanhã, depois de amanhã, sexta, dia 20, semana que vem = próxima segunda). Dia da semana = a próxima ocorrência. Se não falou dia mas falou hora, use hoje (ou amanhã se a hora já passou). Se não falou nada, vazio.
 3) hora: HH:MM 24h se falou ("3 da tarde" = 15:00, "8 da noite" = 20:00, "meio-dia" = 12:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). Senão vazio. Nunca invente.
 4) prioridade, analisando o conteúdo: essencial = urgente, prazo hoje/amanhã, dinheiro/saúde/cliente esperando, ou ele disse que é prioridade; importante = conta muito mas tem folga; normal = rotina; pode_esperar = sem pressa, "quando der", ideia.
 5) tipo: compromisso = hora marcada com alguém ou num lugar (reunião, consulta); nota = ideia ou informação sem ação; senão tarefa.
 6) "todo dia" = diario; "dias úteis" = dias_uteis; "toda semana" = semanal; senão nao. duracao_min se ele falou, senão 0. 1 ou 2 tags curtas minúsculas (trabalho, casa, saúde, finanças, estudo, pessoal, nome do cliente/projeto).
-7) Corrija palavras mal reconhecidas ("tempos" = Tempus). Tire muletas ("tá", "né", "aí").`;
+7) Corrija palavras mal reconhecidas ("tempos" = Dito). Tire muletas ("tá", "né", "aí").`;
   const chamar = (extra: Record<string, unknown>) => fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema, ...extra } }),
@@ -169,8 +169,8 @@ const TAREFA_SCHEMA = {
 function tools() {
   const quando = `Hoje é ${diaSemanaSP()} (${hojeSP()}), fuso de Brasília.`;
   return [
-    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Tempus, o app de tarefas do Micael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando} Converta datas relativas ("sexta", "dia 20") para AAAA-MM-DD. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com folgas (ela tem TDAH: dias leves, coisas difíceis de manhã).`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
-    { name: 'listar_tarefas', description: `Lista as tarefas abertas do Tempus. ${quando}`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
+    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Dito, o app de tarefas do Micael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando} Converta datas relativas ("sexta", "dia 20") para AAAA-MM-DD. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com folgas (ela tem TDAH: dias leves, coisas difíceis de manhã).`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
+    { name: 'listar_tarefas', description: `Lista as tarefas abertas do Dito. ${quando}`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
     { name: 'concluir_tarefa', description: 'Marca uma tarefa como feita (use o id de listar_tarefas).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   ];
 }
@@ -186,7 +186,7 @@ async function mcp(db: SupabaseClient, uid: string, msg: { jsonrpc: string; id?:
       return ok({
         protocolVersion: (msg.params?.protocolVersion as string) || '2025-06-18',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'tempus', title: 'Tempus', version: '1.0.0' },
+        serverInfo: { name: 'tempus', title: 'Dito', version: '1.0.0' },
         instructions: 'Use criar_tarefas sempre que a pessoa pedir para anotar, lembrar, agendar ou organizar tarefas. Responda em português.',
       });
     case 'ping':
@@ -200,7 +200,7 @@ async function mcp(db: SupabaseClient, uid: string, msg: { jsonrpc: string; id?:
         if (name === 'criar_tarefas') {
           const lista = Array.isArray(args.tarefas) ? (args.tarefas as NovaTarefa[]) : [args as NovaTarefa];
           const feitas = await criar(db, uid, lista);
-          return texto(`Criei ${feitas.length} tarefa(s) no Tempus:\n${feitas.map(fmt).join('\n')}`);
+          return texto(`Criei ${feitas.length} tarefa(s) no Dito:\n${feitas.map(fmt).join('\n')}`);
         }
         if (name === 'listar_tarefas') {
           const l = await listar(db, uid, String(args.periodo || 'hoje'));
@@ -236,7 +236,7 @@ export default async function handler(req: Req, res: Res) {
   const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   if (!sbUrl || !sbKey) return res.status(500).json({ erro: 'Servidor sem configuração.' });
-  if (!key || key.length < 20) return res.status(401).json({ erro: 'Falta a chave do Tempus (veja Ajustes › Conectar IAs).' });
+  if (!key || key.length < 20) return res.status(401).json({ erro: 'Falta a chave do Dito (veja Ajustes › Conectar IAs).' });
   const db = createClient(sbUrl, sbKey, { auth: { persistSession: false } });
   const { data: row } = await db.from('ai_keys').select('user_id').eq('key', key).maybeSingle();
   if (!row) return res.status(401).json({ erro: 'Chave inválida. Gere uma nova em Ajustes › Conectar IAs.' });
@@ -266,7 +266,7 @@ export default async function handler(req: Req, res: Res) {
       let ia: string | undefined;
       if (ehTextoCru(lista)) { const r = await entenderTexto(String(lista[0].titulo || lista[0].title)); if (r.itens) { lista = r.itens; ia = 'ok'; } else ia = r.erro; }
       const feitas = await criar(db, uid, lista);
-      return res.status(200).json({ criadas: feitas.length, tarefas: feitas, ia, mensagem: `Anotado no Tempus: ${feitas.map(resumo).join('; ')}` });
+      return res.status(200).json({ criadas: feitas.length, tarefas: feitas, ia, mensagem: `Anotado no Dito: ${feitas.map(resumo).join('; ')}` });
     }
     return res.status(405).json({ erro: 'Use GET ou POST.' });
   } catch (e) {

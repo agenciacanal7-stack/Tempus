@@ -118,7 +118,7 @@ export function trayText(tasks: Task[], next: Task | null, contagem?: Contagem |
     return { title: ` ⏱ ${relogio(contagem.falta)} · ${short(contagem.task.title, 18)}`, tooltip: `Faltam ${relogio(contagem.falta)} para ${contagem.task.title}` };
   }
   if (next) return { title: ` ${short(next.title)}`, tooltip: `Próxima: ${next.title}` };
-  return { title: '', tooltip: 'Tempus' };
+  return { title: '', tooltip: 'Dito' };
 }
 
 // Ações do menu do ícone (Abrir, Foco, Nova tarefa).

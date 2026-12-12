@@ -153,7 +153,7 @@ export function App() {
   return (
     <div className="app">
       <nav className="side" aria-label="Menu">
-        <div className="brand"><Icon name="logo" size={28} color="var(--primary)" />Tempus</div>
+        <div className="brand"><img className="brand-logo logo-claro" src="/logo-claro.png" alt="Dito" /><img className="brand-logo logo-escuro" src="/logo-escuro.png" alt="Dito" /></div>
         <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />Buscar<kbd>⌘K</kbd></button>
         <div className="side-scroll">
           <div className="nav-grupo">
@@ -215,7 +215,7 @@ export function App() {
         {s === 'rotinas' && <Rotinas />}
         {s === 'mais' && (
           <>
-            <div className="row" style={{ gap: 10 }}><h1 className="title grow">Tudo do Tempus</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> Buscar</button></div>
+            <div className="row" style={{ gap: 10 }}><h1 className="title grow">Tudo do Dito</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> Buscar</button></div>
             {(Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
               const xs = TELAS.filter((t) => t.grupo === g);
               if (!xs.length) return null;

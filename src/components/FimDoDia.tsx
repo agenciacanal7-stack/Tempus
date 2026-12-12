@@ -28,7 +28,7 @@ export const REACOES = [
 type Reacao = { data: string; frase: string; e: string };
 export const lerReacoes = (): Reacao[] => { try { return JSON.parse(localStorage.getItem('tempus.reacoes') || '[]'); } catch { return []; } };
 const RESPOSTAS: Record<string, string[]> = {
-  '🙏': ['Amém! Recebi. Vou trazer mais fé nas próximas mensagens.', 'Amém. Guardei isso no coração do Tempus.', 'Recebido com fé. Deus no comando do seu caminho.'],
+  '🙏': ['Amém! Recebi. Vou trazer mais fé nas próximas mensagens.', 'Amém. Guardei isso no coração do Dito.', 'Recebido com fé. Deus no comando do seu caminho.'],
   '❤️': ['Que bom que tocou você. Guardei isso.', 'Recebi seu carinho. Vou lembrar do que te faz bem.', 'Anotado: isso fez bem para você.'],
   '😢': ['Recebi. Sinto muito pelo peso de hoje. Amanhã venho com mais carinho.', 'Entendi, o dia foi difícil. Vou pegar mais leve com você.', 'Recebi. Você não está sozinho(a) nessa. Respira, amanhã é novo.'],
   '🤩': ['Que alegria! Guardei essa energia boa.', 'Recebi! Vamos manter esse ritmo bonito.', 'Anotado: dia de vitória. Vou lembrar disso.'],

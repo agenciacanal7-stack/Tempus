@@ -89,5 +89,5 @@ export function Mic({ onText, onFinal, autoStart = false }: { onText: (t: string
 }
 
 function alertMic() {
-  toast('Libere o microfone para o Tempus nos ajustes do sistema.');
+  toast('Libere o microfone para o Dito nos ajustes do sistema.');
 }

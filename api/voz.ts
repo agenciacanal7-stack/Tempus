@@ -24,7 +24,7 @@ export default async function handler(req: Req, res: Res) {
   if (!gkey) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY.' });
   const db = createClient(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '', process.env.SUPABASE_SERVICE_ROLE_KEY || '', { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Tempus.' });
+  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
 
   const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; voz?: string; estilo?: string };
   const texto = String(b?.texto || '').slice(0, 2500);

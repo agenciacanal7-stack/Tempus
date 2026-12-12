@@ -44,11 +44,11 @@ jobs:
           strings $A/App | grep -q LocalNotificationsPlugin
           test -d $A/PlugIns/ContagemWidget.appex
           /usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' $A/Info.plist
-          zip -qry "Tempus_${VERSAO}.ipa" Payload
+          zip -qry "Dito_${VERSAO}.ipa" Payload
           ls -la *.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: Tempus-iPhone
+          name: Dito-iPhone
           path: mobile/ios/App/*.ipa
       - name: Publicar release
         if: github.ref == 'refs/heads/main'
@@ -58,8 +58,8 @@ jobs:
         run: |
           TAG="ios-v${VERSAO}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "Tempus_${VERSAO}.ipa" --clobber
+            gh release upload "$TAG" "Dito_${VERSAO}.ipa" --clobber
           else
-            gh release create "$TAG" "Tempus_${VERSAO}.ipa" --title "Tempus para iPhone v${VERSAO}" \
+            gh release create "$TAG" "Dito_${VERSAO}.ipa" --title "Dito para iPhone v${VERSAO}" \
               --notes "Instale pelo AltStore: no iPhone, abra o AltStore, aba My Apps, toque em + e escolha este arquivo .ipa."
           fi

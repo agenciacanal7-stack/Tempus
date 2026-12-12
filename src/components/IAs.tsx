@@ -47,7 +47,7 @@ export function IAs() {
     <section className="card col">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow">Conectar IAs</h2>
-        <Help label="Como as IAs entram no Tempus?">
+        <Help label="Como as IAs entram no Dito?">
           Você fala com o Claude ou o ChatGPT do seu jeito ("anota pra mim: ligar pro banco sexta às 10h e pagar a luz amanhã") e eles criam as tarefas aqui. Elas aparecem no site, no Mac e no iPhone, com a marca "✦ pela IA". As que têm horário também vão para o Google Agenda. A chave é só sua: não mostre para ninguém.
         </Help>
       </div>
@@ -71,8 +71,8 @@ export function IAs() {
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
                 <li>No Claude (site ou app), abra <b>Configurações › Conectores</b>.</li>
                 <li>Clique em <b>Adicionar conector personalizado</b>.</li>
-                <li>Nome: <b>Tempus</b>. Cole o link abaixo e clique em <b>Adicionar</b>.</li>
-                <li>Numa conversa, peça: "anota no Tempus: …".</li>
+                <li>Nome: <b>Dito</b>. Cole o link abaixo e clique em <b>Adicionar</b>.</li>
+                <li>Numa conversa, peça: "anota no Dito: …".</li>
               </ol>
               <Copiar label="Link do conector (MCP)" value={mcpUrl} />
             </div>
@@ -85,7 +85,7 @@ export function IAs() {
               <div className="small" style={{ marginTop: 6 }}><b>Jeito 2 (GPT próprio, funciona no Plus):</b></div>
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
                 <li>Em chatgpt.com, vá em <b>Explorar GPTs › Criar</b> › aba <b>Configurar</b>.</li>
-                <li>Nome: <b>Tempus</b>. Em Instruções, cole: "Quando eu pedir para anotar ou agendar algo, use criarTarefas. Fale em português."</li>
+                <li>Nome: <b>Dito</b>. Em Instruções, cole: "Quando eu pedir para anotar ou agendar algo, use criarTarefas. Fale em português."</li>
                 <li>Em <b>Ações › Criar nova ação › Importar de URL</b>, cole o link do esquema abaixo.</li>
                 <li>Em <b>Autenticação</b>: Chave de API › Bearer › cole a sua chave.</li>
                 <li>Salve como <b>Somente eu</b>.</li>
@@ -97,15 +97,15 @@ export function IAs() {
 
           {aba === 'siri' && (
             <div className="col" style={{ gap: 10 }}>
-              <div className="small">Diga só <b>"E aí Siri, Tempus"</b> ou toque duas vezes nas costas do iPhone, e fale a tarefa. Ela cai na sua caixa de entrada. Monte uma vez no app <b>Atalhos</b> do iPhone:</div>
+              <div className="small">Diga só <b>"E aí Siri, Dito"</b> ou toque duas vezes nas costas do iPhone, e fale a tarefa. Ela cai na sua caixa de entrada. Monte uma vez no app <b>Atalhos</b> do iPhone:</div>
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-                <li>Abra <b>Atalhos</b> › <b>+</b> (novo atalho). Dê o nome <b>Tempus</b> (é o que você vai falar para a Siri). Não use "anota" nem "lembra" no nome: a Siri manda essas palavras para as Notas e os Lembretes dela.</li>
+                <li>Abra <b>Atalhos</b> › <b>+</b> (novo atalho). Dê o nome <b>Dito</b> (é o que você vai falar para a Siri). Não use "anota" nem "lembra" no nome: a Siri manda essas palavras para as Notas e os Lembretes dela.</li>
                 <li>Adicione a ação <b>Ditar Texto</b> (idioma: Português do Brasil).</li>
                 <li>Adicione <b>Obter Conteúdo do URL</b>. Cole o link abaixo no URL.</li>
                 <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Requisição <b>JSON</b>, adicione o campo de texto <b>titulo</b> com o valor <b>Texto Ditado</b>.</li>
-                <li>(Opcional) Adicione <b>Mostrar Notificação</b> com "Anotado no Tempus ✓".</li>
-                <li>Sem falar com a Siri: <b>Ajustes</b> › <b>Acessibilidade</b> › <b>Toque</b> › <b>Tocar Atrás</b> › <b>Toque Duplo</b> › escolha o atalho <b>Tempus</b>. Aí é só dar duas batidinhas nas costas do iPhone.</li>
-                <li>Pronto. Teste falando: "E aí Siri, Tempus".</li>
+                <li>(Opcional) Adicione <b>Mostrar Notificação</b> com "Anotado no Dito ✓".</li>
+                <li>Sem falar com a Siri: <b>Ajustes</b> › <b>Acessibilidade</b> › <b>Toque</b> › <b>Tocar Atrás</b> › <b>Toque Duplo</b> › escolha o atalho <b>Dito</b>. Aí é só dar duas batidinhas nas costas do iPhone.</li>
+                <li>Pronto. Teste falando: "E aí Siri, Dito".</li>
               </ol>
               <Copiar label="Link para o atalho" value={`${BASE}/api/tarefas?k=${key}`} />
             </div>
@@ -113,7 +113,7 @@ export function IAs() {
 
           {aba === 'gemini' && (
             <div className="small" style={{ lineHeight: 1.7 }}>
-              O Gemini não aceita conectores próprios, mas ele mexe no seu <b>Google Agenda</b>. Então é só pedir: "Gemini, coloca na minha agenda ligar pro banco sexta às 10h". O evento aparece no Tempus (Hoje e Agenda) em poucos minutos, porque o Google Agenda já está conectado.
+              O Gemini não aceita conectores próprios, mas ele mexe no seu <b>Google Agenda</b>. Então é só pedir: "Gemini, coloca na minha agenda ligar pro banco sexta às 10h". O evento aparece no Dito (Hoje e Agenda) em poucos minutos, porque o Google Agenda já está conectado.
             </div>
           )}
 

@@ -21,7 +21,7 @@ export function AjustesAgua() {
   const sugerida = metaSugerida({ ...prefs.agua, peso: Number(peso) || 0 });
   return (
     <section className="card col">
-      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">Escolha onde você bebe (copo ou garrafa) e a meta do dia. O Tempus avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
+      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">Escolha onde você bebe (copo ou garrafa) e a meta do dia. O Dito avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
       <b>Onde você bebe</b>
       <div className="segmentos recipientes">
         {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => saveSettings({ agua_copo_ml: x.ml })}><Ic e={x.icone} /> {x.nome}</button>)}
@@ -105,13 +105,13 @@ export function AjustesAvisos() {
         </div>
         <span className="small muted">Toque para ouvir e escolher. São sons suaves, mas que chamam atenção.</span>
         <Interruptor on={n.fixa} mudar={(v) => salvar({ fixa: v })} nome="Ficar na tela até eu tocar" desc="O aviso não some sozinho do canto da tela." />
-        <Interruptor on={n.pular} mudar={(v) => salvar({ pular: v })} nome="Ícone do Tempus pulando no Mac" desc="O ícone no Dock pula até você abrir o aviso." />
+        <Interruptor on={n.pular} mudar={(v) => salvar({ pular: v })} nome="Ícone do Dito pulando no Mac" desc="O ícone no Dock pula até você abrir o aviso." />
         <details className="notif-guia">
           <summary>Passar pelo Não Perturbe e deixar o aviso fixo</summary>
           <ol>
-            <li><b>Mac:</b> Ajustes do Sistema › Notificações › Tempus: permitir e escolher o estilo <b>Persistente</b> (ou Alertas). Faça o mesmo com o Google Chrome, se usar o site.</li>
-            <li><b>Mac:</b> Ajustes do Sistema › Foco › Não Perturbe › Apps permitidos: adicione o <b>Tempus</b>.</li>
-            <li><b>iPhone:</b> Ajustes › Foco › Não Perturbe › Apps: adicione o <b>Tempus</b>. Em Ajustes › Notificações › Tempus, deixe o estilo <b>Persistente</b>.</li>
+            <li><b>Mac:</b> Ajustes do Sistema › Notificações › Dito: permitir e escolher o estilo <b>Persistente</b> (ou Alertas). Faça o mesmo com o Google Chrome, se usar o site.</li>
+            <li><b>Mac:</b> Ajustes do Sistema › Foco › Não Perturbe › Apps permitidos: adicione o <b>Dito</b>.</li>
+            <li><b>iPhone:</b> Ajustes › Foco › Não Perturbe › Apps: adicione o <b>Dito</b>. Em Ajustes › Notificações › Dito, deixe o estilo <b>Persistente</b>.</li>
           </ol>
         </details>
       </section>

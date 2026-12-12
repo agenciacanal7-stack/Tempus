@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>O Tempus usa o microfone para você ditar tarefas e conversar com a IA.</string>
+  <string>O Dito usa o microfone para você ditar tarefas e conversar com a IA.</string>
   <key>NSAppSleepDisabled</key>
   <true/>
 </dict>
