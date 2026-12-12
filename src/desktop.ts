@@ -112,3 +112,19 @@ export function onTrayAction(cb: (action: string) => void) {
   t.event.listen('tray-action', (e) => cb(String(e.payload))).then((f) => { off = f; });
   return () => { if (off) off(); };
 }
+
+// Atualização do app de Mac (só existe da versão 1.3.0 em diante; antes, o comando falha e nada aparece).
+export type InfoAtualizacao = { atual: string; nova: string | null; instalando: boolean };
+export async function checarAtualizacao(): Promise<InfoAtualizacao | null> {
+  if (!isDesktop()) return null;
+  try { return await call<InfoAtualizacao>('checar_atualizacao'); } catch { return null; }
+}
+export function instalarAtualizacao(): Promise<unknown> { return call('instalar_atualizacao'); }
+export function ouvirDesktop<P>(evento: string, cb: (p: P) => void) {
+  const t = T();
+  if (!t) return () => {};
+  let off: (() => void) | null = null;
+  let vivo = true;
+  t.event.listen(evento, (e) => cb(e.payload as P)).then((f) => { if (vivo) off = f; else f(); });
+  return () => { vivo = false; if (off) off(); };
+}

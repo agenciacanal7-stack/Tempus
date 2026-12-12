@@ -34,6 +34,7 @@ import { Gaveta } from './screens/Gaveta';
 import { Sonhos } from './screens/Sonhos';
 import { Visoes } from './screens/Visoes';
 import { Rotinas } from './screens/Rotinas';
+import { AtualizacaoMac } from './components/AtualizacaoMac';
 import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta } from './desktop';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
@@ -226,6 +227,7 @@ export function App() {
         <Ansiedade />
         <Tour go={go} />
       </Protecao>
+      <AtualizacaoMac />
       <Confetti />
       <Toaster />
     </div>

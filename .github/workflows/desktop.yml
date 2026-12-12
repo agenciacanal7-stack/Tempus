@@ -26,8 +26,12 @@ jobs:
       - run: npm install
         working-directory: desktop
       - uses: tauri-apps/tauri-action@v0
+        id: build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Chave que assina as atualizações (o app só instala o que vier assinado por ela).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
           tagName: mac-v__VERSION__
@@ -35,3 +39,18 @@ jobs:
           releaseBody: 'Baixe o arquivo .dmg abaixo, abra e arraste o Tempus para a pasta Aplicativos.'
           releaseDraft: false
           args: --target universal-apple-darwin
+      # O app procura atualização sempre no mesmo endereço: o latest.json do release fixo "mac-atualizacao".
+      - name: Avisa os apps instalados da versão nova
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: mac-v${{ steps.build.outputs.appVersion }}
+        run: |
+          mkdir -p /tmp/upd
+          gh release download "$TAG" --repo "$REPO" -p latest.json -D /tmp/upd --clobber
+          cat /tmp/upd/latest.json
+          gh release view mac-atualizacao --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create mac-atualizacao --repo "$REPO" --latest=false \
+              --title "Tempus para Mac – atualização automática" \
+              --notes "Arquivo que o app de Mac lê para saber se há versão nova. Não precisa baixar nada daqui."
+          gh release upload mac-atualizacao /tmp/upd/latest.json --repo "$REPO" --clobber

@@ -24,6 +24,8 @@
     "allow-set-device",
     "allow-get-device",
     "allow-save-session",
-    "allow-load-session"
+    "allow-load-session",
+    "allow-checar-atualizacao",
+    "allow-instalar-atualizacao"
   ]
 }

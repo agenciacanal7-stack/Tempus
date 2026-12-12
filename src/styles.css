@@ -930,3 +930,10 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 @media (max-width: 640px) { .notif-grupos { grid-template-columns: 1fr; } }
 .notif-grupo .notif-linha > label { flex: 1 1 100%; }
 .notif-grupo .notif-linha > :not(label) { margin-left: 56px; }
+
+/* Aviso de atualização do app de Mac */
+.atualizacao-mac { position: fixed; top: 14px; right: 16px; z-index: 96; display: flex; align-items: center; gap: 10px; text-align: left; border: 0; cursor: pointer; background: var(--primary); color: var(--onP); padding: 10px 16px; border-radius: 16px; box-shadow: 0 10px 28px rgba(0,0,0,.2); animation: pop .3s; font: inherit; }
+.atualizacao-mac strong { display: block; font-size: 15px; }
+.atualizacao-mac:disabled { cursor: progress; opacity: .92; }
+.atualizacao-sub { display: block; font-size: 12.5px; opacity: .85; }
+.atualizacao-ponto { width: 10px; height: 10px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 0 4px rgba(255,255,255,.25); flex-shrink: 0; }
