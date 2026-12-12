@@ -14,14 +14,14 @@ import { addDays, shortDate, today, ymd } from '../dates';
 // A IA age como coach: provoca, faz sonhar maior e transforma sonho em tarefa com data.
 
 type Passo = { t: string; data: string; feito: boolean; virouTarefa?: boolean };
-export type Sonho = { titulo: string; horizonte: string; imagem?: string; porque?: string; passos: Passo[]; perguntas?: string[]; provocacao?: string; conquistado?: string };
+export type Sonho = { titulo: string; horizonte: string; imagem?: string; porque?: string; passos: Passo[]; perguntas?: string[]; provocacao?: string; conquistado?: string; realidade?: { texto: string; horizonte: string } };
 
 export const HORIZONTES = [
   { id: '1m', nome: '1 mês', dias: 30, cor: '#6E8FB0' },
   { id: '3m', nome: '3 meses', dias: 90, cor: '#5E8C73' },
   { id: '6m', nome: '6 meses', dias: 182, cor: '#8C7AA8' },
   { id: '1a', nome: '1 ano', dias: 365, cor: '#C99A3A' },
-  { id: '5a', nome: '5 anos', dias: 1826, cor: '#C8664C' },
+  { id: '5a', nome: '5 anos ou mais', dias: 1826, cor: '#C8664C' },
 ];
 const prazoTxt = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
 const hz = (id: string) => HORIZONTES.find((h) => h.id === id) || HORIZONTES[0];
@@ -83,6 +83,9 @@ export function Sonhos() {
   const criar = async (titulo: string, horizonte: string, porque = '') => {
     const it = await sonhos.criar({ titulo, horizonte, porque, passos: [] });
     toast('✨ Sonho no mural. Agora vamos traçar o caminho.');
+    trabalhar('Seu coach está avaliando o sonho', ['Pensando no que esse sonho exige…', 'Calculando um prazo realista…'], () => pedir('avaliar_sonho', JSON.stringify({ sonho: titulo, porque, horizonte_escolhido: hz(horizonte).nome })),
+      async (r) => { const h = HORIZONTES.some((x) => x.id === r.escolha) ? r.escolha : horizonte; await sonhos.salvar(it.id, { ...it.dados, realidade: { texto: r.texto, horizonte: h } }); return { resumo: h === horizonte ? 'O prazo que você escolheu é realista.' : `Sugestão realista: ${hz(h).nome}. Veja no sonho.` }; },
+      { sumirEm: 4000 }).catch(() => {});
     return it;
   };
 
@@ -237,6 +240,12 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
           <textarea className="input" rows={2} value={porque} onChange={(e) => setPorque(e.target.value)} onBlur={() => { if (porque !== (d.porque || '')) mexer({}); }} placeholder="O que muda na sua vida quando chegar lá?" />
         </label>
 
+        {d.realidade && (
+          <div className="coach-mini realidade">
+            <b>Prazo realista:</b> {d.realidade.texto}
+            {d.realidade.horizonte !== d.horizonte && <div style={{ marginTop: 8 }}><button type="button" className="btn pequeno primary" onClick={() => mexer({ horizonte: d.realidade!.horizonte })}>Mover para {hz(d.realidade.horizonte).nome}</button></div>}
+          </div>
+        )}
         {d.provocacao && <div className="coach-mini"><b>Coach:</b> {d.provocacao}</div>}
         {d.perguntas && d.perguntas.length > 0 && <div className="coach-mini"><b>Pense nisso:</b><ul>{d.perguntas.map((q) => <li key={q}>{q}</li>)}</ul></div>}
 
