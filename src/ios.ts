@@ -97,3 +97,16 @@ export async function agendarIOS(tasks: Task[], settings: Settings) {
     });
   } catch { ultimo = ''; }
 }
+
+// Avisos do servidor (coach, bom dia, água...) no iPhone, pelo app grátis ntfy.
+export function topicoNtfy(): string {
+  let t = localStorage.getItem('tempus.ntfy');
+  if (!t) { t = `tempus-${crypto.randomUUID().replace(/-/g, '')}`; localStorage.setItem('tempus.ntfy', t); }
+  return t;
+}
+export const ntfyLigado = () => localStorage.getItem('tempus.ntfy.on') === '1';
+export async function ligarNtfy(upsert: (endpoint: string) => Promise<boolean>): Promise<boolean> {
+  const ok = await upsert(`ntfy:${topicoNtfy()}`);
+  if (ok) localStorage.setItem('tempus.ntfy.on', '1');
+  return ok;
+}

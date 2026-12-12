@@ -1,4 +1,4 @@
-import { isIOSApp } from '../ios';
+import { isIOSApp, topicoNtfy, ntfyLigado, ligarNtfy } from '../ios';
 import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
@@ -192,9 +192,26 @@ export function Ajustes() {
         {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Tempus na Tela de Início.</div>}
         <div className="row">
           <button className="btn primary" onClick={async () => { if (ios) { const ok = (await askPermission()) === 'granted'; setPerm(ok); toast(ok ? 'Notificações ativas!' : 'O iPhone bloqueou. Libere em Ajustes > Notificações > Tempus.'); return; } setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{(ios ? perm : push) ? 'Ativar de novo' : 'Ativar notificações'}</button>
-          <button className="btn" onClick={async () => { if (push && !ios) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
+          <button className="btn" onClick={async () => { if (ios && ntfyLigado()) { notify('Tempus', 'Teste: está funcionando!'); toast(await testPush()); } else if (push && !ios) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
         </div>
       </section>
+
+      {ios && (
+      <section className="card col">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Coach e resumos no iPhone</h2><Help label="Por que outro app?">Sem a conta paga da Apple, o servidor não consegue mandar avisos direto para o Tempus. O app grátis ntfy faz essa ponte: coach, bom dia, fim do dia, água e revisão chegam por ele, mesmo com tudo fechado. Tocar no aviso abre o Tempus.</Help></div>
+        <div>{ntfyLigado() ? <span className="ok">● Ligado. Os avisos do servidor chegam pelo app ntfy.</span> : <span className="muted">Desligado: coach e resumos chegam só no Mac.</span>}</div>
+        <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+          <li><a href="https://apps.apple.com/app/id1625396347" target="_blank" rel="noreferrer">Instale o app ntfy</a> (grátis) e permita notificações.</li>
+          <li>Toque em <b>Copiar meu código</b> aqui embaixo.</li>
+          <li>No ntfy, toque em <b>+</b>, cole o código e toque em <b>Subscribe</b>.</li>
+          <li>Volte aqui e toque em <b>Enviar teste</b> lá em cima.</li>
+        </ol>
+        <div className="small muted" style={{ userSelect: 'all', wordBreak: 'break-all' }}>{topicoNtfy()}</div>
+        <div className="row">
+          <button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(topicoNtfy()); } catch { /* o código está visível acima */ } const ok = await ligarNtfy(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error); setPush(ok); toast(ok ? 'Código copiado! Agora cole no app ntfy.' : 'Não consegui ligar. Confira a internet.'); }}>Copiar meu código</button>
+        </div>
+      </section>
+      )}
 
       <AjustesAvisos />
       </>)}
