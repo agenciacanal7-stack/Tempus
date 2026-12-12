@@ -49,7 +49,7 @@ export function retrato(tasks: Task[], events: { date: string; time?: string | n
 
 export type Mudanca = { id: string; data: string; hora: string; titulo: string; motivo: string };
 export type Nova = { titulo: string; data: string; hora: string; duracao_min: number; repetir: string };
-export type RespostaIA = { texto: string; carga: string; mudancas: Mudanca[]; novas: Nova[]; subtarefas: string[]; perguntas: { pergunta: string; opcoes: string[] }[]; escolha: string; titulo: string; sonhos?: { titulo: string; horizonte: string; porque: string }[]; sugestoes?: { titulo: string; categoria: string; quando: string; porque: string }[]; achados?: string[]; _ms?: number };
+export type RespostaIA = { texto: string; carga: string; mudancas: Mudanca[]; novas: Nova[]; subtarefas: string[]; perguntas: { pergunta: string; opcoes: string[] }[]; escolha: string; titulo: string; sonhos?: { titulo: string; horizonte: string; porque: string }[]; sugestoes?: { titulo: string; categoria: string; quando: string; porque: string }[]; achados?: string[]; desenho?: string; imagem?: string; _ms?: number };
 
 export async function token() { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; }
 

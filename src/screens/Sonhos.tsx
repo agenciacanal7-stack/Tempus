@@ -10,12 +10,22 @@ import { trabalhar } from '../iaTrabalho';
 import { useTempus } from '../store';
 import { fotoPequena } from './Gaveta';
 import { addDays, shortDate, today, ymd } from '../dates';
+import { feitaNoMural, quantosSonhos, semPapel, abrirOficina } from '../mural';
+
+// Diminui a imagem desenhada pela IA para caber leve no mural.
+async function encolher(dataUrl: string): Promise<string> {
+  const img = new Image(); img.src = dataUrl; await img.decode();
+  const k = Math.min(1, 900 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.75);
+}
 
 // Mural de sonhos: sonhos por horizonte, cada um com imagem e um mapa até ele.
 // A IA age como coach: provoca, faz sonhar maior e transforma sonho em tarefa com data.
 
 type Passo = { t: string; data: string; feito: boolean; virouTarefa?: boolean };
-export type Sonho = { titulo: string; horizonte: string; imagem?: string; porque?: string; passos: Passo[]; perguntas?: string[]; provocacao?: string; conquistado?: string; realidade?: { texto: string; horizonte: string } };
+export type Sonho = { titulo: string; horizonte: string; imagem?: string; porque?: string; passos: Passo[]; perguntas?: string[]; provocacao?: string; conquistado?: string; realidade?: { texto: string; horizonte: string }; cena?: { texto: string; detalhes: string[]; legenda: string } };
 
 export const HORIZONTES = [
   { id: '1m', nome: '1 mês', dias: 30, cor: '#6E8FB0' },
@@ -31,10 +41,32 @@ const resumo = (xs: Item<Sonho>[]) => JSON.stringify(xs.filter((x) => !x.dados.c
 type Coach = { data: string; r: RespostaIA; resposta?: string };
 const lerCoach = (): Coach | null => { try { return JSON.parse(localStorage.getItem('tempus.coach') || 'null'); } catch { return null; } };
 
-export function Sonhos() {
+export function Sonhos({ param }: { param?: string }) {
   const sonhos = useItens<Sonho>('sonho');
   const pedir = useAssistente();
-  const { addTask, addXp } = useTempus();
+  const { addTask, addXp, tasks, completeTask } = useTempus();
+  // Oficina dos sonhos: aberta por uma tarefa do mural (#sonhos/oficina-<id>) ou pelo botão.
+  const oficina = param?.startsWith('oficina') ? param.slice(8) : null;
+  const fecharOficina = () => { window.location.hash = 'sonhos'; };
+  const itensRef = useRef(sonhos.itens); itensRef.current = sonhos.itens;
+  const [desenhando, setDesenhando] = useState<string | null>(null);
+  // Visualizar: o coach descreve a cena do sonho realizado e tenta desenhar um quadro.
+  const visualizar = (id: string) => {
+    const base = itensRef.current.find((x) => x.id === id); if (!base || desenhando) return;
+    setDesenhando(id);
+    const d0 = base.dados;
+    trabalhar('Seu coach está desenhando o sonho', ['Imaginando o sonho realizado…', 'Escolhendo os detalhes…', 'Pintando o quadro…'], async () => {
+      const r = await pedir('visualizar_sonho', JSON.stringify({ sonho: d0.titulo, porque: d0.porque || '', horizonte: hz(d0.horizonte).nome }));
+      let imagem = '';
+      if (r.desenho) { try { const x = await pedir('desenhar', r.desenho); if (x.imagem) imagem = await encolher(x.imagem); } catch { /* sem desenho: fica a cena escrita */ } }
+      return { r, imagem };
+    }, async ({ r, imagem }) => {
+      const atual = itensRef.current.find((x) => x.id === id); if (!atual) return {};
+      await sonhos.salvar(id, { ...atual.dados, cena: { texto: r.texto, detalhes: r.subtarefas || [], legenda: r.titulo || '' }, ...(imagem ? { imagem } : {}) });
+      setDesenhando(null);
+      return { resumo: imagem ? `O quadro de "${d0.titulo}" está pronto.` : `A cena de "${d0.titulo}" está pronta no sonho.` };
+    }, { sumirEm: 4000, aoErrar: () => { setDesenhando(null); return {}; } }).catch(() => setDesenhando(null));
+  };
   const { mascote } = useMascote();
   const [coach, setCoach] = useState<Coach | null>(lerCoach);
   const [pensando, setPensando] = useState(false);
@@ -111,8 +143,9 @@ export function Sonhos() {
               {coach.r.novas.map((n: Nova, i) => (
                 <label key={i} className="coach-nova">
                   <input type="checkbox" checked={!!novasOn[i]} onChange={() => setNovasOn(novasOn.map((x, j) => (j === i ? !x : x)))} />
-                  <span className="grow">{n.titulo}</span>
+                  <span className="grow">{n.titulo}{feitaNoMural({ title: n.titulo, list: 'Sonhos' }) && <><br /><small className="muted">Feita aqui no Mural, com o coach</small></>}</span>
                   <small>{n.data ? shortDate(n.data) : 'sem data'}{n.duracao_min ? ` · ${n.duracao_min} min` : ''}</small>
+                  {feitaNoMural({ title: n.titulo, list: 'Sonhos' }) && <button type="button" className="coach-opcao" onClick={(e) => { e.preventDefault(); abrirOficina(); }}>Fazer agora</button>}
                 </label>
               ))}
               <button type="button" className="btn coach-btn-principal" disabled={!novasOn.some(Boolean)} onClick={colocarNovas}>Colocar nas minhas tarefas</button>
@@ -122,6 +155,7 @@ export function Sonhos() {
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="coach-acao" disabled={pensando} onClick={provocar}>↻ Me provoca de novo</button>
             <button type="button" className="coach-acao" onClick={sonharMaior}><Ic e="🚀" /> Quero sonhar maior</button>
+            <button type="button" className="coach-acao" onClick={() => abrirOficina()}><Ic e="✍️" /> Escrever sonhos com o coach</button>
           </div>
           {maiores && maiores.length > 0 && <Sugeridos lista={maiores} criar={async (t, h, p) => { await criar(t, h, p); setMaiores(maiores.filter((x) => x.titulo !== t)); }} />}
         </div>
@@ -136,7 +170,11 @@ export function Sonhos() {
         </details>
       )}
 
-      {aberto && (() => { const s = sonhos.itens.find((x) => x.id === aberto); return s ? <PainelSonho s={s} onClose={() => setAberto(null)} salvar={(d) => sonhos.salvar(s.id, d)} apagar={() => { sonhos.apagar(s.id); setAberto(null); }} addXp={addXp} addTask={addTask} pedir={pedir} /> : null; })()}
+      {aberto && (() => { const s = sonhos.itens.find((x) => x.id === aberto); return s ? <PainelSonho s={s} onClose={() => setAberto(null)} salvar={(d) => sonhos.salvar(s.id, d)} apagar={() => { sonhos.apagar(s.id); setAberto(null); }} addXp={addXp} addTask={addTask} pedir={pedir} visualizar={() => visualizar(s.id)} desenhando={desenhando === s.id} /> : null; })()}
+
+      {oficina !== null && <Oficina tarefa={tasks.find((t) => t.id === oficina)} pedir={pedir} criar={criar} sonhos={sonhos.itens} visualizar={visualizar} desenhando={desenhando}
+        concluir={async (t) => { if (!t.done_at) { const pts = await completeTask(t); toast(`Tarefa feita no Mural! +${pts} XP`); } }}
+        abrirSonho={(id) => { fecharOficina(); setAberto(id); }} onClose={fecharOficina} />}
     </>
   );
 }
@@ -232,7 +270,7 @@ function CartaoSonho({ s, onAbrir }: { s: Item<Sonho>; onAbrir: () => void }) {
   );
 }
 
-function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s: Item<Sonho>; onClose: () => void; salvar: (d: Sonho) => Promise<void>; apagar: () => void; addXp: (n: number, r: string) => Promise<void>; addTask: (t: string, e?: Record<string, unknown>) => Promise<void>; pedir: ReturnType<typeof useAssistente> }) {
+function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir, visualizar, desenhando }: { s: Item<Sonho>; onClose: () => void; salvar: (d: Sonho) => Promise<void>; apagar: () => void; addXp: (n: number, r: string) => Promise<void>; addTask: (t: string, e?: Record<string, unknown>) => Promise<void>; pedir: ReturnType<typeof useAssistente>; visualizar: () => void; desenhando: boolean }) {
   const d = s.dados;
   const [porque, setPorque] = useState(d.porque || '');
   const [url, setUrl] = useState('');
@@ -287,6 +325,8 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
           <textarea className="input" rows={2} value={porque} onChange={(e) => setPorque(e.target.value)} onBlur={() => { if (porque !== (d.porque || '')) mexer({}); }} placeholder="O que muda na sua vida quando chegar lá?" />
         </label>
 
+        <Cena d={d} visualizar={visualizar} desenhando={desenhando} />
+
         {d.realidade && (
           <div className="coach-mini realidade">
             <b>Prazo realista:</b> {d.realidade.texto}
@@ -321,6 +361,125 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
           <button type="button" className="btn grow" onClick={async () => { await mexer({ conquistado: today() }); await addXp(50, 'Sonho conquistado'); toast('🏆 Sonho conquistado! +50 XP. Que orgulho!'); onClose(); }}><Ic e="🏆" /> Conquistei!</button>
           <button type="button" className="btn link" onClick={apagar}>Tirar do mural</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// O sonho visto por dentro: a cena escrita pelo coach e os detalhes para imaginar.
+function Cena({ d, visualizar, desenhando }: { d: Sonho; visualizar: () => void; desenhando: boolean }) {
+  return (
+    <div className="coach-mini sonho-cena">
+      <div className="row" style={{ gap: 8 }}>
+        <b className="grow"><Ic e="🖼️" /> {d.cena?.legenda || 'Como vai ser quando chegar lá'}</b>
+        <button type="button" className="btn pequeno" disabled={desenhando} onClick={visualizar}>{desenhando ? 'Desenhando…' : d.cena ? 'Ver de novo' : 'Desenhar com o coach'}</button>
+      </div>
+      {d.cena ? <>
+        <p style={{ margin: '6px 0' }}>{d.cena.texto}</p>
+        {d.cena.detalhes.length > 0 && <ul>{d.cena.detalhes.map((x) => <li key={x}>{x}</li>)}</ul>}
+      </> : <small className="muted">O coach descreve o sonho realizado e tenta pintar um quadro para você ver todo dia.</small>}
+    </div>
+  );
+}
+
+// Oficina dos sonhos: onde as tarefas de "escrever sonhos" são feitas, digitando, com o coach ao lado.
+type Linha = { t: string; h: string };
+function Oficina({ tarefa, pedir, criar, sonhos, visualizar, desenhando, concluir, abrirSonho, onClose }: {
+  tarefa?: import('../store').Task; pedir: ReturnType<typeof useAssistente>; criar: (t: string, h: string, p?: string) => Promise<Item<Sonho>>;
+  sonhos: Item<Sonho>[]; visualizar: (id: string) => void; desenhando: string | null; concluir: (t: import('../store').Task) => Promise<void>; abrirSonho: (id: string) => void; onClose: () => void;
+}) {
+  const titulo = tarefa ? semPapel(tarefa.title) : 'Escrever meus sonhos';
+  const n = quantosSonhos(tarefa?.title || '');
+  const [linhas, setLinhas] = useState<Linha[]>(() => Array.from({ length: n }, () => ({ t: '', h: '1a' })));
+  const [porques, setPorques] = useState<string[]>([]);
+  const [ajuda, setAjuda] = useState<RespostaIA | null>(null);
+  const [respostas, setRespostas] = useState<string[]>([]);
+  const [pensando, setPensando] = useState(false);
+  const [criados, setCriados] = useState<string[]>([]);
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
+  const mudar = (i: number, p: Partial<Linha>) => setLinhas(linhas.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  const escritas = linhas.filter((l) => l.t.trim());
+
+  const travei = (resp?: string) => {
+    if (pensando) return;
+    setPensando(true);
+    const rs = resp ? [...respostas, `${ajuda?.perguntas[0]?.pergunta || ''} → ${resp}`] : respostas;
+    if (resp) setRespostas(rs);
+    trabalhar('Seu coach está ajudando', ['Lendo o que você escreveu…', 'Deixando mais claro…', 'Pensando numa pergunta…'], () => pedir('oficina_sonho', JSON.stringify({ tarefa: titulo, quantos: n, escrito: linhas.map((l) => l.t.trim()).filter(Boolean), respostas: rs })),
+      (r) => { setAjuda(r); setPensando(false); return { resumo: 'Seu coach respondeu na oficina.' }; },
+      { sumirEm: 3000, aoErrar: () => { setPensando(false); return {}; } }).catch(() => setPensando(false));
+  };
+  // Sugestão do coach: as primeiras correspondem às linhas escritas (trocar); as outras são ideias (usar).
+  const usar = (x: NonNullable<RespostaIA['sonhos']>[number], k: number) => {
+    const idx = k < escritas.length ? linhas.indexOf(escritas[k]) : linhas.findIndex((l) => !l.t.trim());
+    const novo = { t: x.titulo, h: HORIZONTES.some((hh) => hh.id === x.horizonte) ? x.horizonte : '1a' };
+    const ls = idx >= 0 ? linhas.map((l, j) => (j === idx ? novo : l)) : [...linhas, novo];
+    const ps = [...porques]; ps[idx >= 0 ? idx : ls.length - 1] = x.porque; setPorques(ps);
+    setLinhas(ls);
+  };
+  const porNoMural = async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < linhas.length; i++) { const l = linhas[i]; if (l.t.trim()) ids.push((await criar(l.t.trim(), l.h, porques[i] || '')).id); }
+    setCriados(ids);
+    if (tarefa) await concluir(tarefa);
+  };
+  const feitos = criados.map((id) => sonhos.find((x) => x.id === id)).filter(Boolean) as Item<Sonho>[];
+
+  return (
+    <div className="overlay painel-fundo" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal painel sonho-painel oficina" role="dialog" aria-modal="true" aria-label="Oficina dos sonhos">
+        <div className="row" style={{ gap: 8 }}>
+          <div className="grow"><div className="coach-label">OFICINA DOS SONHOS</div><h2 className="h2" style={{ margin: 0 }}>{titulo}</h2></div>
+          <button type="button" className="btn pequeno" onClick={onClose}>✕ Fechar</button>
+        </div>
+        {!criados.length ? <>
+          <p className="small muted" style={{ margin: 0 }}>Escreva do seu jeito, sem buscar o perfeito. Se travar, toque em "Travei, me ajuda" e o coach deixa mais claro com você.</p>
+          <ol className="oficina-linhas">
+            {linhas.map((l, i) => (
+              <li key={i}>
+                <input className="input grow" placeholder={['Ex.: morar perto da praia', 'Ex.: viajar com a família', 'Ex.: ter meu próprio negócio'][i % 3]} value={l.t} onChange={(e) => mudar(i, { t: e.target.value })} />
+                <select className="input" aria-label="Prazo" value={l.h} onChange={(e) => mudar(i, { h: e.target.value })}>{HORIZONTES.map((h) => <option key={h.id} value={h.id}>{h.nome}</option>)}</select>
+                {linhas.length > 1 && <button type="button" className="btn link" aria-label="Tirar linha" onClick={() => { setLinhas(linhas.filter((_, j) => j !== i)); setPorques(porques.filter((_, j) => j !== i)); }}>✕</button>}
+              </li>
+            ))}
+          </ol>
+          <button type="button" className="mural-mais" onClick={() => setLinhas([...linhas, { t: '', h: '1a' }])}>+ Mais um sonho</button>
+
+          {ajuda && (
+            <div className="coach-mini">
+              <b>Coach:</b> {ajuda.texto}
+              {(ajuda.sonhos || []).length > 0 && <div className="col" style={{ gap: 6, marginTop: 8 }}>
+                {(ajuda.sonhos || []).map((x, k) => (
+                  <div key={x.titulo + k} className="coach-nova">
+                    <span className="grow"><b>{x.titulo}</b> <small>· {hz(x.horizonte).nome}</small><br /><small>{x.porque}</small></span>
+                    <button type="button" className="coach-opcao" onClick={() => usar(x, k)}>{k < escritas.length ? 'Trocar pelo meu' : 'Usar'}</button>
+                  </div>
+                ))}
+              </div>}
+              {ajuda.perguntas[0] && <div className="col" style={{ gap: 6, marginTop: 8 }}>
+                <b>{ajuda.perguntas[0].pergunta}</b>
+                <div className="row" style={{ gap: 6 }}>{ajuda.perguntas[0].opcoes.map((o) => <button key={o} type="button" className="coach-opcao" disabled={pensando} onClick={() => travei(o)}>{o}</button>)}</div>
+              </div>}
+            </div>
+          )}
+
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn grow" disabled={pensando} onClick={() => travei()}>{pensando ? 'O coach está pensando…' : escritas.length ? 'Coach, me ajuda a deixar mais claro' : 'Travei, me ajuda'}</button>
+            <button type="button" className="btn primary grow" disabled={!escritas.length} onClick={porNoMural}>Pôr no mural{tarefa ? ' e concluir a tarefa' : ''}</button>
+          </div>
+        </> : <>
+          <p className="small" style={{ margin: 0 }}>{feitos.length} {feitos.length === 1 ? 'sonho entrou' : 'sonhos entraram'} na sua jornada. Agora veja cada um realizado: o coach descreve a cena e pinta um quadro.</p>
+          <div className="col" style={{ gap: 10 }}>
+            {feitos.map((x) => (
+              <div key={x.id} className="oficina-feito">
+                {x.dados.imagem && <img src={x.dados.imagem} alt={x.dados.titulo} />}
+                <div className="row" style={{ gap: 8 }}><b className="grow">{x.dados.titulo}</b><button type="button" className="btn link" onClick={() => abrirSonho(x.id)}>Abrir ›</button></div>
+                <Cena d={x.dados} visualizar={() => visualizar(x.id)} desenhando={desenhando === x.id} />
+              </div>
+            ))}
+          </div>
+          <button type="button" className="btn primary" onClick={onClose}>Pronto</button>
+        </>}
       </div>
     </div>
   );
