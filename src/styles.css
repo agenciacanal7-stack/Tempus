@@ -903,3 +903,6 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .parada .sonho-corpo { flex: 1; min-width: 0; justify-content: center; }
 .sonho-prox { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 640px) { .estrada-ponto { flex-basis: 78px; } .parada-sonhos { grid-template-columns: 1fr; } .parada { padding-left: 26px; } }
+.foco-outro { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.foco-outro b { min-width: 88px; text-align: center; font-size: 18px; }
+.foco-outro .btn:not(.primary) { width: 44px; padding: 0; font-size: 20px; }

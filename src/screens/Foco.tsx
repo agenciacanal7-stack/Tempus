@@ -12,6 +12,10 @@ import { useItens } from '../itens';
 import { listaVisual } from '../listas';
 import { addDays, ymd } from '../dates';
 
+// Tempos prontos do foco (em minutos) e o texto do tempo escolhido.
+const PADROES = [2, 5, 15, 25, 50, 60, 120];
+const fmtMin = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+
 export type SessaoFoco = { inicio: string; min: number; task_id: string | null; lista: string };
 
 type Timer = { taskId: string | null; length: number; endAt: number | null; leftMs: number; sessionStart: number | null; lastActive: number | null };
@@ -25,6 +29,8 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   const [, tick] = useState(0);
   const [pausas, setPausas] = useState<string[]>(() => JSON.parse(localStorage.getItem('tempus.pausas') || 'null') || PAUSAS_PADRAO);
   const [nova, setNova] = useState('');
+  const [outro, setOutro] = useState(false);
+  const [escolha, setEscolha] = useState(45);
   const alerted = useRef(false);
   const sessoes = useItens<SessaoFoco>('foco');
   const registrar = (min: number) => { if (min >= 1) sessoes.criar({ inicio: new Date(Date.now() - min * 60000).toISOString(), min, task_id: t.taskId, lista: tasks.find((x) => x.id === t.taskId)?.list || 'Geral' }).catch(() => {}); };
@@ -123,8 +129,17 @@ export function Foco({ taskParam }: { taskParam?: string }) {
           </div>
           <div className="row small" style={{ justifyContent: 'center', gap: 8 }}>
             <span className="muted">Tempo:</span>
-            {[2, 5, 15, 25, 50].map((m) => <button key={m} className={`btn ${m === t.length ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 999 }} onClick={() => setLen(m)} disabled={running}>{m}</button>)}
+            {[...PADROES, ...(PADROES.includes(t.length) ? [] : [t.length])].map((m) => <button key={m} className={`btn ${m === t.length ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 999 }} onClick={() => setLen(m)} disabled={running}>{m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`}</button>)}
+            <button className={`btn ${outro ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 999 }} onClick={() => { setEscolha(t.length); setOutro(!outro); }} disabled={running}>Outro tempo</button>
           </div>
+          {outro && !running && (
+            <div className="foco-outro" role="group" aria-label="Escolher o tempo do foco">
+              <button type="button" className="btn" aria-label="Menos 5 minutos" onClick={() => setEscolha(Math.max(5, escolha - 5))}>−</button>
+              <b aria-live="polite">{fmtMin(escolha)}</b>
+              <button type="button" className="btn" aria-label="Mais 5 minutos" onClick={() => setEscolha(Math.min(240, escolha + 5))}>+</button>
+              <button type="button" className="btn primary" onClick={() => { setLen(escolha); setOutro(false); }}>Usar {fmtMin(escolha)}</button>
+            </div>
+          )}
         </section>
 
         <div className="col" style={{ flex: '2 1 280px', minWidth: 0, gap: 20 }}>
