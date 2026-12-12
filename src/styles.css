@@ -1053,3 +1053,9 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .oficina-feito img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
 .sonho-cena ul { margin: 4px 0 0; padding-left: 18px; }
 @media (max-width: 600px) { .oficina-linhas li { flex-wrap: wrap; } .oficina-linhas li .input.grow { flex-basis: 100%; } }
+.oficina-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.oficina-hist li { display: flex; flex-direction: column; padding: 6px 10px; border-left: 3px solid color-mix(in srgb, #C99A3A 55%, transparent); }
+.oficina-pergunta { display: flex; flex-direction: column; gap: 8px; }
+.oficina-q { font-size: 1.05em; }
+.oficina-opcoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.coach-opcao.on { background: #C99A3A; color: #fff; border-color: #C99A3A; }

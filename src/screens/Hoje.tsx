@@ -1,4 +1,6 @@
 import { Ic } from '../components/Ic';
+import { BotaoMural } from '../components/BotaoMural';
+import { eventoDoMural, feitaNoMural } from '../mural';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store';
@@ -20,7 +22,7 @@ import { RevisaoDoDia } from '../components/RevisaoDoDia';
 import { longDate, today, tomorrow } from '../dates';
 
 // Linha do tempo do dia: o que já passou fica clarinho e uma linha marca o "agora".
-function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: string; google: boolean }[] }) {
+function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: string; google: boolean; mural?: boolean }[] }) {
   const [agora, setAgora] = useState(() => new Date().toTimeString().slice(0, 5));
   useEffect(() => { const i = setInterval(() => setAgora(new Date().toTimeString().slice(0, 5)), 60000); return () => clearInterval(i); }, []);
   const diaTodo = itens.filter((t) => !/^\d/.test(t.time));
@@ -30,7 +32,7 @@ function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: str
   const Item = ({ t, passou }: { t: (typeof itens)[number]; passou?: boolean }) => (
     <div className={`lt-item ${passou ? 'passou' : ''}`}>
       <span className="lt-hora">{t.time}</span>
-      <div className={`lt-caixa ${t.google ? 'google' : ''}`}>{t.title}{t.google ? <span className="small muted"> · Google</span> : null}</div>
+      <div className={`lt-caixa ${t.google ? 'google' : ''}`}>{t.title}{t.google ? <span className="small muted"> · Google</span> : null}{(t.google ? eventoDoMural(t.title) : t.mural) && <div><BotaoMural {...(t.google ? { titulo: t.title } : { taskId: t.id })} /></div>}</div>
     </div>
   );
   return (
@@ -60,7 +62,7 @@ export function Hoje() {
   const limit = limiteMare(settings.daily_limit);
   const total = list.length + done.filter((t) => t.planned).length;
   const timed = [
-    ...openTasks(tasks).filter((t) => t.due_date === today() && t.due_time).map((t) => ({ id: t.id, title: t.title, time: (t.due_time as string).slice(0, 5), google: false })),
+    ...openTasks(tasks).filter((t) => t.due_date === today() && t.due_time).map((t) => ({ id: t.id, title: t.title, time: (t.due_time as string).slice(0, 5), google: false, mural: feitaNoMural(t) })),
     ...events.filter((e) => e.date === today()).map((e) => ({ id: e.id, title: e.title, time: e.time || 'Dia todo', google: true })),
   ].sort((a, b) => a.time.localeCompare(b.time));
 

@@ -67,6 +67,9 @@ const ACOES: Record<string, (e: string) => string> = {
   sonhar_maior: (e) => `SONHAR MAIOR, MODO COACH. ${COACH_TOM} Sonhos atuais (JSON): ${e}. Em "sonhos", sugira 4 sonhos NOVOS e mais ousados, variando o horizonte (1m, 3m, 6m, 1a, 5a) e as áreas (carreira, finanças, família, fé, saúde, experiências), conectados ao que ela já sonha e ao que ela faz (tarefas abaixo). "porque" = 1 frase provocadora. Em "texto", 1 frase desafiando ela a pensar grande.`,
   mapa_sonho: (e) => `MAPA PARA UM SONHO, MODO COACH. ${COACH_TOM} Sonho (JSON): ${e}. Seja REALISTA sobre o que o sonho exige (dinheiro, documentos, estudo, prazos externos). Monte a ROTA de hoje até o prazo do sonho: em "novas", 4 a 8 marcos/tarefas concretas em ordem, com datas espalhadas entre hoje e o prazo (a primeira nos próximos 3 dias), titulo começando com verbo, hora vazia, duracao_min realista, repetir "nao" (ou "semanal" para um hábito que sustenta o sonho). Em "texto", 2 frases: uma provocação sobre este sonho e o primeiro passo de hoje. Em "subtarefas", 3 perguntas curtas que um coach faria para ela clarear este sonho. ${NO_MURAL}`,
   oficina_sonho: (e) => `OFICINA DOS SONHOS, MODO COACH. ${COACH_TOM} A pessoa está no Mural de sonhos escrevendo os sonhos dela e pediu ajuda (pode estar travada). Dados (JSON: tarefa, quantos sonhos quer, o que já escreveu linha a linha, respostas que já deu ao coach): ${e}. Ajude a ESTRUTURAR, sem tirar a essência nem impor sonhos. Em "sonhos": primeiro UM para cada linha que ela escreveu, na MESMA ordem, com o título mais claro e concreto (até 10 palavras, com algo mensurável ou visível quando der, ex.: "ter dinheiro" vira "Ter 6 meses de reserva guardados"), o horizonte realista e "porque" = 1 frase que traduz o que esse sonho dá para ela; depois, se faltarem sonhos para chegar na quantidade, complete com ideias ligadas ao que ela já escreveu, às respostas e às tarefas dela, variando as áreas (família, fé, carreira, finanças, saúde, experiências). Em "texto", 1 a 2 frases de coach: reconheça o que ela já escreveu e dê um empurrão. Em "perguntas", UMA pergunta de coach que ajude a destravar (ex.: "Se dinheiro não fosse problema, o que você faria no próximo ano?"), com 3 opções curtas. ${NO_MURAL}`,
+  oficina_guia: (e) => `OFICINA DOS SONHOS, CONVERSA GUIADA, MODO COACH. ${COACH_TOM} A pessoa abriu no Mural de sonhos uma tarefa ou compromisso ligado aos sonhos e quer concluí-lo respondendo perguntas, com você ajudando. Dados (JSON): ${e}. "tarefa" = o que ela precisa fazer; "sonhos_do_mural" = os sonhos que ela já tem (com perguntas de coach que ficaram em aberto); "respostas" = o que ela já respondeu nesta conversa; "ja_escrito" = sonhos que ela já digitou. Se a tarefa fala de um sonho do mural, use esse sonho e as perguntas em aberto dele como base, e ponha o título EXATO desse sonho em "titulo" (senão, "titulo" vazio).
+Se "terminar" for true OU ela já respondeu o suficiente para concluir a tarefa (em geral 3 a 5 respostas), FECHE: "escolha" = "pronto"; em "texto", 2 a 3 frases de coach resumindo o que ficou claro com as palavras dela e o próximo passo; em "subtarefas", 3 a 5 conclusões curtas da conversa (para guardar); se "escrever_sonhos" for true, em "sonhos" monte a quantidade pedida ("quantos") de sonhos claros e concretos a partir das respostas e do já escrito (título até 10 palavras, horizonte realista, "porque" com as palavras dela); "perguntas" vazio.
+Senão, PERGUNTE: "escolha" = "perguntar"; em "texto", 1 frase curta reagindo à última resposta (ou abrindo a conversa, se não houver resposta); em "perguntas", UMA pergunta nova (nunca repita uma já feita), concreta e que avance a tarefa, com 3 a 4 opções curtas, variadas e realistas (a pessoa também pode escrever do jeito dela). Comece amplo (o que ela quer sentir, viver, ter) e vá ficando concreto (quando, quanto, com quem, primeiro passo). ${NO_MURAL}`,
   visualizar_sonho: (e) => `VISUALIZAR UM SONHO, MODO COACH. ${COACH_TOM} Sonho (JSON): ${e}. Ajude a pessoa a VER esse sonho realizado. Em "texto", uma cena vívida em segunda pessoa e no presente, de 3 a 4 frases, como se o sonho já tivesse acontecido (onde ela está, quem está junto, o que sente), realista e ligada ao "porque". Em "subtarefas", 4 detalhes sensoriais curtos, começando com "Você vê", "Você ouve", "Você sente" e "Você pensa". Em "titulo", uma legenda de até 6 palavras para o quadro. Em "desenho", em INGLÊS, uma descrição de 1 a 2 frases de uma ilustração para esse sonho: cena acolhedora e luminosa, estilo ilustração pintada suave, cores quentes, sem texto, sem letras e sem rostos detalhados.`,
   avaliar_sonho: (e) => `AVALIAÇÃO REALISTA DE UM SONHO, MODO COACH. ${COACH_TOM} Sonho (JSON): ${e}. Seja REALISTA e honesto(a), sem desanimar: pense no que esse sonho exige de verdade (dinheiro, documentos, estudo, prática, prazos externos como vistos, idiomas, economias). Em "escolha", o horizonte realista: "1m", "3m", "6m", "1a" ou "5a" (5a = 5 anos ou mais). Em "texto", 2 frases: quanto tempo isso costuma levar e por quê (cite 1 ou 2 exigências concretas), e uma frase de coach dizendo que é possível com plano. Ex.: morar nos Estados Unidos costuma levar de 1 a 3 anos por causa de visto, idioma e reserva financeira.`,
   ansiedade: (e) => `A pessoa disse que ESTÁ COM ANSIEDADE agora. Guie um processo curto (2 a 4 minutos) para desacelerar, como um coach calmo. Escolha UMA técnica DIFERENTE das últimas usadas (${e || 'nenhuma ainda'}). Varie entre: respiração (4-7-8, quadrada, suspiro duplo), aterramento 5-4-3-2-1, relaxar os músculos, oração curta e entregar a Deus, escrever a preocupação e separar o que dá para controlar, água fria no rosto e nos pulsos, caminhar e olhar para longe, autocompaixão, lugar seguro na imaginação, mão no peito e voz gentil. Em "titulo", o nome curto da técnica. Em "texto", 1 a 2 frases acolhedoras de abertura (sem diagnóstico). Em "subtarefas", 4 a 6 passos curtos e concretos, no imperativo gentil, até 25 palavras cada; se tiver contagem, escreva os números. Nunca sugira remédio. Se o que a pessoa contou parecer uma crise grave, diga no texto, com carinho, que ela pode ligar para o CVV no 188, a qualquer hora.`,
@@ -110,7 +113,7 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
   const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'visualizar_sonho'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'oficina_guia', 'visualizar_sonho'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
   });
   const t0 = Date.now();
   let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
@@ -129,18 +132,26 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
   }
 }
 
-// Desenho do sonho: uma ilustração feita pelo modelo de imagem do Gemini.
-// Se a chave não tiver acesso a imagens, devolve erro e o app mostra o quadro só com a cena escrita.
+// Desenho do sonho: uma ilustração feita pelo modelo de imagem do Gemini (Nano Banana).
+// Tenta os modelos do mais novo ao mais antigo; se nenhum responder, devolve o motivo e o app mostra só a cena escrita.
 async function desenhar(gkey: string, descricao: string, res: Res) {
   if (!descricao) return res.status(400).json({ erro: 'Falta a descrição do desenho.' });
-  const model = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Soft painted illustration, warm light, hopeful mood, no text, no letters, no logos. ${descricao}` }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '16:9' } } }),
-  }).catch(() => null);
-  const j = r ? await r.json().catch(() => ({})) : {};
-  const parte = (j?.candidates?.[0]?.content?.parts || []).find((p: { inlineData?: { data?: string } }) => p.inlineData?.data);
-  if (!r || !r.ok || !parte) return res.status(502).json({ erro: `Não deu para desenhar agora: ${j?.error?.message || r?.status || 'sem resposta'}` });
-  return res.status(200).json({ imagem: `data:${parte.inlineData.mimeType || 'image/png'};base64,${parte.inlineData.data}` });
+  const modelos = [process.env.GEMINI_IMAGE_MODEL, 'gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-2.5-flash-image'].filter(Boolean) as string[];
+  const texto = `Create a soft painted illustration, wide 16:9 composition, warm golden light, hopeful and cozy mood, rich but gentle colors. No text, no letters, no logos, no watermarks. Scene: ${descricao}`;
+  const erros: string[] = [];
+  for (const m of Array.from(new Set(modelos))) {
+    for (const cfg of [{ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '16:9' } }, { responseModalities: ['TEXT', 'IMAGE'] }]) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: cfg }),
+      }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      const parte = (j?.candidates?.[0]?.content?.parts || []).find((p: { inlineData?: { data?: string } }) => p.inlineData?.data);
+      if (r?.ok && parte) return res.status(200).json({ imagem: `data:${parte.inlineData.mimeType || 'image/png'};base64,${parte.inlineData.data}`, modelo: m });
+      erros.push(`${m}: ${j?.error?.message || r?.status || 'sem resposta'}`);
+      if (r?.status !== 400) break; // 400 = configuração não aceita: tenta sem ela; outros erros: próximo modelo
+    }
+  }
+  return res.status(502).json({ erro: `Não deu para desenhar agora. ${erros.slice(-1)[0] || ''}`, detalhes: erros });
 }

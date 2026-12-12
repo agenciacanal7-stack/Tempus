@@ -1,4 +1,6 @@
 import { Ic, comIcone } from '../components/Ic';
+import { BotaoMural } from '../components/BotaoMural';
+import { eventoDoMural } from '../mural';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, type Task } from '../store';
@@ -82,6 +84,7 @@ export function Agenda() {
                   <div key={e.id} className="row small" style={{ gap: 8, padding: '6px 0' }}>
                     <span className="muted" style={{ width: 52, fontWeight: 700 }}>{e.time || 'Dia'}</span>
                     <span className="grow">{comIcone(e.title)}</span>
+                    {eventoDoMural(e.title) && <BotaoMural titulo={e.title} />}
                   </div>
                 ))}
                 {ts.map((t) => <TaskRow key={t.id} task={t} />)}

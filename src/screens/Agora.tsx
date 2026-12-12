@@ -1,5 +1,6 @@
 import { Ic, comIcone } from '../components/Ic';
-import { abrirOficina, feitaNoMural } from '../mural';
+import { feitaNoMural } from '../mural';
+import { BotaoMural } from '../components/BotaoMural';
 import { Vazio } from '../components/Vazio';
 import { FimDoDia } from '../components/FimDoDia';
 import { AudioDoDia } from '../components/AudioDoDia';
@@ -92,7 +93,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               <span className="chip">+{10 + (now.postponed > 0 ? 5 : 0)} XP</span>
               {now.list && now.list !== 'Geral' ? <span className="chip">{now.list}</span> : null}
               {now.due_date && now.due_date < today() ? <span className="chip">De outro dia</span> : null}
-              {feitaNoMural(now) && <button type="button" className="chip chip-mural" onClick={() => abrirOficina(now.id)}><Ic e="✨" /> Fazer no Mural ›</button>}
+              {feitaNoMural(now) && <BotaoMural taskId={now.id} className="chip chip-mural" />}
             </div>
             <SubtarefasAgora task={now} onMarcar={async (i) => {
               const subs = (now.subtasks || []).map((x, j) => j === i ? { ...x, done: !x.done } : x);

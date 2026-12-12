@@ -1,5 +1,6 @@
 import { Ic, comIcone } from './Ic';
-import { abrirOficina, feitaNoMural } from '../mural';
+import { feitaNoMural } from '../mural';
+import { BotaoMural } from './BotaoMural';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
@@ -94,7 +95,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
           </div>
           {meta && <div className="small muted">{comIcone(meta)}</div>}
         </button>
-        {!done && feitaNoMural(task) && <button type="button" className="tag add chip-mural" onClick={() => abrirOficina(task.id)}><Ic e="✨" /> Fazer no Mural ›</button>}
+        {!done && feitaNoMural(task) && <BotaoMural taskId={task.id} />}
         {foto && <button type="button" className="tag add" onClick={() => setVerFoto(!verFoto)}><Ic e="📷" /> {verFoto ? 'esconder foto' : 'ver foto'}</button>}
         {foto && verFoto && <img src={foto.dados.foto} alt={`Foto de ${task.title}`} style={{ maxWidth: 260, borderRadius: 12, marginTop: 6, display: 'block' }} />}
         {task.kind === 'nota' && task.notes && (
