@@ -45,8 +45,13 @@ export async function salvarReacao(frase: string, e: string) {
 let sincronizado = false;
 export async function sincronizarReacoes() {
   if (sincronizado) return; sincronizado = true;
-  const { data } = await supabase.from('itens').select('dados, created_at').eq('tipo', 'reacao').order('created_at');
-  if (data && data.length) salvarLocal((data as { dados: Reacao }[]).map((x) => x.dados));
+  const { data, error } = await supabase.from('itens').select('dados, created_at').eq('tipo', 'reacao').order('created_at');
+  if (error) { sincronizado = false; return; }
+  const conta = (data || []).map((x) => (x as { dados: Reacao }).dados);
+  const chave = (x: Reacao) => `${x.data}|${x.frase}`;
+  const soAqui = lerReacoes().filter((x) => !conta.some((y) => chave(y) === chave(x)));
+  for (const x of soAqui) await supabase.from('itens').insert({ tipo: 'reacao', dados: x });
+  salvarLocal([...conta, ...soAqui]);
 }
 export const reacaoDe = (frase: string) => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '';
 export function Reacoes({ frase, pequeno = false }: { frase: string; pequeno?: boolean }) {

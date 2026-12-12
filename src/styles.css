@@ -626,7 +626,7 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .pixel { font-family: 'Press Start 2P', ui-monospace, monospace; letter-spacing: .5px; }
 .arcade-tela { background: #15171C; color: #F2F5EF; border-radius: 26px; padding: 22px 24px; display: flex; flex-direction: column; gap: 18px; border: 3px solid #2A2E36; box-shadow: inset 0 0 0 1px #000, 0 10px 30px rgba(0,0,0,.18); }
 .arcade-topo { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #9BE7B4; }
-.arcade-topo button { color: #F2F5EF; }
+.arcade-topo { flex-wrap: wrap; } .arcade-topo .help { color: #F2F5EF; background: #2A2E36; border-color: #3A3F49; } .arcade-topo .helpbox { color: var(--text); font-family: inherit; }
 .arcade-nivel { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 6px 14px; align-items: center; }
 .arcade-lv { font-size: 22px; color: #FFD166; grid-row: span 2; }
 .arcade-blocos { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
