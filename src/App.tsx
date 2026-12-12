@@ -99,6 +99,8 @@ export function App() {
     if (a === 'nova') setQuick('texto');
     else if (a === 'foco') go('foco');
     else if (a === 'hoje') go('hoje');
+    else if (a === 'agora') go('agora');
+    else if (a === 'ansiedade') window.dispatchEvent(new Event('tempus-ansiedade'));
   }), []);
 
   if (loading) return null;
@@ -214,11 +216,13 @@ export function App() {
         </div>
       )}
       {busca && <Busca onClose={() => setBusca(false)} go={go} />}
-      <CheckIn />
-      <CentralIA />
-      <MiniPlayer />
-      <Ansiedade />
-      <Tour go={go} />
+      <Protecao nome="extras" silencioso>
+        <CheckIn />
+        <CentralIA />
+        <MiniPlayer />
+        <Ansiedade />
+        <Tour go={go} />
+      </Protecao>
       <Confetti />
       <Toaster />
     </div>

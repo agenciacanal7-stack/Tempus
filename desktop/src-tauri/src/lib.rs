@@ -130,9 +130,11 @@ pub fn run() {
             let nova = MenuItem::with_id(app, "nova", "Anotar algo  (⌘⇧Espaço)", true, None::<&str>)?;
             let foco = MenuItem::with_id(app, "foco", "Foco / Pomodoro", true, None::<&str>)?;
             let hoje = MenuItem::with_id(app, "hoje", "Tarefas de hoje", true, None::<&str>)?;
+            let travei = MenuItem::with_id(app, "agora", "Travei: me ajuda a começar", true, None::<&str>)?;
+            let ansiedade = MenuItem::with_id(app, "ansiedade", "Estou com ansiedade", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             let sair = MenuItem::with_id(app, "sair", "Sair do Tempus", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&abrir, &nova, &foco, &hoje, &sep, &sair])?;
+            let menu = Menu::with_items(app, &[&abrir, &nova, &foco, &hoje, &travei, &ansiedade, &sep, &sair])?;
 
             TrayIconBuilder::with_id("main")
                 .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
