@@ -654,3 +654,53 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .reacao-recebida.pequeno { font-size: 13px; padding: 8px 10px; }
 .reacao-recebida.pequeno .reacao-recebida-e { font-size: 20px; }
 @keyframes reacao-entra { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: none } }
+
+/* Mural de sonhos + coach */
+.coach { display: flex; gap: 18px; padding: 22px 24px; border-radius: 26px; background: linear-gradient(135deg, #1F2A44, #3B2F5C 60%, #5C3B4F); color: #FBF7F0; }
+.coach-mascote { flex: none; background: rgba(255,255,255,.1); border-radius: 20px; padding: 6px; height: fit-content; }
+.coach-label { font-size: 11px; font-weight: 800; letter-spacing: 1.5px; color: #F7D58B; }
+.coach-texto { margin: 0; font-size: clamp(17px, 2.4vw, 20px); font-weight: 700; line-height: 1.4; }
+.coach-opcao, .coach-acao { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #FBF7F0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+.coach-opcao:hover, .coach-acao:hover { background: rgba(255,255,255,.18); }
+.coach-acao:disabled { opacity: .5; cursor: default; }
+.coach-novas { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.07); }
+.coach-nova { display: flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; }
+.coach-nova input { width: 20px; height: 20px; accent-color: #F7D58B; flex: none; }
+.coach-nova small { opacity: .75; }
+.coach-btn-principal { background: #F7D58B; color: #1F2A44; border: 0; font-weight: 800; align-self: flex-start; }
+.coach-mini { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, #3B2F5C 10%, transparent); font-size: 15px; }
+.coach-mini ul { margin: 6px 0 0; padding-left: 20px; }
+.mural { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.mural-coluna { display: flex; flex-direction: column; gap: 10px; scroll-snap-align: start; min-width: 0; }
+.mural-cabeca { display: flex; flex-direction: column; padding: 4px 2px 8px; border-bottom: 3px solid; }
+.mural-cabeca b { font-size: 17px; }
+.mural-cabeca small { color: var(--muted); font-size: 12px; }
+.mural-mais { border: 1.5px dashed var(--line); background: transparent; color: var(--muted); border-radius: 16px; padding: 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.mural-mais:hover { border-color: var(--primary); color: var(--primary); }
+.mural-novo { display: flex; flex-direction: column; gap: 6px; }
+.sonho-cartao { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--line); transition: transform .15s; }
+.sonho-cartao:hover { transform: translateY(-2px); border-color: var(--primary); }
+.sonho-cartao:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.sonho-capa { height: 96px; background-size: cover; background-position: center; display: grid; place-items: center; font-size: 30px; }
+.sonho-corpo { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.sonho-corpo b { font-size: 15px; line-height: 1.3; }
+.sonho-corpo small { color: var(--muted); font-size: 12px; }
+.sonho-barra { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.sonho-barra i { display: block; height: 100%; background: var(--primary); }
+.sonho-painel { padding-top: 0; }
+.sonho-banner { margin: 0 -26px; height: 170px; background-size: cover; background-position: center; position: relative; flex: none; }
+.sonho-fechar { position: absolute; top: 12px; left: 12px; background: var(--card); }
+.sonho-banner-botoes { position: absolute; bottom: 12px; right: 12px; }
+.sonho-banner-botoes .btn { background: var(--card); }
+.rota { list-style: none; margin: 0; padding: 0 0 0 6px; display: flex; flex-direction: column; }
+.rota li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0 8px 14px; border-left: 3px solid var(--line); position: relative; }
+.rota li input { width: 20px; height: 20px; accent-color: var(--primary); flex: none; margin-top: 2px; }
+.rota li.feito { border-left-color: var(--primary); }
+.rota li.feito .rota-titulo { text-decoration: line-through; color: var(--muted); }
+.rota-titulo { font-weight: 700; }
+.rota-fim { border-left-color: transparent !important; align-items: center !important; font-size: 16px; }
+@media (max-width: 760px) {
+  .coach { flex-direction: column; padding: 18px; }
+  .mural { grid-template-columns: repeat(5, 78vw); }
+  .sonho-banner { margin: 0 -20px; }
+}

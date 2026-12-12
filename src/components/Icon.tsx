@@ -14,6 +14,7 @@ const P: Record<string, string> = {
   rotinas: 'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4',
   visoes: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   gaveta: 'M4 5h16v5H4zM4 10h16v9H4zM10 14h4',
+  sonhos: 'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z',
   busca: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
   estrela: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
@@ -25,7 +26,7 @@ const P: Record<string, string> = {
 // Estilo dos ícones escolhido em Ajustes: arredondado (padrão), traço fino ou preenchido.
 export type EstiloIcone = 'arredondado' | 'fino' | 'preenchido' | 'duotom' | 'emoji';
 export const ESTILOS_ICONE: [EstiloIcone, string][] = [['arredondado', 'Arredondados'], ['fino', 'Traço fino'], ['preenchido', 'Preenchidos'], ['duotom', 'Duas cores'], ['emoji', 'Emoji']];
-const EMOJI: Record<string, string> = { agora: '🎯', hoje: '☀️', agenda: '📅', tarefas: '✅', ia: '✨', visoes: '🔭', gaveta: '🗃️', cuidados: '💗', habitos: '🌱', rotinas: '🔁', foco: '⏱️', arcade: '🏆', ajustes: '⚙️', mais: '🧩', plus: '➕', busca: '🔎', mic: '🎙️', estrela: '⭐', clock: '🕒', trash: '🗑️', logo: '⏳' };
+const EMOJI: Record<string, string> = { agora: '🎯', hoje: '☀️', agenda: '📅', tarefas: '✅', ia: '✨', visoes: '🔭', gaveta: '🗃️', sonhos: '🌠', cuidados: '💗', habitos: '🌱', rotinas: '🔁', foco: '⏱️', arcade: '🏆', ajustes: '⚙️', mais: '🧩', plus: '➕', busca: '🔎', mic: '🎙️', estrela: '⭐', clock: '🕒', trash: '🗑️', logo: '⏳' };
 export const estiloIcone = (): EstiloIcone => (localStorage.getItem('tempus.icones') as EstiloIcone) || 'arredondado';
 
 export function Icon({ name, size = 20, color = 'currentColor', width = 2 }: { name: string; size?: number; color?: string; width?: number }) {

@@ -28,6 +28,7 @@ import { CheckIn } from './components/CheckIn';
 import { Assistente } from './screens/Assistente';
 import { Habitos } from './screens/Habitos';
 import { Gaveta } from './screens/Gaveta';
+import { Sonhos } from './screens/Sonhos';
 import { Visoes } from './screens/Visoes';
 import { Rotinas } from './screens/Rotinas';
 import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
@@ -159,6 +160,7 @@ export function App() {
         {s === 'ia' && <Assistente go={go} />}
         {s === 'habitos' && <Habitos />}
         {s === 'gaveta' && <Gaveta />}
+        {s === 'sonhos' && <Sonhos />}
         {s === 'visoes' && <Visoes />}
         {s === 'rotinas' && <Rotinas />}
         {s === 'mais' && (

@@ -14,12 +14,12 @@ export function mexer(id: string, p: Partial<Trabalho>) { lista = lista.map((t) 
 export function fechar(id: string) { lista = lista.filter((t) => t.id !== id); avisar(); }
 
 // Começa um trabalho. `depois` recebe o resultado e devolve o que mostrar ao terminar.
-export function trabalhar<T>(titulo: string, etapas: string[], fazer: () => Promise<T>, depois?: (r: T, id: string) => Partial<Trabalho> | void, opcoes?: { sumirEm?: number; aoErrar?: (e: Error, id: string) => Partial<Trabalho> }) {
+export function trabalhar<T>(titulo: string, etapas: string[], fazer: () => Promise<T>, depois?: (r: T, id: string) => Partial<Trabalho> | void | Promise<Partial<Trabalho> | void>, opcoes?: { sumirEm?: number; aoErrar?: (e: Error, id: string) => Partial<Trabalho> }) {
   const id = Math.random().toString(36).slice(2);
   lista = [...lista, { id, titulo, etapas, estado: 'trabalhando', inicio: Date.now() }]; avisar();
   const p = fazer();
-  p.then((r) => {
-    const extra = depois?.(r, id) || {};
+  p.then(async (r) => {
+    const extra = (await depois?.(r, id)) || {};
     mexer(id, { estado: 'pronto', ...extra });
     if (opcoes?.sumirEm) setTimeout(() => fechar(id), opcoes.sumirEm);
   }).catch((e: Error) => mexer(id, { estado: 'erro', erro: e.message, ...(opcoes?.aoErrar?.(e, id) || {}) }));

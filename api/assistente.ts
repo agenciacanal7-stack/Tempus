@@ -25,6 +25,9 @@ const SCHEMA = {
     perguntas: { type: 'ARRAY', items: { type: 'OBJECT', properties: { pergunta: { type: 'STRING' }, opcoes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['pergunta', 'opcoes'] } },
     escolha: { type: 'STRING' },
     titulo: { type: 'STRING' },
+    sonhos: { type: 'ARRAY', items: { type: 'OBJECT', properties: { titulo: { type: 'STRING' }, horizonte: { type: 'STRING', enum: ['1m', '3m', '6m', '1a', '5a'] }, porque: { type: 'STRING' } }, required: ['titulo', 'horizonte', 'porque'] } },
+    sugestoes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { titulo: { type: 'STRING' }, categoria: { type: 'STRING', enum: ['filme', 'livro', 'lugar', 'outro'] }, quando: { type: 'STRING' }, porque: { type: 'STRING' } }, required: ['titulo', 'categoria', 'quando', 'porque'] } },
+    achados: { type: 'ARRAY', items: { type: 'STRING' } },
   },
   required: ['texto', 'carga', 'mudancas', 'novas', 'subtarefas', 'perguntas', 'escolha', 'titulo'],
 };
@@ -34,6 +37,8 @@ const TOM: Record<string, string> = {
   animada: 'Tom animado e caloroso, com energia, mas sem exagero nem muitos emojis (no máximo 1).',
   direta: 'Tom direto e prático: frases curtas, sem rodeios, ainda gentil.',
 };
+
+const COACH_TOM = 'Você é o COACH pessoal da pessoa: carinhoso, mas firme e provocador, como um mentor que acredita muito nela. Sem culpa, sem cobrança pesada, mas sempre empurrando para frente e para sonhar MAIOR (curto, médio e longo prazo). Fale direto com ela, frases curtas.';
 
 const ACOES: Record<string, (e: string) => string> = {
   manha: () => 'COACH DA MANHÃ. Em no máximo 3 linhas curtas (separadas por \\n), diga por onde começar hoje: 1) a primeira coisa, 2) o que é essencial, 3) uma dica de ritmo. Avalie a carga de hoje em "carga" (leve, equilibrado, pesado) considerando tarefas, durações e compromissos. Se estiver pesado, sugira em "mudancas" o que adiar (só tarefas que NÃO são essenciais; data = um dia com folga nos próximos 7 dias; hora vazia; motivo curto). Se não, mudancas vazio.',
@@ -54,6 +59,11 @@ const ACOES: Record<string, (e: string) => string> = {
   ideias: (e) => `IDEIAS DE PARTIDA para a tarefa criativa: "${e}". Em "subtarefas", 4 ideias curtas e concretas para começar (não passos burocráticos). Em "texto", uma frase de incentivo.`,
   contexto: (e) => `LEMBRETE COM CONTEXTO. Tarefa: "${e}". Em "subtarefas", o que a pessoa vai precisar ter em mãos ou lembrar na hora (contato, documento, assunto a falar, perguntas), 3 a 5 itens curtos. Use as notas da tarefa e as outras tarefas se houver pistas. Em "texto", 1 frase.`,
   fim_dia: (e) => `FIM DO DIA. A pessoa terminou tudo o que tinha para hoje. Em "texto", UMA frase curta (até 25 palavras) do mascote do app, celebrando e encerrando o dia. Varie o tema a cada vez entre: produtividade e constância, vitória e conquista, fé cristã (buscar o Senhor, gratidão a Deus, um versículo curto parafraseado), família e presença, descanso merecido. Sem culpa, sem cobrança, sem emojis em excesso (no máximo 1). NÃO repita nem se pareça com estas frases já usadas: ${e || '(nenhuma)'}. Se houver reações da pessoa abaixo das frases, use para sentir o emocional dela: se a mais recente for triste, acolha com mais carinho e esperança; se for fé (🙏), pode trazer mais Deus; se for muito feliz, celebre junto.`,
+  mural: (e) => `MURAL DE SONHOS, MODO COACH. ${COACH_TOM} Sonhos da pessoa (JSON): ${e}. Em "texto", 2 a 3 frases: uma provocação poderosa sobre os sonhos dela (cite um sonho real pelo nome), o que ela pode fazer ESTA SEMANA, e um empurrão para sonhar maior. Em "perguntas", UMA pergunta de coach que faça ela pensar (com 3 opções curtas de resposta). Em "novas", 3 tarefas pequenas e concretas para os próximos 7 dias que aproximam ela dos sonhos (titulo começando com verbo, data AAAA-MM-DD, hora vazia, duracao_min 15 a 60, repetir "nao"). Se não houver sonhos, provoque ela a criar o primeiro e sugira em "sonhos" 3 ideias variadas.`,
+  sonhar_maior: (e) => `SONHAR MAIOR, MODO COACH. ${COACH_TOM} Sonhos atuais (JSON): ${e}. Em "sonhos", sugira 4 sonhos NOVOS e mais ousados, variando o horizonte (1m, 3m, 6m, 1a, 5a) e as áreas (carreira, finanças, família, fé, saúde, experiências), conectados ao que ela já sonha e ao que ela faz (tarefas abaixo). "porque" = 1 frase provocadora. Em "texto", 1 frase desafiando ela a pensar grande.`,
+  mapa_sonho: (e) => `MAPA PARA UM SONHO, MODO COACH. ${COACH_TOM} Sonho (JSON): ${e}. Monte a ROTA de hoje até o prazo do sonho: em "novas", 4 a 8 marcos/tarefas concretas em ordem, com datas espalhadas entre hoje e o prazo (a primeira nos próximos 3 dias), titulo começando com verbo, hora vazia, duracao_min realista, repetir "nao" (ou "semanal" para um hábito que sustenta o sonho). Em "texto", 2 frases: uma provocação sobre este sonho e o primeiro passo de hoje. Em "subtarefas", 3 perguntas curtas que um coach faria para ela clarear este sonho.`,
+  gaveta: (e) => `CURADORIA DA GAVETA. A gaveta guarda filmes, séries, livros e lugares que a pessoa quer curtir. O que ela já tem (JSON): ${e}. Analise os gostos (gêneros, universos como Marvel e DC, autores, tipos de lugar) e sugira em "sugestoes" 6 coisas NOVAS que combinam com ela: lançamentos e estreias recentes ou próximos que você conhece (filmes, séries, livros) e lugares/experiências. NÃO repita o que já está na gaveta. Em "quando", diga a data ou período de lançamento se souber (ex.: "estreia em maio de 2027", "já disponível") ou vazio. "porque" = 1 frase ligando ao gosto dela. Em "texto", 1 frase sobre o gosto dela que você percebeu. Seja honesta: só cite lançamentos que você realmente conhece.`,
+  buscar: (e) => `BUSCA INTELIGENTE na agenda e nas tarefas. Pergunta: "${e}". Entenda o SENTIDO (ex.: "quando é o dentista" acha "consulta odontológica"; "aniversários de dezembro" acha aniversários do mês). Em "achados", liste os itens encontrados, um por string, no formato "AAAA-MM-DD HH:MM · título" (hora vazia se não tiver); para tarefas com [id], comece com o id entre colchetes. Em "texto", responda a pergunta em 1-2 frases diretas (ex.: "Seu dentista é terça, 15 de dezembro, às 14h"). Se não achar, diga isso.`,
   passos: (e) => `QUEBRAR EM PASSOS. Tarefa: "${e}". Em "subtarefas", 3 a 6 passos pequenos e concretos, em ordem. Em "texto", 1 frase.`,
 };
 
@@ -73,7 +83,7 @@ export default async function handler(req: Req, res: Res) {
   const entrada = String(b.entrada || '').slice(0, 4000);
   const prompt = `Você é o assistente do app Tempus, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil.
 ${TOM[b.personalidade || 'calma'] || TOM.calma}
-Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
+Não use palavras com gênero para a pessoa (nada de cansado/cansada, animado/animada): prefira formas neutras. Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
 ${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
 TAREFA AGORA: ${acao(entrada)}
 Nunca diga que já aplicou ou mudou algo: você só sugere, a pessoa aprova no app. Campos que não se aplicam: arrays vazios, strings vazias, carga "nao_se_aplica". Use apenas ids que aparecem abaixo.
@@ -85,7 +95,7 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
   const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
   });
   const t0 = Date.now();
   let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });

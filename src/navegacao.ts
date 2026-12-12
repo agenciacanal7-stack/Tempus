@@ -22,6 +22,7 @@ export const TELAS: Tela[] = [
   { id: 'habitos', name: 'Hábitos', desc: 'Sequências que perdoam', grupo: 'cuidar', frase: 'Pequenas coisas que se repetem. A sequência não quebra na folga.', simples: false },
   { id: 'rotinas', name: 'Rotinas', desc: 'Manhã, saída de casa, viagem e cartas', grupo: 'cuidar', frase: 'Listas que se repetem, viagens e cartas para o futuro.', simples: false },
   { id: 'foco', name: 'Foco', desc: 'Pomodoro e hiperfoco', grupo: 'cuidar', frase: 'Um tempo só para uma coisa, com pausas boas.', simples: true },
+  { id: 'sonhos', name: 'Mural de sonhos', desc: 'Sonhos, mapas e o seu coach', grupo: 'conquistas', frase: 'Sonhe grande. O coach ajuda a transformar sonho em passo.', simples: false },
   { id: 'arcade', name: 'Arcade', desc: 'XP, níveis, missões e loja', grupo: 'conquistas', frase: 'Cada passo vale ponto. Voltar também conta.', simples: false },
   { id: 'ajustes', name: 'Ajustes', desc: 'Aparência, leitura, avisos e conexões', grupo: 'ajustes', frase: 'Deixe o Tempus do seu jeito.', simples: true },
 ];
