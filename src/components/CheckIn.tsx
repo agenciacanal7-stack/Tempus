@@ -1,3 +1,4 @@
+import { Ic } from './Ic';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { HUMORES, ENERGIAS, useHumor, useEnergia, useMare, type Mare } from '../humor';
@@ -33,7 +34,7 @@ export function CheckIn() {
         </div>
         {passo === 0 && (<>
           <h2 className="h2">Como você está hoje?</h2>
-          <div className="col" style={{ gap: 8 }}>{HUMORES.map((h) => <button key={h.id} className={`btn opcao ${humor === h.id ? 'primary' : ''}`} onClick={() => { mudarHumor(h.id); if (h.id === 'pesado') setBadDay(true); setPasso(1); }}>{h.icone} {h.nome}</button>)}</div>
+          <div className="col" style={{ gap: 8 }}>{HUMORES.map((h) => <button key={h.id} className={`btn opcao ${humor === h.id ? 'primary' : ''}`} onClick={() => { mudarHumor(h.id); if (h.id === 'pesado') setBadDay(true); setPasso(1); }}><Ic e={h.icone} /> {h.nome}</button>)}</div>
         </>)}
         {passo === 1 && (<>
           <h2 className="h2">E a energia?</h2>

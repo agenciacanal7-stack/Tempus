@@ -71,9 +71,9 @@ export function AguaCard() {
         </div>
       </div>
       <div className="col" style={{ gap: 6 }}>
-        <span className="small muted">Você bebe em: <b>{r.icone} {r.nome}</b></span>
+        <span className="small muted">Você bebe em: <b><Ic e={r.icone} /> {r.nome}</b></span>
         <div className="segmentos recipientes">
-          {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => trocar(x.ml)}>{x.icone} {x.nome.replace('Garrafa ', '')}</button>)}
+          {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => trocar(x.ml)}><Ic e={x.icone} /> {x.nome.replace('Garrafa ', '')}</button>)}
         </div>
       </div>
     </section>
