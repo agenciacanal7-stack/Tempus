@@ -70,10 +70,42 @@ export default async function handler(req: { headers: Record<string, string | un
     const n = { ...NOTIF_PADRAO, ...((s.prefs as { notif?: Record<string, unknown> } | null)?.notif || {}) } as typeof NOTIF_PADRAO;
     const ant = Number(n.antecedencia) || 10;
 
+    // Avisos escolhidos em cada tarefa (itens tipo 'alerta'): 1 semana, 1 dia, 1 h, 30 min, 10 min antes e início da contagem.
+    const { data: alertas } = await db.from('itens').select('dados').eq('user_id', userId).eq('tipo', 'alerta');
+    const comProprios = new Set<string>();
+    const ids = (alertas || []).map((a) => (a.dados as { task_id?: string })?.task_id).filter(Boolean) as string[];
+    if (ids.length) {
+      const { data: alvo } = await db.from('tasks').select('id,title,due_date,due_time').in('id', ids).is('done_at', null).is('status', null).not('due_date', 'is', null);
+      const [ny, nm, nd] = now.date.split('-').map(Number);
+      const hoje = Date.UTC(ny, nm - 1, nd);
+      for (const a of alertas || []) {
+        const d = a.dados as { task_id: string; antes?: number[]; contagem?: number | null };
+        const t = (alvo || []).find((x) => x.id === d.task_id);
+        if (!t) continue;
+        const [y, mo, dd] = String(t.due_date).split('-').map(Number);
+        const hora = (t.due_time || '09:00').slice(0, 5);
+        const falta = Math.round((Date.UTC(y, mo - 1, dd) - hoje) / 60000) + toMin(hora) - now.min;
+        const antes = (Array.isArray(d.antes) ? d.antes : []).map(Number).filter((m) => m > 0);
+        if (antes.length) comProprios.add(t.id);
+        for (const m of antes) {
+          if (falta <= m && falta >= m - 2) {
+            const nome = m === 10080 ? '1 semana' : m === 1440 ? '1 dia' : m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`;
+            const quando = m >= 10080 ? 'daqui a 1 semana' : m >= 1440 ? 'amanhã' : 'hoje';
+            msgs.push({ key: `lemb-${t.id}-${m}`, title: `🔔 Falta${/^1 /.test(nome) ? '' : 'm'} ${nome}`, body: `${t.title}, ${quando}${t.due_time ? ` às ${hora}` : ''}.` });
+          }
+        }
+        const c = Number(d.contagem) || 0;
+        if (c > 0 && falta <= c && falta >= c - 2) {
+          const nome = c >= 1440 ? `${c / 1440} dia` : c >= 60 ? `${c / 60} h` : `${c} min`;
+          msgs.push({ key: `cont-${t.id}`, title: '⏱️ Contagem começou', body: `Faltam ${nome} para ${t.title}. O tempo está correndo no Tempus.` });
+        }
+      }
+    }
+
     const { data: tasks } = await db.from('tasks').select('id,title,due_time').eq('user_id', userId).eq('due_date', now.date).is('done_at', null).is('status', null).not('due_time', 'is', null);
     for (const t of tasks || []) {
       const diff = toMin(t.due_time.slice(0, 5)) - now.min;
-      if (n.tarefa_antes && diff <= ant && diff >= ant - 2) msgs.push({ key: `antes-${t.id}`, title: `⏳ Começa em ${ant} min`, body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
+      if (n.tarefa_antes && !comProprios.has(t.id) && diff <= ant && diff >= ant - 2) msgs.push({ key: `antes-${t.id}`, title: `⏳ Começa em ${ant} min`, body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
       if (n.tarefa_agora && diff <= 0 && diff >= -1) msgs.push({ key: `agora-${t.id}`, title: '▶️ Começa agora', body: `${t.title}. Um passo pequeno já vale.` });
     }
 
@@ -164,7 +196,7 @@ export default async function handler(req: { headers: Record<string, string | un
       for (const sub of us!) {
         if (String(sub.endpoint).startsWith('ntfy:')) {
           // O app de iPhone já agenda sozinho tarefas, remédio na hora e comida: não repetir.
-          if (/^(antes-|agora-|remedio-|comida-)/.test(m.key)) continue;
+          if (/^(antes-|agora-|remedio-|comida-|lemb-|cont-)/.test(m.key)) continue;
           if (await enviarNtfy(sub.endpoint, m)) sent += 1;
           continue;
         }

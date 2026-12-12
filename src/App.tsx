@@ -40,6 +40,8 @@ import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta } from '.
 import { isIOSApp, agendarIOS, permissaoIOS } from './ios';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
+import { ContagemTarefa } from './components/ContagemTarefa';
+import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes } from './alertas';
 
 const SCREENS = TELAS;
 // Telas com "puxar para atualizar". Fora: Agora (sem rolagem), Foco, Assistente (conversa) e Ajustes.
@@ -56,7 +58,8 @@ export function App() {
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
   // App de iPhone: o próprio aparelho agenda os lembretes, para chegarem com o app fechado.
   useEffect(() => { if (isIOSApp()) permissaoIOS(); }, []);
-  useEffect(() => { if (isIOSApp() && session && settings) agendarIOS(tasks, settings); }, [tasks, settings, session]);
+  const alertas = useAlertas();
+  useEffect(() => { if (isIOSApp() && session && settings) agendarIOS(tasks, settings, alertas); }, [tasks, settings, session, alertas]);
   const [route, setRoute] = useState(readHash);
   const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
   const [busca, setBusca] = useState(false);
@@ -84,28 +87,46 @@ export function App() {
   useEffect(() => {
     const check = () => {
       const d = today();
+      // Avisos escolhidos em cada tarefa (1 semana, 1 dia, 1 h, 30 min, 10 min antes).
+      for (const a of alertas) {
+        const t = tasks.find((x) => x.id === a.dados.task_id);
+        const q = t && !t.done_at && !t.status ? quandoTarefa(t) : null;
+        if (!t || !q) continue;
+        const falta = (q.getTime() - Date.now()) / 60000;
+        for (const m of a.dados.antes) {
+          if (falta <= m && falta > m - 2 && once(`lemb-${t.id}-${m}`)) {
+            const x = textoAviso(t, m);
+            toast(`${x.title}: ${x.body}`);
+            if (!pushOn()) notify(x.title, x.body, `lemb-${t.id}-${m}`);
+          }
+        }
+        if (a.dados.contagem && falta <= a.dados.contagem && falta > a.dados.contagem - 2 && once(`cont-${t.id}`)) {
+          if (!pushOn()) notify('⏱️ Contagem começou', `Faltam ${nomeAntes(a.dados.contagem)} para ${t.title}.`, `cont-${t.id}`);
+        }
+      }
       for (const t of openTasks(tasks)) {
         if (t.due_date !== d || !t.due_time) continue;
         const m = minutesUntil(d, t.due_time);
         const ant = prefsLocais().notif.antecedencia || 10;
-        if (m <= ant && m > ant - 2 && once(`antes-${t.id}`)) { toast(`Daqui a ${ant} min: ${t.title}`); if (!pushOn()) notify(`Daqui a ${ant} min`, `${t.title}. Comece a encerrar o que está fazendo.`, `antes-${t.id}`); }
+        const proprios = alertas.find((a) => a.dados.task_id === t.id)?.dados.antes.length;
+        if (!proprios && m <= ant && m > ant - 2 && once(`antes-${t.id}`)) { toast(`Daqui a ${ant} min: ${t.title}`); if (!pushOn()) notify(`Daqui a ${ant} min`, `${t.title}. Comece a encerrar o que está fazendo.`, `antes-${t.id}`); }
         if (m <= 0 && m > -3 && once(`hora-${t.id}`)) { toast(`Agora: ${t.title}`); if (!pushOn()) notify('Agora', t.title, `hora-${t.id}`); }
       }
     };
     check();
     const id = setInterval(check, 30000);
     return () => clearInterval(id);
-  }, [tasks]);
+  }, [tasks, alertas]);
 
   // App de desktop: texto ao lado do ícone na barra de menus + ações do menu.
   const { badDay } = useTempus();
   useEffect(() => {
     if (!isDesktop()) return;
-    const upd = () => { const list = todayTasks(tasks, badDay); const r = trayText(tasks, list[0] || null); setTray(r.title, r.tooltip); };
+    const upd = () => { const list = todayTasks(tasks, badDay); const r = trayText(tasks, list[0] || null, contagemAtiva(tasks, alertas)); setTray(r.title, r.tooltip); };
     upd();
     const id = setInterval(upd, 1000);
     return () => clearInterval(id);
-  }, [tasks, badDay]);
+  }, [tasks, badDay, alertas]);
   useEffect(() => onTrayAction((a) => {
     if (a === 'nova') setQuick('texto');
     else if (a === 'foco') go('foco');
@@ -166,6 +187,7 @@ export function App() {
 
       <main className="main">
         {PUXAR.includes(s) && <PuxarAtualizar key={`puxar-${s}`} />}
+        <ContagemTarefa />
         <Protecao key={s} nome={s}>
         {s === 'agora' && <Agora go={go} />}
         {s === 'hoje' && <Hoje />}
