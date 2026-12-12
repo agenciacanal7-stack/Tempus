@@ -25,8 +25,14 @@ export function AguaCard() {
   const pct = meta ? Math.min(100, Math.round((agua / meta) * 100)) : 0;
   const r = recipiente(copo);
   const ritmo = ritmoAgua(meta, agua);
+  const garrafa = ehGarrafa(copo);
+  const total = Math.max(1, Math.ceil(meta / copo));
+  const atual = Math.min(total, Math.floor(agua / copo));
+  const bebidoNela = agua - atual * copo;
+  const resta = copo - bebidoNela;
+  const metaBatida = agua >= meta;
   const trocar = (ml: number) => saveSettings({ agua_copo_ml: ml, water_every_min: meta ? intervaloAgua(meta, ml) : 0 });
-  const beberToast = async (ml: number) => { await beber(ml); toast(`💧 +${ml} ml. ${agua + ml >= meta ? 'Meta batida!' : `Faltam ${litros(Math.max(0, meta - agua - ml))}.`}`); };
+  const beberToast = async (ml: number) => { await beber(ml); const acabou = garrafa && ml >= resta; toast(`💧 +${ml} ml. ${agua + ml >= meta ? 'Meta batida!' : acabou ? `Garrafa terminada! Agora a próxima. Faltam ${litros(Math.max(0, meta - agua - ml))}.` : `Faltam ${litros(Math.max(0, meta - agua - ml))}.`}`); };
   return (
     <section className="card col" aria-label="Água">
       <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
@@ -35,15 +41,27 @@ export function AguaCard() {
         <span className="muted small">de {litros(meta)}</span>
       </div>
       <div className="agua-linha">
-        <svg className="garrafa" viewBox="0 0 60 120" role="img" aria-label={`${pct}% da meta`}>
+        <svg className="garrafa" viewBox="0 0 60 120" role="img" aria-label={`Restam ${resta} ml ${garrafa ? 'nesta garrafa' : 'neste copo'}`}>
           <defs><clipPath id="garrafa-corpo"><path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" /></clipPath></defs>
-          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - (pct / 100) * 112} width="60" height="120" fill="#7FB3D5" /></g>
+          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - (metaBatida ? 0 : (resta / copo)) * 112} width="60" height="120" fill="#7FB3D5" /></g>
           <path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" fill="none" stroke="var(--line)" strokeWidth="2.5" />
         </svg>
         <div className="col" style={{ gap: 8, flex: 1, minWidth: 0 }}>
-          <div className="small">{pct >= 100 ? <span className="ok">Meta batida! Que bom.</span> : ritmo.noRitmo ? <span className="ok">● No ritmo do dia</span> : <span>Um pouco atrás do ritmo: {litros(ritmo.atras)}. {ehGarrafa(copo) ? 'Meia garrafa' : 'Um copo'} agora já ajuda.</span>}</div>
+          {metaBatida ? <div className="agua-status"><b className="ok">Meta batida! Que bom.</b></div> : (
+            <div className="agua-status">
+              <b>{garrafa ? 'Garrafa' : 'Copo'} {atual + 1} de {total}</b>
+              <span className="muted small">{bebidoNela > 0 ? `Já bebeu ${bebidoNela} ml dela. Restam ${resta} ml.` : `Cheia: ${litros(copo)}. Vai marcando conforme bebe.`}</span>
+            </div>
+          )}
+          <div className="agua-garrafinhas" aria-label={`${atual} de ${total} terminadas`}>
+            {Array.from({ length: total }, (_, i) => { const f = i < atual ? 1 : i === atual ? bebidoNela / copo : 0; return <span key={i} className={`garrafinha ${f >= 1 ? 'cheia' : ''}`} title={f >= 1 ? 'Terminada' : i === atual ? 'Bebendo agora' : 'Próxima'}><i style={{ height: `${Math.round(f * 100)}%` }} /></span>; })}
+          </div>
+          {!metaBatida && <div className="small">{ritmo.noRitmo ? <span className="ok">● No ritmo do dia</span> : <span>Um pouco atrás do ritmo: {litros(ritmo.atras)}. {garrafa ? 'Um gole maior' : 'Um copo'} agora já ajuda.</span>}</div>}
           <div className="row" style={{ gap: 8 }}>
-            {porcoes(copo).map((p, i) => <button key={p.nome} type="button" className={`btn ${i === 0 ? 'primary principal' : ''}`} onClick={() => beberToast(p.ml)}>{p.nome}</button>)}
+            {garrafa ? <>
+              {[0.25, 0.5].map((f) => { const ml = Math.min(resta, Math.round(copo * f)); return ml < resta ? <button key={f} type="button" className="btn" onClick={() => beberToast(ml)}>Bebi {f === 0.25 ? '¼' : '½'} ({ml} ml)</button> : null; })}
+              <button type="button" className="btn primary principal" onClick={() => beberToast(resta)}>✓ Terminei {bebidoNela > 0 ? 'o resto' : 'a garrafa'} ({resta} ml)</button>
+            </> : porcoes(copo).map((p, i) => <button key={p.nome} type="button" className={`btn ${i === 0 ? 'primary principal' : ''}`} onClick={() => beberToast(p.ml)}>{p.nome}</button>)}
             <button type="button" className="btn ghost" onClick={() => setOutro(!outro)}>Outra quantidade</button>
             {agua > 0 && <button type="button" className="btn link" onClick={desbeber} aria-label="Desfazer o último registro">Desfazer</button>}
           </div>

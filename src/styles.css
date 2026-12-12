@@ -608,3 +608,8 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .mini-onda.on i:nth-child(2) { animation-delay: .2s !important; } .mini-onda.on i:nth-child(3) { animation-delay: .4s !important; } .mini-onda.on i:nth-child(4) { animation-delay: .6s !important; }
 @keyframes mini-onda { 0%,100% { height: 30% } 50% { height: 100% } }
 @media (max-width: 760px) { .mini-player { left: 12px; right: 12px; width: auto; bottom: 150px; } }
+.agua-status { display: flex; flex-direction: column; gap: 2px; font-size: 17px; }
+.agua-garrafinhas { display: flex; gap: 6px; flex-wrap: wrap; }
+.garrafinha { width: 16px; height: 30px; border-radius: 5px 5px 4px 4px; border: 2px solid var(--line); position: relative; overflow: hidden; display: inline-block; }
+.garrafinha i { position: absolute; left: 0; right: 0; bottom: 0; background: #7FB3D5; transition: height .6s; }
+.garrafinha.cheia { border-color: #7FB3D5; }
