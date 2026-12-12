@@ -22,6 +22,62 @@ type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: strin
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HORA_RE = /^\d{1,2}:\d{2}$/;
 
+export const config = { maxDuration: 60 };
+
+// Texto cru (Siri, atalhos): a IA lê dia, hora, prioridade e separa os itens.
+// Só usa o que a pessoa falou: nunca inventa dia ou hora.
+const ehTextoCru = (lista: NovaTarefa[]) => lista.length === 1 && !!(lista[0].titulo || lista[0].title) &&
+  !lista[0].data && !lista[0].hora && !lista[0].prioridade && !lista[0].tipo && !lista[0].subtarefas && !lista[0].tags;
+
+async function entenderTexto(texto: string): Promise<NovaTarefa[] | null> {
+  const gkey = process.env.GEMINI_API_KEY || '';
+  if (!gkey) return null;
+  const agora = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date());
+  const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+    tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota'] },
+    titulo: { type: 'STRING' }, data: { type: 'STRING' }, hora: { type: 'STRING' },
+    duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] },
+    prioridade: { type: 'STRING', enum: ['essencial', 'importante', 'normal', 'pode_esperar'] },
+    tags: { type: 'ARRAY', items: { type: 'STRING' } }, notas: { type: 'STRING' },
+  }, required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'tags', 'notas'] } };
+  const prompt = `Agora é ${agora} (hoje = ${hojeSP()}), fuso de Brasília. O Micael ditou para o app Tempus pela Siri: "${texto.slice(0, 2000)}".
+Transforme em itens do Tempus. Regras:
+- Separe cada assunto em um item. Título curto, começando com verbo quando for tarefa, primeira letra maiúscula, sem ponto final, sem a data/hora no título. Corrija "tempos" para "Tempus".
+- data em AAAA-MM-DD só se a pessoa falou um dia (hoje, amanhã, sexta, dia 20...). Dia da semana = a próxima ocorrência. Se não falou, data vazia.
+- hora em HH:MM 24h só se falou um horário ("3 da tarde" = 15:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). Se não falou, hora vazia. Nunca invente.
+- compromisso = tem hora marcada com alguém ou num lugar; nota = ideia ou informação sem ação.
+- "todo dia" = repetir diario; "toda semana" = semanal; senão "nao".
+- prioridade essencial se urgente/prioridade/prazo hoje; senão normal. 1 ou 2 tags curtas minúsculas. duracao_min 0 se não falou.`;
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
+      method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema, thinkingConfig: { thinkingBudget: 0 } } }),
+    });
+    clearTimeout(to);
+    const j = await r.json();
+    const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+    const itens = JSON.parse(txt) as (NovaTarefa & { repetir?: string; duracao_min?: number })[];
+    if (!Array.isArray(itens) || !itens.length) return null;
+    return itens.slice(0, 10).map((t) => ({
+      titulo: t.titulo, tipo: t.tipo, prioridade: t.prioridade, tags: t.tags, notas: t.notas || undefined,
+      data: t.data && DATA_RE.test(t.data) ? t.data : undefined,
+      hora: t.hora && HORA_RE.test(t.hora) ? t.hora : undefined,
+      repetir: t.repetir && t.repetir !== 'nao' ? t.repetir : undefined,
+      duracao_min: t.duracao_min || undefined,
+    }));
+  } catch { return null; }
+}
+
+function resumo(t: { title: string; due_date: string | null; due_time: string | null }) {
+  let quando = '';
+  if (t.due_date) {
+    const [y, m, d] = t.due_date.split('-').map(Number);
+    quando = t.due_date === hojeSP() ? ' hoje' : t.due_date === hojeSP(1) ? ' amanhã' : ` ${new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))}`;
+  }
+  return `${t.title}${quando}${t.due_time ? ` às ${String(t.due_time).slice(0, 5)}` : ''}`;
+}
+
 function normaliza(t: NovaTarefa) {
   const title = String(t.titulo || t.title || '').trim().slice(0, 300);
   if (!title) throw new Error('Falta o título da tarefa.');
@@ -199,9 +255,10 @@ export default async function handler(req: Req, res: Res) {
       return res.status(200).json({ hoje: hojeSP(), tarefas: l });
     }
     if (req.method === 'POST') {
-      const lista: NovaTarefa[] = Array.isArray(body?.tarefas) ? body.tarefas : [body || {}];
+      let lista: NovaTarefa[] = Array.isArray(body?.tarefas) ? body.tarefas : [body || {}];
+      if (ehTextoCru(lista)) lista = (await entenderTexto(String(lista[0].titulo || lista[0].title))) || lista;
       const feitas = await criar(db, uid, lista);
-      return res.status(200).json({ criadas: feitas.length, tarefas: feitas });
+      return res.status(200).json({ criadas: feitas.length, tarefas: feitas, mensagem: `Anotado no Tempus: ${feitas.map(resumo).join('; ')}` });
     }
     return res.status(405).json({ erro: 'Use GET ou POST.' });
   } catch (e) {
