@@ -613,3 +613,8 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .garrafinha { width: 16px; height: 30px; border-radius: 5px 5px 4px 4px; border: 2px solid var(--line); position: relative; overflow: hidden; display: inline-block; }
 .garrafinha i { position: absolute; left: 0; right: 0; bottom: 0; background: #7FB3D5; transition: height .6s; }
 .garrafinha.cheia { border-color: #7FB3D5; }
+.reacoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.reacoes button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.reacoes button span { font-size: 24px; line-height: 1; }
+.reacoes button small { font-size: 11px; color: var(--muted); font-weight: 700; }
+.reacoes button.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }

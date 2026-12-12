@@ -15,6 +15,21 @@ const RESERVA = [
   'Tudo feito por hoje. Abrace quem você ama e deixe a mente respirar.',
 ];
 const CHAVE = 'tempus.fimdia';
+
+// Reações às frases: ensinam a IA como a pessoa está se sentindo.
+export const REACOES = [
+  { e: '🙏', nome: 'Amém', sentido: 'concordou com fé, gratidão' },
+  { e: '❤️', nome: 'Amei', sentido: 'gostou, se sentiu acolhido(a)' },
+  { e: '😢', nome: 'Triste', sentido: 'dia difícil, tristeza ou cansaço' },
+  { e: '🤩', nome: 'Muito feliz', sentido: 'muita alegria e animação' },
+];
+type Reacao = { data: string; frase: string; e: string };
+export const lerReacoes = (): Reacao[] => { try { return JSON.parse(localStorage.getItem('tempus.reacoes') || '[]'); } catch { return []; } };
+export function reacoesTexto() {
+  const r = lerReacoes().slice(-10);
+  if (!r.length) return '';
+  return `\n\nCOMO A PESSOA SE SENTIU (reações às frases do fim do dia, da mais antiga para a mais recente):\n${r.map((x) => `${x.data}: ${x.e} ${REACOES.find((y) => y.e === x.e)?.sentido || ''}`).join('\n')}`;
+}
 type Guardado = { data: string; frase: string; antigas: string[] };
 const ler = (): Guardado => { try { return { data: '', frase: '', antigas: [], ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { return { data: '', frase: '', antigas: [] }; } };
 
@@ -25,7 +40,7 @@ export function useFraseFimDoDia(ativo: boolean) {
   useEffect(() => {
     if (!ativo || g.data === today()) return;
     let vivo = true;
-    pedir('fim_dia', g.antigas.slice(-12).join(' | ')).then((r) => {
+    pedir('fim_dia', g.antigas.slice(-12).join(' | ') + reacoesTexto()).then((r) => {
       const frase = (r.texto || '').trim();
       if (!vivo || !frase) return;
       const novo = { data: today(), frase, antigas: [...g.antigas, frase].slice(-20) };
@@ -35,7 +50,7 @@ export function useFraseFimDoDia(ativo: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ativo]);
   const outra = async () => {
-    try { const r = await pedir('fim_dia', [...g.antigas].slice(-12).join(' | ')); const frase = (r.texto || '').trim(); if (frase) { const novo = { data: today(), frase, antigas: [...g.antigas, frase].slice(-20) }; localStorage.setItem(CHAVE, JSON.stringify(novo)); setG(novo); } } catch { /* fica a atual */ }
+    try { const r = await pedir('fim_dia', [...g.antigas].slice(-12).join(' | ') + reacoesTexto()); const frase = (r.texto || '').trim(); if (frase) { const novo = { data: today(), frase, antigas: [...g.antigas, frase].slice(-20) }; localStorage.setItem(CHAVE, JSON.stringify(novo)); setG(novo); } } catch { /* fica a atual */ }
   };
   return { frase: g.data === today() && g.frase ? g.frase : reserva, outra };
 }
@@ -45,6 +60,14 @@ export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extr
   const { mascote } = useMascote();
   const { frase, outra } = useFraseFimDoDia(true);
   const [girando, setGirando] = useState(false);
+  const [minha, setMinha] = useState(() => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '');
+  const reagir = (e: string) => {
+    const lista = lerReacoes().filter((x) => !(x.data === today() && x.frase === frase));
+    const n = minha === e ? '' : e;
+    if (n) lista.push({ data: today(), frase, e: n });
+    localStorage.setItem('tempus.reacoes', JSON.stringify(lista.slice(-60)));
+    setMinha(n);
+  };
   const feitas = doneToday(tasks).length;
   return (
     <div className={`fim-dia ${compacto ? 'compacto' : ''}`}>
@@ -52,6 +75,9 @@ export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extr
       <div className="col" style={{ gap: 8 }}>
         <div className="label">Dia concluído com sucesso</div>
         <div className="fim-dia-frase">{frase}</div>
+        <div className="reacoes" role="group" aria-label="Como essa frase te tocou?">
+          {REACOES.map((r) => <button key={r.e} type="button" className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={() => reagir(r.e)}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
+        </div>
         <div className="row" style={{ gap: 8 }}>
           {feitas > 0 && <span className="chip">✓ {feitas} {feitas === 1 ? 'coisa feita' : 'coisas feitas'} hoje</span>}
           <span className="chip">Amanhã a gente reajusta, sem culpa</span>
