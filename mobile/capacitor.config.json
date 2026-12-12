@@ -5,7 +5,18 @@
   "server": {
     "url": "https://tempus-mu-three.vercel.app/",
     "errorPath": "index.html",
-    "allowNavigation": ["tempus-mu-three.vercel.app", "*.supabase.co", "accounts.google.com", "*.google.com", "*.googleusercontent.com", "*.gstatic.com"]
+    "allowNavigation": [
+      "tempus-mu-three.vercel.app",
+      "*.supabase.co",
+      "accounts.google.com",
+      "*.google.com",
+      "*.google.com.br",
+      "accounts.youtube.com",
+      "*.youtube.com",
+      "*.gstatic.com",
+      "*.googleusercontent.com",
+      "*.googleapis.com"
+    ]
   },
   "ios": {
     "contentInset": "never",
@@ -14,8 +25,21 @@
     "limitsNavigationsToAppBoundDomains": false
   },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#F6F3EC", "showSpinner": false },
-    "LocalNotifications": { "presentationOptions": ["banner", "list", "sound"] },
-    "StatusBar": { "overlaysWebView": true, "style": "DEFAULT" }
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#F6F3EC",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "presentationOptions": [
+        "banner",
+        "list",
+        "sound"
+      ]
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DEFAULT"
+    }
   }
 }
