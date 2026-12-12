@@ -1,3 +1,4 @@
+import { trabalhar } from '../iaTrabalho';
 import { useState } from 'react';
 import { useTempus, type Task } from '../store';
 import { falar, pararVoz, type RespostaIA } from '../ia';
@@ -110,13 +111,31 @@ export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?
 }
 
 // Botão que chama a IA e mostra a resposta embaixo. Usado em vários lugares.
+const ETAPAS: Record<string, string[]> = {
+  manha: ['Olhando o seu dia…', 'Vendo o que é essencial…', 'Escolhendo por onde começar…'],
+  semana: ['Compreendendo a sua agenda…', 'Distribuindo as tarefas pela semana…', 'Deixando folga nos dias…', 'Estruturando a semana…'],
+  atrasei: ['Vendo o que sobrou do dia…', 'Reorganizando os horários…', 'Montando o novo plano…'],
+  horario: ['Procurando espaços livres…', 'Comparando com a agenda…', 'Escolhendo o melhor horário…'],
+  travado: ['Olhando a tarefa…', 'Quebrando em passos bem pequenos…'],
+  decidir: ['Pesando as opções…', 'Olhando prazo e energia…', 'Escolhendo…'],
+  detetive: ['Olhando o que foi adiado…', 'Procurando o padrão…'],
+  resumo: ['Lendo o seu dia…', 'Escrevendo o resumo…', 'Preparando a voz…'],
+  conversa: ['Ouvindo…', 'Pensando na resposta…'],
+  editar: ['Procurando o que mudar…', 'Preparando a mudança…'],
+  celebrar: ['Olhando o que você fez hoje…', 'Escrevendo com carinho…'],
+  rotina: ['Olhando o que se repete…', 'Montando a rotina…'],
+};
+
 export function useChamada() {
   const [carregando, setCarregando] = useState('');
   const [resposta, setResposta] = useState<{ chave: string; r: RespostaIA } | null>(null);
   const rodar = async (chave: string, fn: () => Promise<RespostaIA>) => {
     setCarregando(chave);
     setResposta(null);
-    try { setResposta({ chave, r: await fn() }); } catch (e) { toast(`A IA não conseguiu agora: ${(e as Error).message}`); } finally { setCarregando(''); }
+    try {
+      const r = await trabalhar('IA trabalhando', ETAPAS[chave] || ['Lendo o seu dia…', 'Pensando com calma…', 'Montando a resposta…'], fn, () => ({ resumo: 'Pronto! A resposta está na tela.' }), { sumirEm: 3500 });
+      setResposta({ chave, r });
+    } catch { /* a central da IA já mostra o erro */ } finally { setCarregando(''); }
   };
   return { carregando, resposta, rodar, limpar: () => setResposta(null) };
 }

@@ -1,4 +1,5 @@
 import { prefsLocais } from './prefs';
+import { CentralIA } from './components/CentralIA';
 import { useEffect, useState } from 'react';
 import { useTempus, openTasks } from './store';
 import { Icon } from './components/Icon';
@@ -206,6 +207,7 @@ export function App() {
       )}
       {busca && <Busca onClose={() => setBusca(false)} go={go} />}
       <CheckIn />
+      <CentralIA />
       <Tour go={go} />
       <Confetti />
       <Toaster />

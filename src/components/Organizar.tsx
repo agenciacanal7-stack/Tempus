@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useTempus, openTasks, PRIORIDADES, type Prioridade } from '../store';
+import { useTempus, openTasks, PRIORIDADES, type Prioridade, type Task } from '../store';
+import { trabalhar, fechar } from '../iaTrabalho';
 import { supabase } from '../supabase';
 import { toast } from './Toast';
 import { shortDate, today } from '../dates';
@@ -21,42 +22,63 @@ async function toBase64(b: Blob) {
   return btoa(s);
 }
 
-// Pede para a IA transcrever, separar e encaixar na agenda. Depois a pessoa revisa.
-export function Organizar({ ditado, onClose, fallback }: { ditado: Ditado; onClose: () => void; fallback: (text: string) => Promise<void> }) {
-  const { tasks, events, settings, addTask } = useTempus();
-  const [estado, setEstado] = useState<'pensando' | 'pronto' | 'erro'>('pensando');
-  const [erro, setErro] = useState('');
-  const [transcricao, setTranscricao] = useState('');
-  const [plano, setPlano] = useState('');
-  const [itens, setItens] = useState<Proposta[]>([]);
-  const [salvando, setSalvando] = useState(false);
+export type Resultado = { transcricao: string; plano: string; itens: Proposta[] };
+type Ctx = { tasks: Task[]; events: { date: string; time?: string | null; end?: string | null; title: string }[]; settings: { daily_limit: number } };
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const d0 = today();
-        const busy = [
-          ...openTasks(tasks).filter((t) => t.due_date && t.due_date >= d0).map((t) => `${t.due_date} ${t.due_time ? t.due_time.slice(0, 5) : '(sem hora)'} ${t.minutes ? t.minutes + 'min' : ''} tarefa: ${t.title}${t.essential ? ' [essencial]' : ''}`),
-          ...events.map((e) => `${e.date} ${e.time || '(dia todo)'}${e.end ? '-' + e.end : ''} compromisso: ${e.title}`),
-        ].sort().slice(0, 150).join('\n');
-        const { data } = await supabase.auth.getSession();
-        const body: Record<string, unknown> = { texto: ditado.text, agenda: busy, limite: settings.daily_limit };
-        const g = lerIA().glossario; if (g) body.glossario = g;
-        if (ditado.arquivo) { if (ditado.arquivo.size > 15_000_000) throw new Error('Arquivo grande demais (máx. 15 MB).'); body.arquivo = await toBase64(ditado.arquivo); body.mime = ditado.arquivo.type || 'application/pdf'; }
-        else if (ditado.audio && ditado.audio.size > 1000 && ditado.audio.size < 15_000_000) { body.audio = await toBase64(ditado.audio); body.mime = ditado.audio.type; }
-        const r = await fetch('/api/organizar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
-        setTranscricao(j.transcricao || ditado.text);
-        setPlano(j.plano || '');
-        setItens((j.tarefas || []).map((t: Proposta) => ({ ...t, tipo: t.tipo || 'tarefa', prioridade: t.prioridade || (t.essencial ? 'essencial' : 'normal'), tags: t.tags || [], subtarefas: t.subtarefas || [], on: true })));
-        setEstado('pronto');
-      } catch (e) {
-        setErro((e as Error).message);
-        setEstado('erro');
-      }
-    })();
-  }, []);
+// Fila de revisões prontas: a central da IA abre o pop-up quando a IA termina.
+let revisoes: Resultado[] = [];
+const ouvintesRev = new Set<() => void>();
+export function abrirRevisao(r: Resultado) { if (!revisoes.includes(r)) revisoes = [...revisoes, r]; ouvintesRev.forEach((f) => f()); }
+function fecharRevisao() { const r = revisoes[0] as Resultado & { _id?: string }; if (r?._id) fechar(r._id); revisoes = revisoes.slice(1); ouvintesRev.forEach((f) => f()); }
+export function useRevisao() {
+  const [, setV] = useState(0);
+  useEffect(() => { const f = () => setV((v) => v + 1); ouvintesRev.add(f); return () => { ouvintesRev.delete(f); }; }, []);
+  return { atual: revisoes[0] || null, fechar: fecharRevisao };
+}
+
+async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
+  const d0 = today();
+  const busy = [
+    ...openTasks(ctx.tasks).filter((t) => t.due_date && t.due_date >= d0).map((t) => `${t.due_date} ${t.due_time ? t.due_time.slice(0, 5) : '(sem hora)'} ${t.minutes ? t.minutes + 'min' : ''} tarefa: ${t.title}${t.essential ? ' [essencial]' : ''}`),
+    ...ctx.events.map((e) => `${e.date} ${e.time || '(dia todo)'}${e.end ? '-' + e.end : ''} compromisso: ${e.title}`),
+  ].sort().slice(0, 150).join('\n');
+  const { data } = await supabase.auth.getSession();
+  const body: Record<string, unknown> = { texto: ditado.text, agenda: busy, limite: ctx.settings.daily_limit };
+  const g = lerIA().glossario; if (g) body.glossario = g;
+  if (ditado.arquivo) { if (ditado.arquivo.size > 15_000_000) throw new Error('Arquivo grande demais (máx. 15 MB).'); body.arquivo = await toBase64(ditado.arquivo); body.mime = ditado.arquivo.type || 'application/octet-stream'; }
+  else if (ditado.audio && ditado.audio.size > 1000 && ditado.audio.size < 15_000_000) { body.audio = await toBase64(ditado.audio); body.mime = ditado.audio.type; }
+  const r = await fetch('/api/organizar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
+  return {
+    transcricao: j.transcricao || ditado.text, plano: j.plano || '',
+    itens: (j.tarefas || []).map((t: Proposta) => ({ ...t, tipo: t.tipo || 'tarefa', prioridade: t.prioridade || (t.essencial ? 'essencial' : 'normal'), tags: t.tags || [], subtarefas: t.subtarefas || [], on: true })),
+  };
+}
+
+// A IA organiza em segundo plano; o app fica livre. Quando termina, abre a revisão.
+export function organizarNoFundo(ditado: Ditado, ctx: Ctx, fallback?: (texto: string) => Promise<void>) {
+  const arquivo = Boolean(ditado.arquivo);
+  trabalhar('IA trabalhando', arquivo
+    ? ['Lendo o arquivo…', 'Entendendo o conteúdo…', 'Separando tarefas e anotações…', 'Encaixando na sua agenda…', 'Quase pronto…']
+    : ['Ouvindo o que você falou…', 'Compreendendo a sua agenda…', 'Separando tarefas, compromissos e anotações…', 'Montando a sua agenda…', 'Estruturando os horários…', 'Quase pronto…'],
+  () => pedirIA(ditado, ctx), (r, id) => {
+    (r as Resultado & { _id?: string })._id = id;
+    abrirRevisao(r);
+    return { resumo: `${r.itens.length} ${r.itens.length === 1 ? 'item pronto' : 'itens prontos'} para revisar`, acoes: [{ nome: 'Revisar', principal: true, fn: () => { abrirRevisao(r); fechar(id); } }] };
+  }, { aoErrar: (_e, id) => ({ acoes: fallback && ditado.text ? [{ nome: 'Separar do jeito simples', principal: true, fn: () => { fallback(ditado.text); fechar(id); } }] : [] }) });
+}
+
+// Revisão do que a IA organizou (abre por cima só quando já está pronto).
+export function Organizar({ resultado, onClose }: { resultado: Resultado; onClose: () => void }) {
+  const { addTask } = useTempus();
+  const transcricao = resultado.transcricao, plano = resultado.plano;
+  const [itens, setItens] = useState<Proposta[]>(resultado.itens);
+  const [salvando, setSalvando] = useState(false);
+  const estado = 'pronto' as 'pronto' | 'pensando' | 'erro';
+  const erro = '';
+  const ditado = { text: transcricao };
+  const fallback = async (_t: string) => {};
 
   const set = (i: number, p: Partial<Proposta>) => setItens((xs) => xs.map((x, k) => (k === i ? { ...x, ...p } : x)));
 

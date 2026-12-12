@@ -530,3 +530,27 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
   .deck.rodando .fita-fio { animation: fio-corre .5s linear infinite !important; }
 }
 .fita-editar:hover, .fita-editar:focus-visible { color: var(--text); }
+/* Central da IA: trabalha em segundo plano, sem travar o app */
+.central-ia { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; z-index: 70; display: flex; flex-direction: column; gap: 8px; width: min(460px, calc(100vw - 32px)); pointer-events: none; }
+.ia-trabalho { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.16); animation: ia-sobe .3s ease-out; }
+.ia-trabalho.pronto { border-color: var(--primary); }
+@keyframes ia-sobe { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ia-trabalho-icone { width: 38px; height: 38px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--soft); color: var(--primary); font-weight: 900; font-size: 18px; }
+.ia-orbita { position: relative; width: 26px; height: 26px; animation: ia-gira 1.6s linear infinite; }
+.ia-orbita span { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+.ia-orbita span:nth-child(1) { top: 0; left: 9.5px; }
+.ia-orbita span:nth-child(2) { bottom: 2px; left: 1px; opacity: .7; }
+.ia-orbita span:nth-child(3) { bottom: 2px; right: 1px; opacity: .45; }
+@keyframes ia-gira { to { transform: rotate(360deg); } }
+.ia-trabalho-texto { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ia-trabalho-texto strong { overflow-wrap: anywhere; }
+.ia-etapa { font-size: 14px; color: var(--muted); animation: ia-etapa .4s ease-out; }
+@keyframes ia-etapa { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.ia-barra { display: block; height: 4px; border-radius: 4px; background: var(--soft); overflow: hidden; margin-top: 4px; }
+.ia-barra span { display: block; width: 35%; height: 100%; border-radius: 4px; background: var(--primary); animation: ia-barra 1.4s ease-in-out infinite; }
+@keyframes ia-barra { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.ia-trabalho-acoes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ia-fechar { border: 0; background: transparent; color: var(--muted); font-size: 20px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+@media (max-width: 760px) { .central-ia { bottom: calc(86px + env(safe-area-inset-bottom)); } }
+/* A animação da IA é suave e mostra que algo está acontecendo: fica ligada mesmo com reduzir movimento. */
+@media all { .ia-orbita { animation: ia-gira 1.6s linear infinite !important; } .ia-barra span { animation: ia-barra 1.4s ease-in-out infinite !important; } }

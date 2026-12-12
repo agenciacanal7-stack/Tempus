@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTempus } from '../store';
 import { Icon } from './Icon';
 import { Mic, type Ditado } from './Mic';
-import { Organizar } from './Organizar';
+import { organizarNoFundo } from './Organizar';
 import { toast } from './Toast';
 import { parseTask } from '../parse';
 import { shortDate } from '../dates';
@@ -20,9 +20,9 @@ function split(text: string): string[] {
 
 // Despejo mental: escreve ou fala, e vira tarefa. Entende "amanhã às 15h", "sexta", "30 min".
 export function Dump({ autoFocus = false, onDone, autoMic = false }: { autoFocus?: boolean; onDone?: () => void; autoMic?: boolean }) {
-  const { addTask } = useTempus();
+  const { addTask, tasks, events, settings } = useTempus();
   const [text, setText] = useState('');
-  const [ditado, setDitado] = useState<Ditado | null>(null);
+  const setDitado = (d: Ditado) => { organizarNoFundo(d, { tasks, events, settings }, (t) => save(t, true)); onDone?.(); };
   const [ouvindo, setOuvindo] = useState('');
   const [modo, setModoState] = useState<'organizar' | 'anotar'>(() => (localStorage.getItem('tempus.ditado') === 'anotar' ? 'anotar' : 'organizar'));
   const setModo = (m: 'organizar' | 'anotar') => { setModoState(m); localStorage.setItem('tempus.ditado', m); toast(m === 'anotar' ? 'Ditado: só anotar, sem IA' : 'Ditado: a IA organiza na agenda'); };
@@ -68,7 +68,6 @@ export function Dump({ autoFocus = false, onDone, autoMic = false }: { autoFocus
           {edicao.resposta && <button type="button" className="btn link" onClick={edicao.limpar}>Fechar</button>}
         </div>
       )}
-      {ditado && <Organizar ditado={ditado} onClose={() => setDitado(null)} fallback={(t) => save(t, true)} />}
     </form>
   );
 }

@@ -5,13 +5,13 @@ import { useTempus, openTasks, type Task } from '../store';
 import { useAssistente, falar, type RespostaIA } from '../ia';
 import { RespostaCard, useChamada } from '../components/RespostaIA';
 import { Mic, type Ditado } from '../components/Mic';
-import { Organizar } from '../components/Organizar';
+import { organizarNoFundo } from '../components/Organizar';
 import { toast } from '../components/Toast';
 
 // Assistente: todas as ajudas da IA num só lugar, separadas por assunto.
 // Cada botão abre a resposta logo abaixo dele; nada muda sem você aprovar.
 export function Assistente({ go }: { go: (s: string) => void }) {
-  const { tasks } = useTempus();
+  const { tasks, events, settings } = useTempus();
   const pedir = useAssistente();
   const { carregando, resposta, rodar, limpar } = useChamada();
   const abertas = openTasks(tasks);
@@ -76,7 +76,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
         <button className="btn primary principal" disabled={!!carregando || !mudar.trim()}>Sugerir mudança</button></form>{resultado('editar')}</> },
     { id: 'arquivo', grupo: 'conversar', icone: '📸', nome: 'Foto, print ou PDF', faz: 'Manda um papel, print ou PDF e a IA separa tarefas, agenda e anotações.',
       corpo: () => <><label className="btn primary principal" style={{ alignSelf: 'flex-start' }}>📎 Escolher arquivo
-        <input type="file" accept="image/*,application/pdf" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) setArquivo({ text: '', audio: null, arquivo: f }); e.target.value = ''; }} /></label></> },
+        <input type="file" accept="image/*,application/pdf" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) organizarNoFundo({ text: '', audio: null, arquivo: f }, { tasks, events, settings }); e.target.value = ''; }} /></label></> },
     { id: 'celebrar', grupo: 'revisar', icone: '🎉', nome: 'O que eu fiz de bom hoje?', faz: 'Lembra tudo que você conseguiu hoje, mesmo as coisas pequenas.',
       corpo: () => <>{botao('celebrar', 'celebrar', 'Ver o meu dia', true)}{resultado('celebrar')}</> },
     { id: 'revisao', grupo: 'revisar', icone: '🗒️', nome: 'Revisão da semana', faz: '5 perguntas rápidas de múltipla escolha sobre como foi a semana.',
@@ -116,7 +116,6 @@ export function Assistente({ go }: { go: (s: string) => void }) {
         </section>
       )}
 
-      {arquivo && <Organizar ditado={arquivo} onClose={() => setArquivo(null)} fallback={async () => { toast('Não consegui ler esse arquivo.'); }} />}
       <div className="small muted">Personalidade, voz e o seu jeito de falar ficam em <a href="#ajustes" onClick={() => { localStorage.setItem('tempus.ajustes', 'conexoes'); go('ajustes'); }}>Ajustes › Conexões e IAs</a>.</div>
       {revisao && <RevisaoSemanal onClose={() => setRevisao(false)} />}
     </>
