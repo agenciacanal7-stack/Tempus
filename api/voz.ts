@@ -7,7 +7,7 @@ export const config = { maxDuration: 60 };
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
 
-const MODELOS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+const MODELOS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
 export const VOZES = ['Sulafat', 'Achird', 'Vindemiatrix', 'Aoede', 'Puck', 'Charon'];
 
 function wav(pcm: Buffer, rate = 24000) {
@@ -41,9 +41,13 @@ export default async function handler(req: Req, res: Res) {
       { contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } } },
     ];
     for (const corpo of corpos) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey }, body: JSON.stringify(corpo) });
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(22000) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { erros.push(`${m}: ${j?.error?.message?.slice(0, 80) || r.status}`); if (r.status === 404) break; continue; }
+      if (!r.ok) {
+        erros.push(`${m}: ${j?.error?.message?.slice(0, 80) || r.status}`);
+        if (r.status === 404 || r.status === 429) break;
+        continue;
+      }
       const parte = j?.candidates?.[0]?.content?.parts?.find((p: { inlineData?: { data: string } }) => p.inlineData);
       const d = parte?.inlineData as { data: string; mimeType?: string } | undefined;
       if (!d?.data) { erros.push(`${m}: sem áudio`); continue; }
@@ -56,5 +60,6 @@ export default async function handler(req: Req, res: Res) {
       return res.status(200).json({ audio: buf.toString('base64'), mime: 'audio/wav', modelo: m });
     }
   }
+  console.error('[voz] falhou:', erros);
   return res.status(502).json({ erro: 'Voz do Gemini indisponível agora.', detalhes: erros.slice(0, 6) });
 }

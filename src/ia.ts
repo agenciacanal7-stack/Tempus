@@ -117,21 +117,28 @@ export async function falar(textoOriginal: string, titulo = 'Áudio do Dito'): P
   const estilo = ESTILO_VOZ[c.personalidade] || ESTILO_VOZ.calma;
   avisar({ titulo, texto, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });
   for (let tentativa = 0; tentativa < 2; tentativa++) {
+    let r: Response;
+    let j: { audio?: string; mime?: string } = {};
     try {
-      const r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz, estilo }) });
-      const j = await r.json();
-      if (!audio || audio.texto !== texto) return 'natural';
-      if (r.ok && j.audio && audio.estado === 'preparando') {
-        const el = new Audio(`data:${j.mime};base64,${j.audio}`);
-        tocando = el;
-        el.ontimeupdate = () => { if (tocando === el && audio) avisar({ ...audio, tempo: el.currentTime, duracao: el.duration || 0 }); };
-        el.onloadedmetadata = () => { if (tocando === el && audio) avisar({ ...audio, duracao: el.duration || 0 }); };
-        el.onended = () => { if (tocando === el && audio) avisar({ ...audio, estado: 'fim', tempo: el.duration || 0 }); };
-        avisar({ titulo, texto, estado: 'tocando', tipo: 'natural', tempo: 0, duracao: 0 });
+      r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz, estilo }) });
+      j = await r.json().catch(() => ({}));
+    } catch { continue; }
+    if (!audio || audio.texto !== texto) return 'natural';
+    if (r.ok && j.audio && audio.estado === 'preparando') {
+      const el = new Audio(`data:${j.mime};base64,${j.audio}`);
+      tocando = el;
+      el.ontimeupdate = () => { if (tocando === el && audio) avisar({ ...audio, tempo: el.currentTime, duracao: el.duration || 0 }); };
+      el.onloadedmetadata = () => { if (tocando === el && audio) avisar({ ...audio, duracao: el.duration || 0 }); };
+      el.onended = () => { if (tocando === el && audio) avisar({ ...audio, estado: 'fim', tempo: el.duration || 0 }); };
+      avisar({ titulo, texto, estado: 'tocando', tipo: 'natural', tempo: 0, duracao: 0 });
+      try {
         await el.play();
-        return 'natural';
+      } catch {
+        // Safari/iPhone pode bloquear autoplay depois da espera pela IA: deixa o play pronto no player.
+        if (tocando === el && audio) avisar({ ...audio, estado: 'pausado' });
       }
-    } catch { /* tenta de novo */ }
+      return 'natural';
+    }
   }
   if (audio?.texto === texto) avisar(null);
   window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: 'A voz da IA não respondeu agora. Tente de novo em instantes.' } }));
