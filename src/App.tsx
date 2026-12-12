@@ -36,13 +36,13 @@ import { Gaveta } from './screens/Gaveta';
 import { Sonhos } from './screens/Sonhos';
 import { Visoes } from './screens/Visoes';
 import { Rotinas } from './screens/Rotinas';
-import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta } from './desktop';
-import { isIOSApp, agendarIOS, permissaoIOS } from './ios';
+import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta, janelaContagem } from './desktop';
+import { isIOSApp, agendarIOS, permissaoIOS, contagemAoVivoIOS } from './ios';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 import { ContagemTarefa } from './components/ContagemTarefa';
 import { RemedioFaixa } from './components/Cuidados';
-import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes } from './alertas';
+import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes, destaque } from './alertas';
 
 const SCREENS = TELAS;
 // Telas com "puxar para atualizar". Fora: Agora (sem rolagem), Foco, Assistente (conversa) e Ajustes.
@@ -61,6 +61,15 @@ export function App() {
   useEffect(() => { if (isIOSApp()) permissaoIOS(); }, []);
   const alertas = useAlertas();
   useEffect(() => { if (isIOSApp() && session && settings) agendarIOS(tasks, settings, alertas); }, [tasks, settings, session, alertas]);
+  // iPhone: contagem regressiva grande e correndo na tela bloqueada.
+  useEffect(() => {
+    if (!isIOSApp() || !session) return;
+    const f = () => contagemAoVivoIOS(tasks, alertas);
+    f();
+    const id = setInterval(f, 3000);
+    document.addEventListener('visibilitychange', f);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', f); };
+  }, [tasks, alertas, session]);
   const [route, setRoute] = useState(readHash);
   const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
   const [busca, setBusca] = useState(false);
@@ -123,7 +132,7 @@ export function App() {
   const { badDay } = useTempus();
   useEffect(() => {
     if (!isDesktop()) return;
-    const upd = () => { const list = todayTasks(tasks, badDay); const r = trayText(tasks, list[0] || null, contagemAtiva(tasks, alertas)); setTray(r.title, r.tooltip); };
+    const upd = () => { const list = todayTasks(tasks, badDay); const c = contagemAtiva(tasks, alertas); const r = trayText(tasks, list[0] || null, c); setTray(r.title, r.tooltip); janelaContagem(destaque(tasks, alertas)); };
     upd();
     const id = setInterval(upd, 1000);
     return () => clearInterval(id);

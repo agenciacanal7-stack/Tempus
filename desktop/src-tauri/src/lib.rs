@@ -157,6 +157,42 @@ fn set_tray(app: AppHandle, title: String, tooltip: String) {
     }
 }
 
+// Janelinha flutuante da contagem regressiva: fica por cima de tudo, no canto de cima à direita.
+#[tauri::command]
+fn janela_contagem(app: AppHandle, abrir: bool) {
+    if !abrir {
+        if let Some(w) = app.get_webview_window("contagem") {
+            let _ = w.close();
+        }
+        return;
+    }
+    if let Some(w) = app.get_webview_window("contagem") {
+        let _ = w.show();
+        return;
+    }
+    let url = match format!("{}/#contagem-mini", SITE).parse() {
+        Ok(u) => u,
+        Err(_) => return,
+    };
+    let (largura, altura) = (340.0, 118.0);
+    let mut b = tauri::WebviewWindowBuilder::new(&app, "contagem", tauri::WebviewUrl::External(url))
+        .title("Contagem")
+        .inner_size(largura, altura)
+        .resizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 TempusDesktop");
+    if let Ok(Some(m)) = app.primary_monitor() {
+        let esc = m.scale_factor();
+        let tam = m.size().to_logical::<f64>(esc);
+        b = b.position(tam.width - largura - 16.0, 40.0);
+    }
+    let _ = b.build();
+}
+
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -185,7 +221,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session])
+        .invoke_handler(tauri::generate_handler![alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session, janela_contagem])
         .setup(|app| {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));
@@ -228,6 +264,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Fechar a janela só esconde: o Tempus continua na barra de menus.
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
                 api.prevent_close();
                 let _ = window.hide();
             }
