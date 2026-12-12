@@ -11,6 +11,7 @@ import { AjudaDoDia } from '../components/AjudaDoDia';
 import { Surpresas } from '../components/Surpresas';
 import { toast } from '../components/Toast';
 import { Vazio } from '../components/Vazio';
+import { FimDoDia } from '../components/FimDoDia';
 import { useLeitura } from '../leitura';
 import { useMare } from '../humor';
 import { Caminho } from '../components/Caminho';
@@ -93,13 +94,16 @@ export function Hoje() {
 
       <div className="hoje-blocos">
         <div className="col" style={{ gap: 20, minWidth: 0 }}>
+          {list.length === 0 && guardadasMare === 0 && (
+            <section className="card col" aria-label="Dia concluído"><FimDoDia /></section>
+          )}
           {proximo && (
             <section className="card col hoje-proximo" aria-label="Próxima tarefa">
               <h2 className="h2">👉 Próximo</h2>
               <ListaArrastavel chave="hoje-topo" chaveOrdem="hoje" tarefas={[proximo]} ordenada depois={resto.map((t) => t.id)} />
             </section>
           )}
-          <section className="card col" aria-label="Tarefas de hoje">
+          {list.length > 0 && <section className="card col" aria-label="Tarefas de hoje">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">{badDay ? 'Só o essencial' : proximo ? 'Depois dele' : 'Lista do dia'}</h2>
               {conta && <span className="small muted">{list.length} hoje · limite {limit}</span>}
@@ -108,7 +112,7 @@ export function Hoje() {
             {guardadasMare > 0 && <div className="small muted">🌊 Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
             {conta && <div className="bar"><div style={{ width: `${Math.min(100, (total / limit) * 100)}%`, background: 'var(--primary)' }} /></div>}
             <ListaArrastavel chave="hoje-lista" chaveOrdem="hoje" tarefas={resto} ordenada antes={proximo ? [proximo.id] : []} entrar={async (t) => { if (t.due_date !== today()) await updateTask(t.id, { due_date: today() }); }} vazio={<Vazio desenho="xicara" titulo={proximo ? 'Só essa por agora.' : 'Nada para hoje.'} texto={proximo ? 'Uma de cada vez já está ótimo. Arraste pela alça ⠿ para mudar a ordem.' : 'Aproveite. Se lembrar de algo, toque em + Anotar.'} />} />
-          </section>
+          </section>}
           <Caminho feitas={done.length} total={done.length + list.length} />
         </div>
 

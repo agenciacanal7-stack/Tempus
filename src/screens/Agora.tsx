@@ -1,4 +1,6 @@
 import { Vazio } from '../components/Vazio';
+import { FimDoDia } from '../components/FimDoDia';
+import type { Task } from '../store';
 import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
 import { SaidaDeCasa } from './Rotinas';
@@ -19,7 +21,8 @@ import { useCare } from '../care';
 import { fmtDuration, greeting, today } from '../dates';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
-  const { tasks, badDay, setBadDay, completeTask, reopenTask, updateTask, logUnplanned, name } = useTempus();
+  const { tasks, events, badDay, setBadDay, completeTask, reopenTask, updateTask, logUnplanned, name, addXp } = useTempus();
+  const [adiantar, setAdiantar] = useState(false);
   const [skip, setSkip] = useState<string[]>([]);
   const [travei, setTravei] = useState(false);
   const [unplanned, setUnplanned] = useState('');
@@ -34,7 +37,10 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const [ninho, setNinho] = useState(false);
   const { mascote } = useMascote();
 
-  const pool = [...todayTasks(tasks, badDay), ...(badDay ? [] : [...lateTasks(tasks), ...inboxTasks(tasks)])];
+  const doDia = [...todayTasks(tasks, badDay), ...(badDay ? [] : lateTasks(tasks))];
+  const caixa = badDay ? [] : inboxTasks(tasks);
+  const fimDoDia = doDia.length === 0;
+  const pool = fimDoDia && !adiantar ? [] : [...doDia, ...caixa];
   const peso = (t: { minutes: number | null; priority?: string | null }) => (t.minutes || 30) + (t.priority === 'essencial' ? 30 : 0);
   const ordenado = energia === 'baixa' ? [...pool].sort((a, b) => peso(a) - peso(b)) : energia === 'alta' ? [...pool].sort((a, b) => peso(b) - peso(a)) : pool;
   const queue = [...ordenado.filter((t) => !skip.includes(t.id)), ...ordenado.filter((t) => skip.includes(t.id))];
@@ -63,6 +69,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       <NextEvent />
       {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
 
+      <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
+
       <section className="card col agora-heroi" aria-label="Tarefa de agora">
         <div className="row" style={{ gap: 8 }}>
           <div className="label grow">Agora</div>
@@ -79,19 +87,27 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               {now.list && now.list !== 'Geral' ? <span className="chip">{now.list}</span> : null}
               {now.due_date && now.due_date < today() ? <span className="chip">De outro dia</span> : null}
             </div>
-            <div className="row agora-botoes">
-              <button className="btn big primary principal" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
-              <button className="btn big" onClick={() => setContinuar(true)}>◐ Continuar depois</button>
-              <button className="btn big ghost" onClick={() => { setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
-            </div>
-            <div className="row" style={{ gap: 6 }}>
-              <button className="btn ghost pequeno" onClick={() => go('foco', now.id)}>▶ Começar foco</button>
-              <button className="btn ghost pequeno" onClick={() => setEstender(true)}>⏱️ Estender o tempo</button>
-              <button className="btn ghost pequeno" onClick={() => setCheia(true)}>⛶ Tela cheia</button>
+            <SubtarefasAgora task={now} onMarcar={async (i) => {
+              const subs = (now.subtasks || []).map((x, j) => j === i ? { ...x, done: !x.done } : x);
+              await updateTask(now.id, { subtasks: subs });
+              if (subs[i].done) { await addXp(2, 'Passinho da tarefa'); toast('Passinho feito! +2 XP'); } else await addXp(-2, 'Passinho desmarcado');
+            }} />
+            <div className="agora-acoes">
+              <button className="btn big primary principal agora-feito" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
+              <div className="agora-acoes-2">
+                <button className="btn big" onClick={() => setContinuar(true)}>◐ Continuar depois</button>
+                <button className="btn big" onClick={() => { setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
+              </div>
+              <div className="agora-ferramentas" role="group" aria-label="Ferramentas da tarefa">
+                <button onClick={() => go('foco', now.id)}><span aria-hidden="true">▶</span>Começar foco</button>
+                <button onClick={() => setEstender(true)}><span aria-hidden="true">⏱️</span>Estender o tempo</button>
+                <button onClick={() => setCheia(true)}><span aria-hidden="true">⛶</span>Tela cheia</button>
+              </div>
             </div>
           </>
         ) : (
-          <Vazio desenho="xicara" titulo="Nada pendente agora." texto="Respira. Se lembrar de algo, toque em + Anotar." />
+          fimDoDia ? <FimDoDia extra={caixa.length > 0 ? <button className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdiantar(true)}>Se quiser, adiantar algo da caixa de entrada ({caixa.length})</button> : null} />
+          : <Vazio desenho="xicara" titulo="Nada pendente agora." texto="Respira. Se lembrar de algo, toque em + Anotar." />
         )}
       </section>
 
@@ -125,5 +141,47 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       {ninho && <Ninho tarefa={now || null} onClose={() => setNinho(false)} />}
       {travei && <Travei task={now || null} onClose={() => setTravei(false)} onStart={() => go('foco', now ? now.id + ':2' : ':2')} />}
     </>
+  );
+}
+
+// Faixa fixa com o dia de hoje: progresso e compromissos, sempre à vista.
+function DiaEmDestaque({ tarefas, feitas, eventos, irHoje }: { tarefas: Task[]; feitas: number; eventos: { time: string | null; title: string }[]; irHoje: () => void }) {
+  const total = tarefas.length + feitas;
+  const pct = total ? Math.round((feitas / total) * 100) : 100;
+  const hora = new Date().toTimeString().slice(0, 5);
+  const ord = [...eventos].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const data = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return (
+    <button type="button" className="dia-destaque" onClick={irHoje} aria-label="Ver o dia de hoje">
+      <div className="dia-destaque-topo">
+        <span className="dia-destaque-data">Hoje, {data}</span>
+        <span className="dia-destaque-num">{feitas} de {total} feitas</span>
+      </div>
+      <div className="dia-destaque-barra"><i style={{ width: `${pct}%` }} /></div>
+      {ord.length > 0 && (
+        <div className="dia-destaque-eventos">
+          {ord.slice(0, 4).map((e, i) => <span key={i} className={`dia-evento ${e.time && e.time < hora ? 'passou' : ''}`}><b>{e.time || 'Dia todo'}</b> {e.title}</span>)}
+          {ord.length > 4 && <span className="dia-evento">+{ord.length - 4}</span>}
+        </div>
+      )}
+    </button>
+  );
+}
+
+// Os passinhos da tarefa, para marcar aqui mesmo. Cada um vale +2 XP.
+function SubtarefasAgora({ task, onMarcar }: { task: Task; onMarcar: (i: number) => void }) {
+  const subs = task.subtasks || [];
+  if (!subs.length) return null;
+  const feitas = subs.filter((x) => x.done).length;
+  return (
+    <div className="agora-subs">
+      <div className="row" style={{ gap: 8 }}><span className="label grow">Passinhos</span><span className="small muted">{feitas} de {subs.length} · +2 XP cada</span></div>
+      {subs.map((x, i) => (
+        <label key={i} className={`agora-sub ${x.done ? 'feito' : ''}`}>
+          <input type="checkbox" checked={x.done} onChange={() => onMarcar(i)} />
+          <span>{x.t}</span>
+        </label>
+      ))}
+    </div>
   );
 }

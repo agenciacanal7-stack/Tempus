@@ -53,6 +53,7 @@ const ACOES: Record<string, (e: string) => string> = {
   encurtar: (e) => `TÍTULO CURTO. Tarefa: "${e}". Em "titulo", reescreva com até 6 palavras, começando com verbo, sem perder o sentido. Em "texto", só "Sugestão de título mais curto".`,
   ideias: (e) => `IDEIAS DE PARTIDA para a tarefa criativa: "${e}". Em "subtarefas", 4 ideias curtas e concretas para começar (não passos burocráticos). Em "texto", uma frase de incentivo.`,
   contexto: (e) => `LEMBRETE COM CONTEXTO. Tarefa: "${e}". Em "subtarefas", o que a pessoa vai precisar ter em mãos ou lembrar na hora (contato, documento, assunto a falar, perguntas), 3 a 5 itens curtos. Use as notas da tarefa e as outras tarefas se houver pistas. Em "texto", 1 frase.`,
+  fim_dia: (e) => `FIM DO DIA. A pessoa terminou tudo o que tinha para hoje. Em "texto", UMA frase curta (até 25 palavras) do mascote do app, celebrando e encerrando o dia. Varie o tema a cada vez entre: produtividade e constância, vitória e conquista, fé cristã (buscar o Senhor, gratidão a Deus, um versículo curto parafraseado), família e presença, descanso merecido. Sem culpa, sem cobrança, sem emojis em excesso (no máximo 1). NÃO repita nem se pareça com estas frases já usadas: ${e || '(nenhuma)'}.`,
   passos: (e) => `QUEBRAR EM PASSOS. Tarefa: "${e}". Em "subtarefas", 3 a 6 passos pequenos e concretos, em ordem. Em "texto", 1 frase.`,
 };
 
@@ -84,7 +85,7 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
   const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
   });
   const t0 = Date.now();
   let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });

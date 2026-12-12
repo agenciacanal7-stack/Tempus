@@ -554,3 +554,32 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 @media (max-width: 760px) { .central-ia { bottom: calc(86px + env(safe-area-inset-bottom)); } }
 /* A animação da IA é suave e mostra que algo está acontecendo: fica ligada mesmo com reduzir movimento. */
 @media all { .ia-orbita { animation: ia-gira 1.6s linear infinite !important; } .ia-barra span { animation: ia-barra 1.4s ease-in-out infinite !important; } }
+
+/* Agora: dia em destaque, passinhos, botões e fim do dia */
+.dia-destaque { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
+.dia-destaque:hover { border-color: var(--primary); }
+.dia-destaque:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.dia-destaque-topo { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dia-destaque-data { font-weight: 800; text-transform: capitalize; }
+.dia-destaque-num { color: var(--muted); font-weight: 700; font-size: 14px; }
+.dia-destaque-barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.dia-destaque-barra i { display: block; height: 100%; background: var(--primary); border-radius: 99px; transition: width .4s; }
+.dia-destaque-eventos { display: flex; gap: 6px; flex-wrap: wrap; }
+.dia-evento { font-size: 13px; padding: 4px 10px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.dia-evento.passou { opacity: .5; }
+.agora-subs { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.agora-sub { display: flex; gap: 10px; align-items: center; padding: 6px 2px; cursor: pointer; font-size: 16px; }
+.agora-sub input { width: 22px; height: 22px; accent-color: var(--primary); flex: none; }
+.agora-sub.feito span { text-decoration: line-through; color: var(--muted); }
+.agora-acoes { display: grid; gap: 10px; padding-top: 6px; }
+.agora-feito { width: 100%; font-size: 20px; min-height: 60px; }
+.agora-acoes-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.agora-ferramentas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.agora-ferramentas button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; min-height: 64px; border-radius: 16px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
+.agora-ferramentas button span { font-size: 20px; }
+.agora-ferramentas button:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.fim-dia { display: flex; gap: 18px; align-items: center; padding: 10px 0; }
+.fim-dia-frase { font-size: clamp(19px, 3vw, 24px); font-weight: 700; line-height: 1.35; }
+.fim-dia-mascote { flex: none; animation: fim-pulo 2.4s ease-in-out infinite; }
+@keyframes fim-pulo { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+@media (max-width: 760px) { .fim-dia { flex-direction: column; align-items: flex-start; } .agora-ferramentas button { font-size: 12px; } }
