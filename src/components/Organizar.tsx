@@ -1,3 +1,4 @@
+import { salvarAniversario } from '../aniversarios';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, openTasks, PRIORIDADES, type Prioridade, type Task } from '../store';
@@ -9,9 +10,9 @@ import type { Ditado } from './Mic';
 import { HoraPicker } from './HoraPicker';
 import { lerIA } from '../ia';
 
-export type Proposta = { tipo: 'tarefa' | 'compromisso' | 'nota'; titulo: string; data: string; hora: string; duracao_min: number; repetir: string; prioridade: Prioridade; tags: string[]; subtarefas: string[]; essencial: boolean; notas: string; sugerido?: boolean; on: boolean };
+export type Proposta = { tipo: 'tarefa' | 'compromisso' | 'nota' | 'aniversario'; titulo: string; data: string; hora: string; duracao_min: number; repetir: string; prioridade: Prioridade; tags: string[]; subtarefas: string[]; essencial: boolean; notas: string; sugerido?: boolean; on: boolean };
 
-const TIPOS = [{ id: 'tarefa', nome: '✓ Tarefa' }, { id: 'compromisso', nome: '📅 Agenda' }, { id: 'nota', nome: '📝 Anotação' }] as const;
+const TIPOS = [{ id: 'tarefa', nome: '✓ Tarefa' }, { id: 'compromisso', nome: '📅 Agenda' }, { id: 'nota', nome: '📝 Anotação' }, { id: 'aniversario', nome: '🎂 Aniversário' }] as const;
 
 const REP: Record<string, string> = { diario: 'Todo dia', dias_uteis: 'Dias úteis', semanal: 'Toda semana' };
 
@@ -88,6 +89,7 @@ export function Organizar({ resultado, onClose }: { resultado: Resultado; onClos
     setSalvando(true);
     try {
       for (const t of escolhidas) {
+        if (t.tipo === 'aniversario') { await salvarAniversario(t.titulo.trim().replace(/^aniversário d[eao]s? /i, ''), (t.data || '').slice(5, 10) || new Date().toISOString().slice(5, 10)); continue; }
         await addTask(t.titulo, {
           title: t.titulo.trim(), due_date: t.data || null, due_time: t.hora || null, minutes: t.duracao_min || null,
           essential: t.prioridade === 'essencial', priority: t.prioridade, notes: t.notas || null, repeat: t.repetir || null, source: 'voz',

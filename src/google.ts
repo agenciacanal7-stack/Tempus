@@ -105,3 +105,17 @@ export async function syncTask(task: Task, deleted = false): Promise<string | nu
   const ev = await g(`/calendars/${encodeURIComponent(cal)}/events`, { method: 'POST', body: JSON.stringify(body) });
   return ev.id;
 }
+
+// Aniversário: evento de dia inteiro que se repete todo ano, no calendário do Tempus.
+export async function criarAniversarioGoogle(nome: string, data: string): Promise<string | null> {
+  const cal = await ensureCalendar();
+  const fim = new Date(data + 'T12:00'); fim.setDate(fim.getDate() + 1);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const ev = await g(`/calendars/${encodeURIComponent(cal)}/events`, { method: 'POST', body: JSON.stringify({
+    summary: `🎂 Aniversário de ${nome}`, description: 'Criado pelo Tempus',
+    start: { date: data }, end: { date: `${fim.getFullYear()}-${p(fim.getMonth() + 1)}-${p(fim.getDate())}` },
+    recurrence: ['RRULE:FREQ=YEARLY'], transparency: 'transparent',
+    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },
+  }) });
+  return ev?.id || null;
+}

@@ -20,7 +20,7 @@ const SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota'], description: 'tarefa = algo a fazer; compromisso = tem dia e hora marcados com alguém ou num lugar (reunião, consulta, aula); nota = ideia, lembrete solto ou informação, sem ação.' },
+          tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota', 'aniversario'], description: 'aniversario = a pessoa falou do aniversário de alguém (titulo = só o nome da pessoa, data = a próxima data do aniversário); tarefa = algo a fazer; compromisso = tem dia e hora marcados com alguém ou num lugar (reunião, consulta, aula); nota = ideia, lembrete solto ou informação, sem ação.' },
           titulo: { type: 'STRING', description: 'Curto e claro. Tarefa começa com verbo. Ex.: "Finalizar o app Tempus".' },
           data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio.' },
           hora: { type: 'STRING', description: 'HH:MM (24h) ou vazio.' },
@@ -46,6 +46,7 @@ ${textoExtra}
 1) Reescreva a fala em português correto, com pontuação e uma linha por assunto. Corrija palavras mal reconhecidas ("tempos" → "Tempus", o app; "carisma" → "Carisma", cliente). Tire muletas ("tá", "né", "aí", "vamos testar aqui").
 2) Separe CADA item. Classifique em tarefa, compromisso (dia e hora marcados, com alguém ou num lugar) ou nota (ideia/informação sem ação). Nunca junte tudo numa coisa só.
 3) Datas relativas viram AAAA-MM-DD. "de manhã" = 08:00; "à tarde" = 14:00; "à noite" = 19:00. "todo dia" → repetir="diario" e data = hoje.
+3b) "aniversário de Fulano dia 12 de março" (ou "Fulano faz aniversário...") → tipo="aniversario", titulo="Fulano", data = a PRÓXIMA ocorrência dessa data, hora vazia, repetir="nao". Se pedir para comprar presente ou ligar, crie também uma tarefa separada.
 4) Prioridade: essencial (urgente, prazo curto ou "é prioridade"), importante, normal ou pode_esperar. Dê 1 a 3 tags.
 5) Se a tarefa tiver partes ou etapas, crie subtarefas curtas (até 6). Tarefa simples fica sem subtarefas.
 6) Títulos com até ~8 palavras, primeira letra maiúscula, sem ponto final.

@@ -6,6 +6,11 @@ import { TaskEditor } from '../components/TaskEditor';
 import { toast } from '../components/Toast';
 import { listaVisual } from '../listas';
 import { addDays, shortDate, today, ymd } from '../dates';
+import { useItens } from '../itens';
+import { type Aniversario, faltam, proximo, salvarAniversario } from '../aniversarios';
+import { useAssistente, type RespostaIA } from '../ia';
+import { trabalhar } from '../iaTrabalho';
+import { Vazio } from '../components/Vazio';
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -36,7 +41,10 @@ export function Agenda() {
     </button>
   );
   const doDia = (d: string) => open.filter((t) => t.due_date === d).sort((a, b) => (a.due_time || '99').localeCompare(b.due_time || '99'));
-  const evDia = (d: string) => events.filter((e) => e.date === d);
+  const anivs = useItens<Aniversario>('aniversario');
+  const niver = (d: string) => anivs.itens.filter((a) => a.dados.dia === d.slice(5)).map((a) => ({ id: 'niver-' + a.id, title: `🎂 ${a.dados.nome}`, time: null as string | null }));
+  // Os do Google com o mesmo nome não aparecem duas vezes.
+  const evDia = (d: string) => { const n = niver(d); return [...n, ...events.filter((e) => e.date === d && !n.some((x) => e.title.includes(x.title.slice(3))))]; };
 
   // Semana começando no domingo da data base; mês com semanas completas.
   const inicioSemana = addDays(base, -base.getDay());
@@ -114,7 +122,82 @@ export function Agenda() {
           })}
         </div>
       )}
+      <BuscaIA />
+      <Aniversarios lista={anivs.itens} apagar={(id) => anivs.apagar(id)} />
       {editar && <TaskEditor task={editar} onClose={() => setEditar(null)} />}
     </>
+  );
+}
+
+// Busca com IA: pergunte do seu jeito ("quando é o dentista?", "aniversários de março").
+function BuscaIA() {
+  const pedir = useAssistente();
+  const [q, setQ] = useState('');
+  const [r, setR] = useState<RespostaIA | null>(null);
+  const [buscando, setBuscando] = useState(false);
+  const buscar = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!q.trim() || buscando) return;
+    setBuscando(true);
+    trabalhar('IA procurando na agenda', ['Entendendo a pergunta…', 'Procurando nos compromissos…', 'Procurando nas tarefas…'], () => pedir('buscar', q.trim()),
+      (x) => { setR(x); setBuscando(false); return { resumo: (x.achados || []).length ? `Achei ${(x.achados || []).length}.` : 'Não achei nada parecido.' }; },
+      { sumirEm: 2500, aoErrar: () => { setBuscando(false); return {}; } }).catch(() => setBuscando(false));
+  };
+  return (
+    <section className="card col" aria-label="Buscar com IA">
+      <h2 className="h2">🔎 Perguntar à agenda</h2>
+      <form className="row" style={{ gap: 8 }} onSubmit={buscar}>
+        <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder='Ex.: "quando é o dentista?" ou "o que tenho sexta à tarde?"' />
+        <button className="btn primary" disabled={buscando}>{buscando ? 'Procurando' : 'Perguntar'}</button>
+      </form>
+      {r && (
+        <div className="col" style={{ gap: 6 }}>
+          <div style={{ fontWeight: 700 }}>{r.texto}</div>
+          {(r.achados || []).map((a) => <div key={a} className="small achado">{a.replace(/^\[[^\]]+\]\s*/, '')}</div>)}
+          <button type="button" className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => { setR(null); setQ(''); }}>Limpar</button>
+        </div>
+      )}
+      <div className="small muted">A IA procura nos compromissos dos próximos dias, nas tarefas e nos aniversários.</div>
+    </section>
+  );
+}
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+function Aniversarios({ lista, apagar }: { lista: { id: string; dados: Aniversario }[]; apagar: (id: string) => void }) {
+  const [busca, setBusca] = useState('');
+  const [nome, setNome] = useState('');
+  const [dia, setDia] = useState(1);
+  const [mes, setMes] = useState(new Date().getMonth() + 1);
+  const [aberto, setAberto] = useState(false);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const sem = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const filtrados = lista.filter((a) => !busca.trim() || sem(a.dados.nome).includes(sem(busca)) || MESES[Number(a.dados.dia.slice(0, 2)) - 1].startsWith(sem(busca).slice(0, 3))).sort((a, b) => faltam(a.dados.dia) - faltam(b.dados.dia));
+  return (
+    <section className="card col" aria-label="Aniversários">
+      <div className="row" style={{ gap: 8 }}>
+        <h2 className="h2 grow">🎂 Aniversários</h2>
+        <button type="button" className="btn" onClick={() => setAberto(!aberto)}>{aberto ? 'Fechar' : '+ Aniversário'}</button>
+      </div>
+      <div className="small muted">Fale "aniversário da Ana dia 12 de março" no + Anotar e a IA guarda aqui. Repete todo ano, também no Google Agenda.</div>
+      {aberto && (
+        <form className="row" style={{ gap: 8 }} onSubmit={async (e) => { e.preventDefault(); if (!nome.trim()) return; try { await salvarAniversario(nome.trim(), `${p(mes)}-${p(dia)}`); toast(`🎂 Guardei o aniversário de ${nome.trim()}`); setNome(''); setAberto(false); } catch (er) { toast(`Não consegui salvar: ${(er as Error).message}`); } }}>
+          <input className="input grow" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} />
+          <select className="input" style={{ width: 80 }} value={dia} onChange={(e) => setDia(Number(e.target.value))} aria-label="Dia">{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
+          <select className="input" style={{ width: 96 }} value={mes} onChange={(e) => setMes(Number(e.target.value))} aria-label="Mês">{MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>
+          <button className="btn primary">Guardar</button>
+        </form>
+      )}
+      {lista.length > 3 && <input className="input" placeholder="Procurar por nome ou mês" value={busca} onChange={(e) => setBusca(e.target.value)} />}
+      {!lista.length && <Vazio desenho="sol" titulo="Nenhum aniversário ainda." texto="Guarde os aniversários de quem você ama. O Tempus lembra." />}
+      <div className="anivs">
+        {filtrados.map((a) => { const f = faltam(a.dados.dia); const dt = proximo(a.dados.dia); return (
+          <div key={a.id} className={`aniv ${f === 0 ? 'hoje' : ''}`}>
+            <span className="aniv-data"><b>{dt.getDate()}</b><small>{MESES[dt.getMonth()]}</small></span>
+            <div className="grow" style={{ minWidth: 0 }}><b>{a.dados.nome}</b><div className="small muted">{f === 0 ? '🎉 É hoje!' : f === 1 ? 'Amanhã' : `Faltam ${f} dias`}</div></div>
+            <button type="button" className="btn link" onClick={() => apagar(a.id)} aria-label={`Tirar ${a.dados.nome}`}>Tirar</button>
+          </div>
+        ); })}
+      </div>
+    </section>
   );
 }

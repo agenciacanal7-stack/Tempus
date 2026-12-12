@@ -713,3 +713,9 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .audio-dia b { font-size: 16px; }
 .audio-dia:disabled { cursor: default; opacity: .9; }
 .audio-dia-play { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 16px; flex: none; }
+.anivs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.aniv { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--line); }
+.aniv.hoje { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.aniv-data { display: flex; flex-direction: column; align-items: center; width: 44px; flex: none; padding: 4px 0; border-radius: 10px; background: var(--soft); }
+.aniv-data b { font-size: 18px; line-height: 1; } .aniv-data small { font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+.achado { padding: 8px 12px; border-radius: 12px; background: var(--soft); }
