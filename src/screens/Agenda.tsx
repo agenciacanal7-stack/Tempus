@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useTempus, openTasks, type Task } from '../store';
@@ -81,7 +81,7 @@ export function Agenda() {
                 {evDia(d).map((e) => (
                   <div key={e.id} className="row small" style={{ gap: 8, padding: '6px 0' }}>
                     <span className="muted" style={{ width: 52, fontWeight: 700 }}>{e.time || 'Dia'}</span>
-                    <span className="grow">{e.title}</span>
+                    <span className="grow">{comIcone(e.title)}</span>
                   </div>
                 ))}
                 {ts.map((t) => <TaskRow key={t.id} task={t} />)}
@@ -97,7 +97,7 @@ export function Agenda() {
           {semana.map((d, i) => (
             <section key={d} className={`semana-dia ${d === d0 ? 'hoje' : ''} ${sobre === d ? 'sobre' : ''}`} {...alvo(d)}>
               <div className="semana-topo"><span className="small muted">{DIAS[i]}</span><b>{Number(d.slice(8))}</b></div>
-              {evDia(d).map((e) => <div key={e.id} className="chip-evento">{e.time ? <b>{e.time} </b> : null}{e.title}</div>)}
+              {evDia(d).map((e) => <div key={e.id} className="chip-evento">{e.time ? <b>{e.time} </b> : null}{comIcone(e.title)}</div>)}
               {doDia(d).map((t) => <Chip key={t.id} t={t} />)}
             </section>
           ))}
@@ -195,7 +195,7 @@ function Aniversarios({ lista, apagar }: { lista: { id: string; dados: Aniversar
         {filtrados.map((a) => { const f = faltam(a.dados.dia); const dt = proximo(a.dados.dia); return (
           <div key={a.id} className={`aniv ${f === 0 ? 'hoje' : ''}`}>
             <span className="aniv-data"><b>{dt.getDate()}</b><small>{MESES[dt.getMonth()]}</small></span>
-            <div className="grow" style={{ minWidth: 0 }}><b>{a.dados.nome}</b><div className="small muted">{f === 0 ? '🎉 É hoje!' : f === 1 ? 'Amanhã' : `Faltam ${f} dias`}</div></div>
+            <div className="grow" style={{ minWidth: 0 }}><b>{a.dados.nome}</b><div className="small muted">{f === 0 ? comIcone('🎉 É hoje!') : f === 1 ? 'Amanhã' : `Faltam ${f} dias`}</div></div>
             <button type="button" className="btn link" onClick={() => apagar(a.id)} aria-label={`Tirar ${a.dados.nome}`}>Tirar</button>
           </div>
         ); })}

@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { connectGoogle } from '../google';
@@ -203,12 +203,12 @@ export function Ajustes() {
         <b>Personalidade</b>
         <div className="grid3">
           {PERSONALIDADES.map((p) => (
-            <button key={p.id} type="button" className={`fonte-op ${ia.personalidade === p.id ? 'on' : ''}`} aria-pressed={ia.personalidade === p.id} onClick={() => mudarIA({ personalidade: p.id })}><b>{p.nome}</b><span className="small muted">{p.desc}</span></button>
+            <button key={p.id} type="button" className={`fonte-op ${ia.personalidade === p.id ? 'on' : ''}`} aria-pressed={ia.personalidade === p.id} onClick={() => mudarIA({ personalidade: p.id })}><b>{comIcone(p.nome)}</b><span className="small muted">{p.desc}</span></button>
           ))}
         </div>
         <b>Voz</b>
         <div className="segmentos">
-          {VOZES.map((v) => <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{v.nome}</button>)}
+          {VOZES.map((v) => <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>)}
         </div>
         <label className="row"><input type="checkbox" checked={ia.vozNatural} onChange={(e) => mudarIA({ vozNatural: e.target.checked })} style={{ width: 22, height: 22 }} />Voz natural do Gemini (desligado usa a voz do aparelho)</label>
         <b>Seu jeito de falar</b>

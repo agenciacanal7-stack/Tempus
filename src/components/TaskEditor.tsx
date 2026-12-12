@@ -106,7 +106,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
               <span className="small" style={{ fontWeight: 700 }}><Ic e="✦" /> Ajuda da IA</span>
               <div className="row" style={{ gap: 6 }}>
                 {[['encurtar', '✂️ Título mais curto'], ['passos', '🪜 Quebrar em passos'], ['ideias', '💡 Ideias para começar'], ['contexto', '🧾 O que vou precisar']].map(([a, n]) => (
-                  <button key={a} type="button" className="tag add" disabled={!!iaOcupada} onClick={() => ajuda(a)}>{iaOcupada === a ? '✦ …' : n}</button>
+                  <button key={a} type="button" className="tag add" disabled={!!iaOcupada} onClick={() => ajuda(a)}>{comIcone(iaOcupada === a ? '✦ …' : n)}</button>
                 ))}
                 <button type="button" className="tag add" onClick={() => falar([f.title, f.first_step ? `Primeiro passo: ${f.first_step}` : '', subs.length ? `Passos: ${subs.map((x) => x.t).join(', ')}` : '', f.notes].filter(Boolean).join('. '))}><Ic e="🔊" /> Ouvir</button>
               </div>

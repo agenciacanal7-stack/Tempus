@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { HUMORES, ENERGIAS, useHumor, useEnergia, useMare, type Mare } from '../humor';
@@ -38,11 +38,11 @@ export function CheckIn() {
         </>)}
         {passo === 1 && (<>
           <h2 className="h2">E a energia?</h2>
-          <div className="col" style={{ gap: 8 }}>{ENERGIAS.map((e) => <button key={e.id} className={`btn opcao ${energia === e.id ? 'primary' : ''}`} onClick={() => { mudarEnergia(e.id); log.criar({ quando: new Date().toISOString(), nivel: e.id }).catch(() => {}); setPasso(2); }}>{e.nome}</button>)}</div>
+          <div className="col" style={{ gap: 8 }}>{ENERGIAS.map((e) => <button key={e.id} className={`btn opcao ${energia === e.id ? 'primary' : ''}`} onClick={() => { mudarEnergia(e.id); log.criar({ quando: new Date().toISOString(), nivel: e.id }).catch(() => {}); setPasso(2); }}>{comIcone(e.nome)}</button>)}</div>
         </>)}
         {passo === 2 && (<>
           <h2 className="h2">Como está a maré esses dias?</h2>
-          <div className="col" style={{ gap: 8 }}>{MARES.map(([m, n, d]) => <button key={m} className={`btn opcao ${mare === m ? 'primary' : ''}`} onClick={() => { mudarMare(m); fechar(); }}><span className="col" style={{ alignItems: 'flex-start', gap: 2 }}><b>{n}</b><span className="small">{d}</span></span></button>)}</div>
+          <div className="col" style={{ gap: 8 }}>{MARES.map(([m, n, d]) => <button key={m} className={`btn opcao ${mare === m ? 'primary' : ''}`} onClick={() => { mudarMare(m); fechar(); }}><span className="col" style={{ alignItems: 'flex-start', gap: 2 }}><b>{comIcone(n)}</b><span className="small">{d}</span></span></button>)}</div>
         </>)}
       </div>
     </div>,

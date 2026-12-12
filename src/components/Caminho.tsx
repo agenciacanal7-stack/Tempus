@@ -1,3 +1,4 @@
+import { Ic, comIcone } from './Ic';
 // Progresso do dia como um caminho: a paisagem vai aparecendo conforme você conclui.
 export function Caminho({ feitas, total }: { feitas: number; total: number }) {
   if (total === 0) return null;
@@ -19,7 +20,7 @@ export function Caminho({ feitas, total }: { feitas: number; total: number }) {
         <path d={d} fill="none" stroke="var(--primary)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={comp} strokeDashoffset={comp * (1 - p)} style={{ transition: 'stroke-dashoffset 1.2s ease' }} />
         <circle cx={px} cy={py} r="8" fill="var(--card)" stroke="var(--primary)" strokeWidth="3" />
       </svg>
-      <div className="small muted" style={{ textAlign: 'center' }}>{p >= 1 ? 'Você chegou! 🏡 Caminho do dia completo.' : p === 0 ? 'O caminho de hoje começa no primeiro passo.' : 'A paisagem vai aparecendo a cada coisa feita.'}</div>
+      <div className="small muted" style={{ textAlign: 'center' }}>{p >= 1 ? comIcone('Você chegou! 🏡 Caminho do dia completo.') : p === 0 ? 'O caminho de hoje começa no primeiro passo.' : 'A paisagem vai aparecendo a cada coisa feita.'}</div>
     </section>
   );
 }

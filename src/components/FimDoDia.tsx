@@ -1,3 +1,4 @@
+import { Ic, corDe } from './Ic';
 import { useEffect, useState } from 'react';
 import { useAssistente } from '../ia';
 import { useTempus, doneToday } from '../store';
@@ -62,19 +63,19 @@ export function Reacoes({ frase, pequeno = false, onReagir }: { frase: string; p
   useEffect(() => { setMinha(reacaoDe(frase)); setMudando(false); }, [frase]);
   const resposta = minha ? RESPOSTAS[minha][(frase.length + minha.length) % RESPOSTAS[minha].length] : '';
   if (minha && !mudando) return (
-    <div className={`reacao-recebida ${pequeno ? 'pequeno' : ''}`} role="status">
-      <span className="reacao-recebida-e" aria-hidden="true">{minha}</span>
+    <div className={`reacao-recebida ${pequeno ? 'pequeno' : ''}`} style={{ '--rc': corDe(minha) } as React.CSSProperties} role="status">
+      <span className="reacao-recebida-e" aria-hidden="true"><Ic e={minha} size={20} /></span>
       <span className="grow">{erro ? 'Guardei neste aparelho. Vou tentar salvar na conta de novo depois.' : resposta}</span>
       <button type="button" className="btn link" onClick={() => setMudando(true)}>Mudar</button>
     </div>
   );
   return (
     <div className={`reacoes ${pequeno ? 'pequeno' : ''}`} role="group" aria-label="Como isso te tocou?">
-      {REACOES.map((r) => <button key={r.e} type="button" disabled={salvando} className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={async () => {
+      {REACOES.map((r) => <button key={r.e} type="button" disabled={salvando} className={minha === r.e ? 'on' : ''} style={{ '--rc': corDe(r.e) } as React.CSSProperties} aria-pressed={minha === r.e} title={r.nome} onClick={async () => {
         const n = minha === r.e ? '' : r.e; setSalvando(true); setErro(false);
         try { await salvarReacao(frase, n); } catch { setErro(true); }
         setMinha(n); setMudando(false); setSalvando(false); if (n) onReagir?.(n);
-      }}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
+      }}><span aria-hidden="true"><Ic e={r.e} size={pequeno ? 19 : 21} /></span><small>{r.nome}</small></button>)}
     </div>
   );
 }
@@ -116,7 +117,7 @@ export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extr
   const feitas = doneToday(tasks).length;
   return (
     <div className={`fim-dia ${compacto ? 'compacto' : ''}`}>
-      <div className="fim-dia-mascote">{mascote !== 'nenhum' ? <MascoteSVG id={mascote} size={compacto ? 56 : 84} /> : <span style={{ fontSize: 44 }}>🌙</span>}</div>
+      <div className="fim-dia-mascote">{mascote !== 'nenhum' ? <MascoteSVG id={mascote} size={compacto ? 56 : 84} /> : <Ic e="🌙" size={44} />}</div>
       <div className="col" style={{ gap: 8 }}>
         <div className="label">Dia concluído com sucesso</div>
         <div className="fim-dia-frase">{frase}</div>

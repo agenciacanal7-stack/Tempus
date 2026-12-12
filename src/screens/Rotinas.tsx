@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -102,7 +102,7 @@ export function Rotinas() {
         {faltam.length > 0 && (
           <div className="col" style={{ gap: 6 }}>
             <span className="small muted">Modelos prontos para começar:</span>
-            <div className="row" style={{ gap: 8 }}>{faltam.map((m) => <button key={m.nome} className="btn ghost" onClick={() => rot.criar({ ...m, feitos: {} })}>+ {m.icone} {m.nome}</button>)}</div>
+            <div className="row" style={{ gap: 8 }}>{faltam.map((m) => <button key={m.nome} className="btn ghost" onClick={() => rot.criar({ ...m, feitos: {} })}>+ <Ic e={m.icone} /> {m.nome}</button>)}</div>
           </div>
         )}
       </section>

@@ -78,7 +78,7 @@ export function Arcade() {
         <section className="card col tesouro">
           <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caça ao tesouro</h2><Help label="Como funciona a caça ao tesouro?">Marque uma tarefa chata pelo menu ⋯ dela ("É chata"). Cada tarefa chata vencida abre um baú: +15 XP de bônus.</Help></div>
           <div className="row" style={{ gap: 10 }}>
-            <span style={{ fontSize: 28 }}>{'🧰'.repeat(Math.min(8, baus)) || '🔒'}</span>
+            <span className="row" style={{ gap: 4 }}>{baus ? Array.from({ length: Math.min(8, baus) }, (_, i) => <Ic key={i} e="🧰" size={28} />) : <Ic e="🔒" size={28} />}</span>
             <span className="small muted grow">{baus} {baus === 1 ? 'baú aberto' : 'baús abertos'}</span>
           </div>
           {chatas.map((t) => <div key={t.id} className="small"><Ic e="🗝️" /> {t.title}</div>)}

@@ -1,3 +1,4 @@
+import { Ic, comIcone } from './Ic';
 import { useEffect, useState } from 'react';
 import { useTempus, type Task } from '../store';
 import { TimerTarefa } from './Timer';
@@ -44,7 +45,7 @@ export function UmaPorVez({ fila, onFechar, piloto = false }: { fila: Task[]; on
         </div>
       ) : (
         <div className="uma-vez-centro">
-          <h1>Tudo feito por agora. 🌿</h1>
+          <h1>Tudo feito por agora. <Ic e="🌿" /></h1>
           <p className="muted">Respira. Você merece uma pausa.</p>
           <button className="btn big primary" onClick={onFechar}>Voltar</button>
         </div>

@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, doneToday, openTasks } from '../store';
@@ -45,7 +45,7 @@ export function RevisaoDoDia() {
             </>)}
             {passo === 1 && (<>
               <h2 className="h2">Como foi o dia?</h2>
-              <div className="col" style={{ gap: 8 }}>{COMO.map((c) => <button key={c} className="btn opcao" onClick={() => { setComo(c); setPasso(2); }}>{c}</button>)}</div>
+              <div className="col" style={{ gap: 8 }}>{COMO.map((c) => <button key={c} className="btn opcao" onClick={() => { setComo(c); setPasso(2); }}>{comIcone(c)}</button>)}</div>
             </>)}
             {passo === 2 && (<>
               <h2 className="h2">Qual é a primeira coisa de amanhã?</h2>

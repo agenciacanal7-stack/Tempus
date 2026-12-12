@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { salvarAniversario } from '../aniversarios';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -140,7 +140,7 @@ export function Organizar({ resultado, onClose }: { resultado: Resultado; onClos
                     <input className="input" value={t.titulo} onChange={(e) => set(i, { titulo: e.target.value })} style={{ fontWeight: 700 }} aria-label="Título" />
                   </div>
                   <div className="segmentos" role="group" aria-label="Tipo">
-                    {TIPOS.map((x) => <button key={x.id} type="button" className={t.tipo === x.id ? 'on' : ''} onClick={() => set(i, { tipo: x.id })}>{x.nome}</button>)}
+                    {TIPOS.map((x) => <button key={x.id} type="button" className={t.tipo === x.id ? 'on' : ''} onClick={() => set(i, { tipo: x.id })}>{comIcone(x.nome)}</button>)}
                   </div>
                   {t.tipo !== 'nota' && (
                     <div className="row small" style={{ gap: 8 }}>

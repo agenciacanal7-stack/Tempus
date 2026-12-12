@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone } from '../components/Ic';
 import { useEffect, useRef, useState } from 'react';
 import { Titulo } from '../components/Titulo';
 import { Help } from '../components/Help';
@@ -267,7 +267,7 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
               <button type="button" className="btn link" aria-label={`Tirar ${p.t}`} onClick={() => mexer({ passos: d.passos.filter((_, j) => j !== i) })}>✕</button>
             </li>
           ))}
-          <li className="rota-fim"><span aria-hidden="true">🏁</span><b>{d.titulo}</b></li>
+          <li className="rota-fim"><span aria-hidden="true"><Ic e="🏁" /></span><b>{d.titulo}</b></li>
         </ol>
         {d.passos.some((p) => !p.feito && !p.virouTarefa) && <button type="button" className="btn" onClick={todasViram}>Todos os passos viram tarefas</button>}
 

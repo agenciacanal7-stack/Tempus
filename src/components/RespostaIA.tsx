@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { trabalhar } from '../iaTrabalho';
 import { useState } from 'react';
 import { useTempus, type Task } from '../store';
@@ -68,7 +68,7 @@ export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?
         <button type="button" className="btn ghost" style={{ minHeight: 38, padding: '6px 12px' }} aria-label="Ouvir"
           onClick={() => falar(r.texto, 'Resposta da IA')}><Ic e="🔊" /> Ouvir</button>
       </div>
-      {CARGA[r.carga] && <span className="tag" style={{ background: CARGA[r.carga].cor, color: '#fff', alignSelf: 'flex-start' }}>{CARGA[r.carga].nome}</span>}
+      {CARGA[r.carga] && <span className="tag" style={{ background: CARGA[r.carga].cor, color: '#fff', alignSelf: 'flex-start' }}>{comIcone(CARGA[r.carga].nome)}</span>}
       {r.escolha && <div className="resposta-escolha"><Ic e="👉" /> {r.escolha}</div>}
       {r.titulo && alvo && !feito.includes('titulo') && (
         <div className="row" style={{ gap: 8 }}>

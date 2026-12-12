@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone, temIcone } from '../components/Ic';
 import { ListaArrastavel } from '../components/ListaArrastavel';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
@@ -20,7 +20,7 @@ export function Visoes() {
   return (
     <>
       <Titulo id="visoes" />
-      <div className="pills">{ABAS.map(([id, n]) => <button key={id} className={`btn ${aba === id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => mudar(id)}>{n}</button>)}</div>
+      <div className="pills">{ABAS.map(([id, n]) => <button key={id} className={`btn ${aba === id ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999 }} onClick={() => mudar(id)}>{comIcone(n)}</button>)}</div>
       {aba === 'ilhas' && <Ilhas />}
       {aba === 'matriz' && <Matriz />}
       {aba === 'raiox' && <RaioX />}
@@ -52,7 +52,7 @@ function Ilhas() {
         const es = ev.filter((e) => faixa(e.time) === id);
         return (
           <section key={id} className={`ilha ${agora === id ? 'agora' : ''}`} style={{ background: cor }}>
-            <h2 className="h2" style={{ color: '#2C3430' }}>{nome}{agora === id ? ' · agora' : ''}</h2>
+            <h2 className="h2" style={{ color: '#2C3430' }}>{comIcone(nome)}{agora === id ? ' · agora' : ''}</h2>
             {es.map((e) => <div key={e.id} className="small" style={{ color: '#2C3430' }}><Ic e="📅" /> {e.time} {e.title}</div>)}
             <div className="ilha-tarefas"><ListaArrastavel chave={`ilha:${id}`} tarefas={xs} entrar={(t) => mudarIlha(t, id, nome)} vazio={!es.length ? <div className="small lista-vazia" style={{ color: '#5b6460' }}>Ilha tranquila. Solte uma tarefa aqui.</div> : <div className="lista-vazia" />} /></div>
           </section>
@@ -97,7 +97,7 @@ function Matriz() {
           const xs = ts.filter((t) => imp(t) === quer.imp && urg(t) === quer.urg);
           return (
             <section key={id} className="quadrante" style={{ background: cor }}>
-              <b style={{ color: '#2C3430' }}>{nome}</b><span className="small" style={{ color: '#5b6460' }}>{desc}</span>
+              <b style={{ color: '#2C3430' }}>{comIcone(nome)}</b><span className="small" style={{ color: '#5b6460' }}>{desc}</span>
               <div className="ilha-tarefas"><ListaArrastavel chave={`matriz:${id}`} tarefas={xs} showDate entrar={(t) => mover(t, quer, nome)} vazio={<span className="small lista-vazia" style={{ color: '#5b6460', display: 'block' }}>Vazio. Solte uma tarefa aqui.</span>} /></div>
             </section>
           );
@@ -206,7 +206,7 @@ function MeuAno() {
     <>
       <h2 className="h2"><Ic e="🎁" /> Seu {ano} no Tempus</h2>
       {!feitas.length ? <Vazio desenho="sol" titulo="Seu ano está só começando." /> : (
-        <div className="wrapped">{cards.map(([i, n, d]) => <div key={d} className="wrapped-card"><span style={{ fontSize: 30 }}>{i}</span><b>{n}</b><span className="small">{d}</span></div>)}</div>
+        <div className="wrapped">{cards.map(([i, n, d]) => <div key={d} className="wrapped-card"><span>{temIcone(i) ? <Ic e={i} size={30} /> : i}</span><b>{n}</b><span className="small">{d}</span></div>)}</div>
       )}
     </>
   );

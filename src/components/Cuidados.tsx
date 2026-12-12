@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { useState } from 'react';
 import { useTempus, openTasks } from '../store';
 import { useCuidados } from '../cuidados';
@@ -49,7 +49,7 @@ export function AguaCard() {
           <path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" fill="none" stroke="var(--line)" strokeWidth="2.5" />
         </svg>
         <div className="col" style={{ gap: 8, flex: 1, minWidth: 0 }}>
-          {metaBatida ? <div className="agua-status"><b className="ok">Meta batida! Que bom. 💧</b><span className="muted small">{bebidoNela > 0 ? `Na garrafa atual restam ${resta} ml, se quiser.` : 'Pode parar por aqui ou seguir bebendo.'}</span></div> : (
+          {metaBatida ? <div className="agua-status"><b className="ok">Meta batida! Que bom. <Ic e="💧" /></b><span className="muted small">{bebidoNela > 0 ? `Na garrafa atual restam ${resta} ml, se quiser.` : 'Pode parar por aqui ou seguir bebendo.'}</span></div> : (
             <div className="agua-status">
               <b>{garrafa ? 'Garrafa' : 'Copo'} {atual + 1} de {total}</b>
               <span className="muted small">{bebidoNela > 0 ? `Já bebeu ${bebidoNela} ml dela. Restam ${resta} ml.` : `Cheia: ${litros(copo)}. Vai marcando conforme bebe.`}</span>

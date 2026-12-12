@@ -102,7 +102,7 @@ export function Tarefas() {
               <div key={t.id} className="task">
                 <div className="grow" style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, opacity: 0.75 }}>{t.title}</div>
-                  <div className="small muted">{t.status === 'nao_farei' ? '🙅 Não farei' : '🗂️ Arquivada'}{t.due_date ? ` · era para ${shortDate(t.due_date)}` : ''}</div>
+                  <div className="small muted">{comIcone(t.status === 'nao_farei' ? '🙅 Não farei' : '🗂️ Arquivada')}{t.due_date ? ` · era para ${shortDate(t.due_date)}` : ''}</div>
                 </div>
                 <button type="button" className="btn ghost" style={{ minHeight: 40, padding: '8px 12px' }} onClick={() => setStatus(t, null)}>Voltar para a lista</button>
                 <button type="button" className="btn link" onClick={() => deleteTask(t.id)} aria-label={`Apagar ${t.title}`}>Apagar</button>

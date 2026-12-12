@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone } from '../components/Ic';
 import { Vazio } from '../components/Vazio';
 import { FimDoDia } from '../components/FimDoDia';
 import { AudioDoDia } from '../components/AudioDoDia';
@@ -79,7 +79,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       <section className="card col agora-heroi" aria-label="Tarefa de agora">
         <div className="row" style={{ gap: 8 }}>
           <div className="label grow">Agora</div>
-          <button type="button" className="status-dia" onClick={abrirCheckIn} title="Refazer o check-in">{status || '☀️ Fazer check-in'}</button>
+          <button type="button" className="status-dia" onClick={abrirCheckIn} title="Refazer o check-in">{comIcone(status || '☀️ Fazer check-in')}</button>
         </div>
         {now ? (
           <>
@@ -105,7 +105,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               </div>
               <div className="agora-ferramentas" role="group" aria-label="Ferramentas da tarefa">
                 <button onClick={() => go('foco', now.id)}><span aria-hidden="true">▶</span>Começar foco</button>
-                <button onClick={() => setEstender(true)}><span aria-hidden="true">⏱️</span>Estender o tempo</button>
+                <button onClick={() => setEstender(true)}><span aria-hidden="true"><Ic e="⏱️" /></span>Estender o tempo</button>
                 <button onClick={() => setCheia(true)}><span aria-hidden="true">⛶</span>Tela cheia</button>
               </div>
             </div>
@@ -127,7 +127,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       )}
 
       <div className="linha-discreta">
-        <span>⏭️ Depois: {next.length ? next.map((t) => t.title).join(' · ') : 'nada na fila'}</span>
+        <span><Ic e="⏭️" /> Depois: {next.length ? next.map((t) => t.title).join(' · ') : 'nada na fila'}</span>
         <button className="btn link" onClick={() => go('hoje')}>Ver o dia ›</button>
         <span>✓ Feito hoje: <b>{done.length}</b></span>
         {fora ? (

@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
@@ -79,7 +79,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
       onPointerCancel={() => { toque.current = null; setDx(0); }}
     >
       {arrastavel && <button type="button" className="alca" aria-label={`Arrastar ${task.title}`} title="Arraste para reorganizar" onPointerDown={(e) => iniciarArraste(e, task.id, (e.currentTarget.closest('.task-deslize') as HTMLElement))}>⠿</button>}
-      {task.kind === 'nota' ? <span className="nota-icone" aria-hidden="true">📝</span> : <button
+      {task.kind === 'nota' ? <span className="nota-icone" aria-hidden="true"><Ic e="📝" /></span> : <button
         type="button"
         className={`check ${done ? 'done' : ''}`}
         aria-label={done ? 'Desmarcar' : 'Marcar como feita'}
@@ -91,7 +91,7 @@ export function TaskRow({ task, showDate = false, arrastavel = false }: { task: 
             {prio && prio.id !== 'normal' && <span className="prio" style={{ background: prio.cor }} title={prio.nome} />}
             {task.title}
           </div>
-          {meta && <div className="small muted">{meta}</div>}
+          {meta && <div className="small muted">{comIcone(meta)}</div>}
         </button>
         {foto && <button type="button" className="tag add" onClick={() => setVerFoto(!verFoto)}><Ic e="📷" /> {verFoto ? 'esconder foto' : 'ver foto'}</button>}
         {foto && verFoto && <img src={foto.dados.foto} alt={`Foto de ${task.title}`} style={{ maxWidth: 260, borderRadius: 12, marginTop: 6, display: 'block' }} />}

@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { useState } from 'react';
 import { useTempus } from '../store';
 import { usePrefs, metaSugerida, type NotifPrefs } from '../prefs';
@@ -74,7 +74,7 @@ export function AjustesAvisos() {
       <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">O que você quer receber</h2><Help label="Onde valem essas escolhas?">Valem para o site, o iPhone e o app de Mac. Remédio sempre toca, mesmo no horário de silêncio.</Help></div>
       {GRUPOS.map((g) => (
         <div key={g.titulo} className="col" style={{ gap: 4 }}>
-          <b>{g.titulo}</b>
+          <b>{comIcone(g.titulo)}</b>
           {g.itens.map((it) => (
             <div key={it.k} className="notif-linha">
               <label className="row grow" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>

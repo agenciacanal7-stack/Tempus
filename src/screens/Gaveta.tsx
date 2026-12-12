@@ -62,7 +62,7 @@ export function Gaveta() {
         <div className="small muted">Jogue aqui ideias soltas. Num dia calmo, uma delas aparece no Hoje para você lembrar.</div>
         <form className="row" style={{ gap: 8 }} onSubmit={async (e) => { e.preventDefault(); if (!ideia.trim() && !foto) return; await bau.criar({ texto: ideia.trim(), foto: foto || undefined }); setIdeia(''); setFoto(''); toast('Guardada no baú'); }}>
           <input className="input grow" value={ideia} onChange={(e) => setIdeia(e.target.value)} placeholder="Uma ideia…" />
-          <label className="btn ghost" title="Anexar foto">📷<input type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; if (f) setFoto(await fotoPequena(f)); }} /></label>
+          <label className="btn ghost" title="Anexar foto"><Ic e="📷" /><input type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; if (f) setFoto(await fotoPequena(f)); }} /></label>
           <button className="btn primary">Guardar</button>
         </form>
         {foto && <img src={foto} alt="Foto anexada" style={{ maxWidth: 160, borderRadius: 12 }} />}

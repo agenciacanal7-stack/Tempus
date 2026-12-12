@@ -1,4 +1,4 @@
-import { Ic } from './Ic';
+import { Ic, comIcone } from './Ic';
 import { useEffect, useRef, useState } from 'react';
 import { iniciarArraste, registrarLista } from '../arrastar';
 import { controles, gravarMusica, lerMusica, tocar, useMusica, type Playlist } from '../musica';
@@ -127,7 +127,7 @@ export function MusicaFoco() {
               <button type="button" className={aleatorio ? 'on' : ''} aria-pressed={aleatorio} aria-label="Ordem aleatória" disabled={!m.ativo} onClick={() => { controles.aleatorio(!aleatorio); setAleatorio(!aleatorio); }}>🔀</button>
               <button type="button" aria-label="Tirar a fita" disabled={!m.ativo} onClick={() => { controles.parar(); setTocandoId(''); }}>⏏</button>
             </div>
-            <label className="row deck-volume" style={{ gap: 8, flexWrap: 'nowrap' }}><span aria-hidden="true">🔈</span><input type="range" className="grow" min={0} max={100} value={m.volume} onChange={(e) => controles.volume(Number(e.target.value))} aria-label="Volume" /><span aria-hidden="true">🔊</span></label>
+            <label className="row deck-volume" style={{ gap: 8, flexWrap: 'nowrap' }}><span aria-hidden="true"><Ic e="🔈" /></span><input type="range" className="grow" min={0} max={100} value={m.volume} onChange={(e) => controles.volume(Number(e.target.value))} aria-label="Volume" /><span aria-hidden="true">🔊</span></label>
             {m.erro && <div className="small warn">{m.erro}</div>}
           </div>
         </div>

@@ -106,9 +106,45 @@ const MAPA: Record<string, [string, string]> = {
   '🛠️': ['M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z', CINZA],
   '👨‍👩‍👧': ['M8 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM4 21v-6a4 4 0 0 1 8 0M12 21v-6a4 4 0 0 1 8 0', CORAL],
   '🙂': ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 14a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01', SOL],
+  '⏭️': ['M5 6l7 6-7 6zM12 6l7 6-7 6zM20 5v14', AZUL2],
+  '⏸️': ['M8 5v14M16 5v14', CINZA],
+  '⚡': ['M13 3L5 14h6l-1 7 8-11h-6z', SOL],
+  '🏝️': ['M3 20c3-2 6-2 9 0s6 2 9 0M12 19V9M12 9c-2-3-6-3-8-1M12 9c2-3 6-3 8-1M12 9c-3 0-5 2-5 5M12 9c3 0 5 2 5 5', VERDE],
+  '🔋': ['M3 8h16v8H3zM21 11v2M6 11v2M9 11v2M12 11v2', VERDE],
+  '🪫': ['M3 8h16v8H3zM21 11v2M6 11v2', CORAL],
+  '✂️': ['M6 7a2.5 2.5 0 1 0 0 .01M6 17a2.5 2.5 0 1 0 0 .01M8 8l12 9M8 16l12-9', CINZA],
+  '🏁': ['M5 21V4M5 4h13l-2 4 2 4H5', CORAL],
+  '🏡': ['M4 11l8-7 8 7v9H4zM10 20v-5h4v5', VERDE],
+  '🐦': ['M4 15c4 0 6-3 7-7a4 4 0 0 1 8 0l2 1-2 1c0 6-5 9-11 9zM15 7h.01', AZUL2],
+  '🔔': ['M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0', SOL],
+  '☕': ['M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h2a2 2 0 0 1 0 4h-2M8 3c0 2 2 2 2 4M12 3c0 2 2 2 2 4', MADEIRA],
+  '🟤': ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', MADEIRA],
+  '🔇': ['M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6', CINZA],
+  '🔈': ['M4 9h4l5-4v14l-5-4H4zM17 10a3 3 0 0 1 0 4', CINZA],
+  '😌': ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 10q1.5 1.5 3 0M13 10q1.5 1.5 3 0M9 15q3 2 6 0', VERDE],
+  '😐': ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 10h.01M15 10h.01M9 15h6', CINZA],
+  '😮‍💨': ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 10h2M13.5 10h2M11 15a1 1 0 1 0 2 0 1 1 0 0 0-2 0M17 15h4M18 17h3', ROXO],
+  '📖': ['M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14', ROXO],
+  '✍️': ['M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', CINZA],
+  '🎸': ['M14 10l6-6M18 2l4 4M9 11a4 4 0 0 0-5 5 4 4 0 0 0 4 4 4 4 0 0 0 5-5l1-1-4-4zM8 15h.01', CORAL],
+  '✅': ['M4 12l5 5L20 6', VERDE],
+  '🐢': ['M4 15c0-4 4-7 8-7s8 3 8 7zM4 15l-1 3M20 15l1 3M8 15v3M16 15v3M20 12l2-1', VERDE],
+  // Reações: desenhos próprios do Tempus
+  '🙏': ['M12 4c-1 0-1.5 1-1.5 2v6L7 16v4h4l1-1M12 4c1 0 1.5 1 1.5 2v6l3.5 4v4h-4l-1-1M12 4v15M5 9l1.5 1M19 9l-1.5 1M12 1.5v.5', OURO],
+  '❤️': [coracao + 'M9 9.5a2 2 0 0 1 2-1.5', '#D2557A'],
+  '😢': ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 9.5l2 .8M15.5 9.5l-2 .8M9 16.5q3-2 6 0M16.5 12.5s-1.3 1.6-1.3 2.4a1.3 1.3 0 0 0 2.6 0c0-.8-1.3-2.4-1.3-2.4z', AZUL],
+  '🤩': ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 7.5l.7 1.4 1.5.2-1.1 1 .3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1 1.5-.2zM15.5 7.5l.7 1.4 1.5.2-1.1 1 .3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1 1.5-.2zM8 14.5h8a4 4 0 0 1-8 0z', '#E0892B'],
+  '📋': ['M8 4h8v3H8zM6 5H5v16h14V5h-1M8 11h8M8 15h6', AZUL2],
+  '📆': ['M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M10 13l2-1v6', AZUL2],
+  '🔄': ['M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4', VERDE],
+  '📜': ['M7 4h11a2 2 0 0 1 0 4h-2v10a2 2 0 0 1-2 2H6a2 2 0 0 1 0-4h2V6a2 2 0 0 0-1-2zM11 9h3M11 12h3', MADEIRA],
+  '👇': ['M12 4v14M6 12l6 6 6-6', CINZA],
+  '🔀': ['M4 7h4l8 10h4M4 17h4l2-2.5M14 9.5L16 7h4M18 5l2 2-2 2M18 15l2 2-2 2', CINZA],
+  '⏮': ['M6 5v14M19 5L9 12l10 7z', CINZA],
   '🌳': ['M12 21v-6M12 15a6 6 0 1 0-5.5-8.5A4 4 0 0 0 7 15z M12 15h5a4 4 0 0 0 0-8', VERDE],
 };
 
+export const corDe = (e: string) => (MAPA[e] || MAPA[e + '️'] || MAPA[e.replace('️', '')])?.[1] || 'currentColor';
 export const temIcone = (e: string) => !!MAPA[e] || !!MAPA[e + '️'] || !!MAPA[e.replace('️', '')];
 const achar = (e: string) => MAPA[e] || MAPA[e + '️'] || MAPA[e.replace('️', '')];
 
@@ -122,10 +158,11 @@ export function Ic({ e, cor, size }: { e: string; cor?: string; size?: number | 
   );
 }
 
-// "💧 Água" → ícone + "Água". Textos sem emoji no começo ficam iguais.
-const INICIO = /^(\p{Extended_Pictographic}️?|✦)\s*/u;
+// "💧 Água" → ícone + "Água". Troca cada emoji conhecido no texto; o resto fica igual.
+const EMOJI_RE = /(\p{Extended_Pictographic}(?:\uFE0F)?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F)?)*|✦)/gu;
 export function comIcone(texto: string): ReactNode {
-  const m = texto.match(INICIO);
-  if (!m || !temIcone(m[1])) return texto;
-  return <><Ic e={m[1]} /> {texto.slice(m[0].length)}</>;
+  if (!texto) return texto;
+  const partes = texto.split(EMOJI_RE);
+  if (partes.length === 1) return texto;
+  return <>{partes.map((p, i) => (i % 2 === 1 && temIcone(p) ? <Ic key={i} e={p} /> : p || null))}</>;
 }

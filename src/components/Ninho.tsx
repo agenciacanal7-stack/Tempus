@@ -1,3 +1,4 @@
+import { Ic, comIcone } from './Ic';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tocarAmbiente, pararAmbiente } from '../sons';
@@ -21,8 +22,8 @@ export function Ninho({ tarefa, onClose }: { tarefa: Task | null; onClose: () =>
         {tarefa?.first_step && <div style={{ opacity: .8 }}>Primeiro passo: {tarefa.first_step}</div>}
       </div>
       <div className="ninho-controles">
-        <button className="btn ghost" onClick={() => setCena(cena === 'chuva' ? 'lareira' : 'chuva')}>{cena === 'chuva' ? '🔥 Lareira' : '🌧️ Chuva'}</button>
-        <button className="btn ghost" onClick={() => setSom(!som)}>{som ? '🔇 Sem som' : '🔊 Com som'}</button>
+        <button className="btn ghost" onClick={() => setCena(cena === 'chuva' ? 'lareira' : 'chuva')}>{comIcone(cena === 'chuva' ? '🔥 Lareira' : '🌧️ Chuva')}</button>
+        <button className="btn ghost" onClick={() => setSom(!som)}>{comIcone(som ? '🔇 Sem som' : '🔊 Com som')}</button>
         <button className="btn ghost" onClick={onClose}>✕ Sair do ninho</button>
       </div>
     </div>,
