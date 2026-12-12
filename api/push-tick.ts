@@ -12,7 +12,7 @@ function local(tz: string, offsetMin = 0) {
 }
 const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 const fmtL = (ml: number) => `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L`;
-const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true, coach: true, som: 'Glass', fixa: true, pular: true };
+const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, remedio_intervalo: 5, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true, coach: true, som: 'Glass', fixa: true, pular: true };
 const list = (s: string | null) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
 
 export const config = { maxDuration: 60 };
@@ -112,12 +112,24 @@ export default async function handler(req: { headers: Record<string, string | un
 
     const { data: logs } = await db.from('cuidados_log').select('tipo,ref,ml').eq('user_id', userId).eq('dia', now.date);
     const tomados = new Set((logs || []).filter((l) => l.tipo === 'remedio').map((l) => l.ref));
-    const remedios = (Array.isArray(s.remedios) ? s.remedios : []) as { nome: string; dose?: string; horarios: string[] }[];
-    for (const r of remedios) for (const h of r.horarios || []) {
-      const key = `${r.nome}@${h}`;
-      const d = now.min - toMin(h);
-      if (n.remedio && d >= 0 && d <= 2 && !tomados.has(key)) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Já tomei no Tempus.` });
-      if (n.remedio && n.remedio_lembrete && d >= 30 && d <= 32 && !tomados.has(key)) msgs.push({ key: `remedio2-${key}`, title: '💊 Lembrete gentil', body: `Já tomou ${r.nome}? Se sim, marque no Tempus.` });
+    const remedios = (Array.isArray(s.remedios) ? s.remedios : []) as { nome: string; dose?: string; horarios: string[]; dias?: number[] }[];
+    const diaSemana = new Date(`${now.date}T12:00:00Z`).getUTCDay();
+    // Remédio: avisa na hora e repete a cada X min até marcar Tomei (em qualquer aparelho), até o fim do dia.
+    const intervalo = Math.max(5, Number(n.remedio_intervalo) || 5);
+    for (const r of remedios) {
+      if (!r.nome || (Array.isArray(r.dias) && r.dias.length && !r.dias.includes(diaSemana))) continue;
+      for (const h of r.horarios || []) {
+        const key = `${r.nome}@${h}`;
+        const d = now.min - toMin(h);
+        if (!n.remedio || d < 0 || tomados.has(key)) continue;
+        const nome = `${r.nome}${r.dose ? ` (${r.dose})` : ''}`;
+        if (d <= 2) msgs.push({ key: `remedio-${key}`, title: '💊 Hora do remédio', body: `${nome}. Toque em Tomei no Tempus.`, url: '/#cuidados' });
+        else if (n.remedio_lembrete && d >= intervalo) {
+          const k = Math.floor(d / intervalo);
+          const atraso = d >= 60 ? `${Math.floor(d / 60)} h${d % 60 ? ` ${d % 60} min` : ''}` : `${d} min`;
+          msgs.push({ key: `remedio2-${key}-${k}`, title: '💊 Ainda falta marcar o remédio', body: `${nome}, das ${h} (${atraso}). Já tomou? Toque em Tomei no Tempus e eu paro de avisar.`, url: '/#cuidados' });
+        }
+      }
     }
     if (n.comida) for (const t of list(s.meal_times)) { const d = now.min - toMin(t); if (d >= 0 && d <= 2) msgs.push({ key: `comida-${t}`, title: '🍽️ Cuidado', body: 'Hora de comer alguma coisa.' }); }
     const meta = Number(s.agua_meta_ml) || 0;

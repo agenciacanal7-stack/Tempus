@@ -1,7 +1,8 @@
 import { Ic, comIcone } from './Ic';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTempus, openTasks } from '../store';
-import { useCuidados } from '../cuidados';
+import { useCuidados, nomeDias, type Dose } from '../cuidados';
+import { lerPrefs } from '../prefs';
 import { TaskRow } from './TaskRow';
 import { Help } from './Help';
 import { toast } from './Toast';
@@ -120,28 +121,101 @@ export function AguaCard() {
   );
 }
 
+// Relógio que atualiza a cada 30 s, para a dose "virar" na hora certa.
+function useAgoraHM() {
+  const [a, setA] = useState(agoraHM);
+  useEffect(() => { const id = setInterval(() => setA(agoraHM()), 30000); return () => clearInterval(id); }, []);
+  return a;
+}
+
+function ListaDoses({ doses, tomar, agora }: { doses: Dose[]; tomar: (d: Dose) => void; agora: string }) {
+  return (
+    <ul className="doses">
+      {doses.map((d) => (
+        <li key={d.key} className={d.tomado ? 'tomado' : d.hora <= agora ? 'agora' : ''}>
+          <span className="dose-hora">{d.hora}</span>
+          <span className="grow"><strong>{d.nome}</strong>{d.dose ? <span className="muted"> · {d.dose}</span> : null}{!d.tomado && d.hora <= agora ? <span className="dose-falta"> · falta marcar</span> : null}</span>
+          <button type="button" className={`btn ${d.tomado ? 'ghost' : 'primary'}`} style={{ minHeight: 38, padding: '6px 14px' }} onClick={() => tomar(d)} aria-pressed={Boolean(d.tomado)} aria-label={d.tomado ? `${d.nome} tomado às ${hm(d.tomado.created_at)}. Toque para desmarcar` : `Marcar ${d.nome} das ${d.hora} como tomado`}>
+            {d.tomado ? `✓ Tomei às ${hm(d.tomado.created_at)}` : 'Tomei'}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const textoRepetir = (settings: { prefs?: unknown }) => {
+  const n = lerPrefs(settings.prefs).notif;
+  if (!n.remedio) return 'Os avisos de remédio estão desligados em Ajustes › Avisos.';
+  return n.remedio_lembrete ? `O Tempus avisa na hora e repete a cada ${Math.max(5, n.remedio_intervalo || 5)} min até você tocar em Tomei, no Mac ou no iPhone.` : 'O Tempus avisa na hora. A repetição até marcar está desligada em Ajustes › Avisos.';
+};
+
 export function RemediosCard() {
+  const { settings } = useTempus();
   const { doses, tomar } = useTudo();
-  const agora = agoraHM();
+  const agora = useAgoraHM();
+  const cadastrados = (settings.remedios || []).filter((r) => r.nome);
   return (
     <section className="card col" aria-label="Remédios">
       <div className="row" style={{ gap: 8 }}>
-        <h2 className="h2 grow"><Ic e="💊" /> Remédios</h2>
-        <Help label="Como funcionam os remédios?">Cadastre em Ajustes › Rotina e cuidados. O Tempus avisa na hora e, se você não marcar, lembra de novo com carinho 30 min depois.</Help>
+        <h2 className="h2 grow"><Ic e="💊" /> Remédios de hoje</h2>
+        <Help label="Como funcionam os remédios?">Cadastre em Ajustes › Rotina e cuidados, com os dias da semana. Eles aparecem todo dia que você escolheu, em Hoje, na Agenda e aqui. {textoRepetir(settings)}</Help>
       </div>
-      {doses.length ? (
-        <ul className="doses">
-          {doses.map((d) => (
-            <li key={d.key} className={d.tomado ? 'tomado' : d.hora <= agora ? 'agora' : ''}>
-              <span className="dose-hora">{d.hora}</span>
-              <span className="grow"><strong>{d.nome}</strong>{d.dose ? <span className="muted"> · {d.dose}</span> : null}</span>
-              <button type="button" className={`btn ${d.tomado ? 'ghost' : 'primary'}`} style={{ minHeight: 38, padding: '6px 14px' }} onClick={() => tomar(d)} aria-pressed={Boolean(d.tomado)}>
-                {d.tomado ? `✓ ${hm(d.tomado.created_at)}` : 'Tomei'}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : <a className="small" href="#ajustes" onClick={() => localStorage.setItem('tempus.ajustes', 'rotina')}>Cadastrar remédios e horários</a>}
+      {doses.length ? <ListaDoses doses={doses} tomar={tomar} agora={agora} />
+        : cadastrados.length ? <div className="small muted">Hoje não tem remédio marcado. Seus remédios: {cadastrados.map((r) => `${r.nome} (${nomeDias(r.dias).toLowerCase()})`).join(', ')}.</div>
+        : <a className="small" href="#ajustes" onClick={() => localStorage.setItem('tempus.ajustes', 'rotina')}>Cadastrar remédios e horários</a>}
+      {doses.length > 0 && <div className="small muted">{textoRepetir(settings)}</div>}
+    </section>
+  );
+}
+
+// Faixa fixa no topo de todas as telas enquanto houver remédio na hora sem marcar.
+export function RemedioFaixa() {
+  const { session } = useTempus();
+  const { doses, tomar } = useCuidados();
+  const agora = useAgoraHM();
+  const abertas = session ? doses.filter((d) => !d.tomado && d.hora <= agora) : [];
+  if (!abertas.length) return null;
+  return (
+    <div className="remedio-faixa" role="alert">
+      <Ic e="💊" />
+      <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
+        <b>{abertas.length === 1 ? 'Hora do remédio' : `${abertas.length} remédios para marcar`}</b>
+        <span className="small">{abertas.map((d) => `${d.nome}${d.dose ? ` (${d.dose})` : ''} das ${d.hora}`).join(' · ')}</span>
+      </div>
+      {abertas.length === 1
+        ? <button type="button" className="btn primary" onClick={() => { tomar(abertas[0]); toast(`${abertas[0].nome} marcado. Avisos parados.`); }}>Tomei</button>
+        : <a className="btn primary" href="#cuidados">Marcar</a>}
+    </div>
+  );
+}
+
+// Card da tela Hoje: remédios do dia com Tomei e a água, sem precisar abrir Cuidados.
+export function CuidadosHoje() {
+  const { settings } = useTempus();
+  const { doses, tomar, agua, meta, copo, beber } = useTudo();
+  const agora = useAgoraHM();
+  if (!doses.length && !meta) return null;
+  const pct = meta ? Math.min(100, Math.round((agua / meta) * 100)) : 0;
+  const garrafa = ehGarrafa(copo);
+  const porcao = garrafa ? Math.round(copo / 4) : copo;
+  return (
+    <section className="card col" aria-label="Cuidados de hoje">
+      <div className="row" style={{ gap: 8 }}>
+        <h2 className="h2 grow"><Ic e="🌿" /> Cuidados de hoje</h2>
+        <a className="small muted" href="#cuidados">Ver tudo ›</a>
+      </div>
+      {doses.length > 0 && <ListaDoses doses={doses} tomar={tomar} agora={agora} />}
+      {meta > 0 && (
+        <div className="col" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="grow"><Ic e="💧" /> <strong>{litros(agua)}</strong> <span className="muted">de {litros(meta)}</span>{agua >= meta ? <b className="ok"> · meta batida!</b> : null}</span>
+            <button type="button" className="btn" style={{ minHeight: 38, padding: '6px 14px' }} onClick={async () => { await beber(porcao); toast(agua + porcao >= meta && agua < meta ? `Meta do dia batida: ${litros(agua + porcao)}!` : `+${porcao} ml registrados.`); }}>{garrafa ? `+ ${porcao} ml` : 'Bebi 1 copo'}</button>
+          </div>
+          <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Água do dia"><div style={{ width: `${pct}%`, background: '#7FB3D5' }} /></div>
+          {agua < meta && <span className="small muted">{lerPrefs(settings.prefs).notif.agua ? 'O Tempus lembra ao longo do dia até bater a meta.' : 'Lembretes de água desligados em Ajustes › Avisos.'}</span>}
+        </div>
+      )}
     </section>
   );
 }

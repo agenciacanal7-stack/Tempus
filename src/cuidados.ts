@@ -12,9 +12,26 @@ export function intervaloAgua(meta: number, copo: number) {
   return Math.max(20, Math.round((14 * 60) / copos));
 }
 
-export function dosesDoDia(remedios: Remedio[], logs: Log[]): Dose[] {
+export const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+// O remédio vale neste dia da semana? Sem dias escolhidos = todo dia.
+export const tomaNoDia = (r: Remedio, data: Date) => !r.dias || !r.dias.length || r.dias.includes(data.getDay());
+export function nomeDias(dias?: number[]) {
+  if (!dias || !dias.length || dias.length === 7) return 'Todo dia';
+  const s = [...dias].sort();
+  if (s.join() === '1,2,3,4,5') return 'Dias úteis';
+  if (s.join() === '0,6') return 'Fim de semana';
+  return s.map((d) => DIAS_SEMANA[d]).join(', ');
+}
+// Remédios de um dia qualquer (para a Agenda).
+export function remediosDoDia(remedios: Remedio[], data: Date) {
+  const out: { key: string; nome: string; dose: string; hora: string }[] = [];
+  for (const r of remedios) if (r.nome && tomaNoDia(r, data)) for (const h of r.horarios || []) out.push({ key: `${r.nome}@${h}`, nome: r.nome, dose: r.dose, hora: h });
+  return out.sort((a, b) => a.hora.localeCompare(b.hora));
+}
+
+export function dosesDoDia(remedios: Remedio[], logs: Log[], data = new Date()): Dose[] {
   const out: Dose[] = [];
-  for (const r of remedios) for (const h of r.horarios) {
+  for (const r of remedios) if (r.nome && tomaNoDia(r, data)) for (const h of r.horarios || []) {
     const key = `${r.nome}@${h}`;
     out.push({ key, nome: r.nome, dose: r.dose, hora: h, tomado: logs.find((l) => l.tipo === 'remedio' && l.ref === key) || null });
   }
@@ -36,7 +53,9 @@ export function useCuidados() {
     const on = () => carregar();
     window.addEventListener('focus', on);
     window.addEventListener('tempus-cuidados', on);
-    return () => { window.removeEventListener('focus', on); window.removeEventListener('tempus-cuidados', on); };
+    // Marcou no outro aparelho? Em até 1 min some daqui também.
+    const id = setInterval(() => { if (document.visibilityState === 'visible') carregar(); }, 60000);
+    return () => { window.removeEventListener('focus', on); window.removeEventListener('tempus-cuidados', on); clearInterval(id); };
   }, [carregar]);
 
   const registrar = async (tipo: Log['tipo'], ref: string | null, ml: number | null) => {
@@ -54,6 +73,8 @@ export function useCuidados() {
   const agua = logs.filter((l) => l.tipo === 'agua').reduce((a, l) => a + (l.ml || 0), 0);
   useEffect(() => {
     const ult = [...logs].reverse().find((l) => l.tipo === 'agua');
+    const tom = JSON.stringify({ dia, keys: logs.filter((l) => l.tipo === 'remedio').map((l) => l.ref).sort() });
+    if (localStorage.getItem('tempus.remedios.tomados') !== tom) { localStorage.setItem('tempus.remedios.tomados', tom); window.dispatchEvent(new Event('tempus-remedios')); }
     localStorage.setItem('tempus.agua.hoje', JSON.stringify({ dia, ml: agua, meta: settings.agua_meta_ml || 0, recipiente: settings.agua_copo_ml || 250, ultimo: ult ? ult.created_at : null }));
   }, [logs, agua, dia, settings.agua_meta_ml, settings.agua_copo_ml]);
   const doses = dosesDoDia(settings.remedios || [], logs);

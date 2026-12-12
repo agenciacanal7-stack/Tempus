@@ -3,7 +3,7 @@ import { useTempus } from './store';
 // Preferências guardadas em settings.prefs (jsonb): notificações e água.
 export type NotifPrefs = {
   tarefa_antes: boolean; antecedencia: number; tarefa_agora: boolean;
-  remedio: boolean; remedio_lembrete: boolean; comida: boolean; agua: boolean;
+  remedio: boolean; remedio_lembrete: boolean; remedio_intervalo: number; comida: boolean; agua: boolean;
   timer: boolean; hiperfoco: boolean; bom_dia: boolean; bom_dia_hora: string;
   fim_do_dia: boolean; fim_do_dia_hora: string; prazo_amanha: boolean; semana: boolean;
   silencio: boolean; silencio_de: string; silencio_ate: string; ansiedade: boolean; coach: boolean;
@@ -14,7 +14,7 @@ export type Prefs = { notif: NotifPrefs; agua: AguaPrefs };
 
 export const NOTIF_PADRAO: NotifPrefs = {
   tarefa_antes: true, antecedencia: 10, tarefa_agora: true,
-  remedio: true, remedio_lembrete: true, comida: true, agua: true,
+  remedio: true, remedio_lembrete: true, remedio_intervalo: 5, comida: true, agua: true,
   timer: true, hiperfoco: true, bom_dia: false, bom_dia_hora: '08:00',
   fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false,
   silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true, coach: true,

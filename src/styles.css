@@ -126,9 +126,21 @@ h1, h2, h3 { margin: 0; }
 .doses li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--soft); }
 .doses li.agora { box-shadow: inset 3px 0 0 var(--primary); }
 .doses li.tomado { opacity: .7; }
+.doses .dose-falta { color: #C8664C; font-weight: 700; }
+.remedio-faixa { position: sticky; top: max(8px, env(safe-area-inset-top)); z-index: 31; display: flex; align-items: center; gap: 12px; padding: 10px 16px; margin-bottom: 14px; border-radius: 16px; background: var(--card); border: 2px solid #C8664C; box-shadow: 0 6px 18px rgba(0,0,0,.12); animation: contagem-pulsa 1.6s ease-in-out infinite; }
+.remedio-faixa .small { overflow-wrap: anywhere; }
+.faixas-topo { position: sticky; top: max(8px, env(safe-area-inset-top)); z-index: 30; }
+.faixas-topo:empty { display: none; }
+.remedio-agenda { color: inherit; text-decoration: none; }
+.chip-remedio { display: block; text-decoration: none; border-color: #C8664C55; }
+.faixas-topo > .remedio-faixa, .faixas-topo > .contagem-tarefa { position: relative; top: 0; }
 .dose-hora { font-weight: 800; font-variant-numeric: tabular-nums; width: 46px; }
 .remedio-ed { display: grid; grid-template-columns: 2fr 1fr 1.4fr auto; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .remedio-ed { grid-template-columns: 1fr 1fr; } .remedio-ed input:first-child { grid-column: 1 / -1; } }
+.remedio-ed { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.remedio-dias { grid-column: 1 / -1; order: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.remedio-dias button { min-width: 46px; min-height: 36px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 600; cursor: pointer; }
+.remedio-dias button.on { background: var(--primary); border-color: var(--primary); color: var(--onP); }
 /* Timer de cada tarefa */
 .timer-btn { width: 36px; height: 36px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--primary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .timer-btn:hover { background: var(--soft); }

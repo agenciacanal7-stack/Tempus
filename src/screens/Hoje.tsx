@@ -9,7 +9,7 @@ import { ListaArrastavel } from '../components/ListaArrastavel';
 import { useOrdem } from '../ordem';
 import { Help } from '../components/Help';
 import { TaskRow } from '../components/TaskRow';
-import { CuidadosResumo } from '../components/Cuidados';
+import { CuidadosHoje } from '../components/Cuidados';
 import { AjudaDoDia } from '../components/AjudaDoDia';
 import { Surpresas } from '../components/Surpresas';
 import { toast } from '../components/Toast';
@@ -91,7 +91,6 @@ export function Hoje() {
         ) : null}
         <RevisaoDoDia />
         <AjudaDoDia />
-        <CuidadosResumo />
         <Surpresas diaCalmo={list.length <= 2} />
       </Avisos>
 
@@ -119,11 +118,14 @@ export function Hoje() {
           <Caminho feitas={done.length} total={done.length + list.length} />
         </div>
 
+        <div className="col" style={{ gap: 20, minWidth: 0 }}>
+        <CuidadosHoje />
         <section className="card col" aria-label="Agenda de hoje">
           <h2 className="h2"><Ic e="📅" /> Agenda</h2>
           <div className="small">{google.connected ? (google.error ? <span className="warn">Google Agenda com problema. Veja em Ajustes.</span> : <span className="ok">● Google Agenda conectado</span>) : <span className="muted">Conecte o Google Agenda em Ajustes.</span>}</div>
           {timed.length ? <LinhaDoTempo itens={timed} /> : <Vazio desenho="sol" titulo="Dia livre de horários." />}
         </section>
+        </div>
       </div>
 
       <section className="card row" aria-label="Feito hoje">

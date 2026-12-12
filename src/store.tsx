@@ -35,7 +35,8 @@ export type Task = {
 };
 
 export type Subtarefa = { t: string; done: boolean };
-export type Remedio = { nome: string; dose: string; horarios: string[] };
+// dias: 0 = domingo … 6 = sábado. Vazio ou ausente = todo dia.
+export type Remedio = { nome: string; dose: string; horarios: string[]; dias?: number[] };
 export type Prioridade = 'essencial' | 'importante' | 'normal' | 'pode_esperar';
 export const PRIORIDADES: { id: Prioridade; nome: string; cor: string }[] = [
   { id: 'essencial', nome: 'Essencial', cor: '#C8664C' },
