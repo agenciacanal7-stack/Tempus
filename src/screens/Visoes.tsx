@@ -131,7 +131,7 @@ function RaioX() {
             {Object.entries(porLista).sort((a, b) => b[1] - a[1]).map(([l, m]) => (
               <div key={l} className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
                 <span className="lista-ponto" style={{ background: listaVisual(l).cor }} />
-                <span className="grow">{listaVisual(l).icone} {l}</span>
+                <span className="grow">{comIcone(`${listaVisual(l).icone} ${l}`)}</span>
                 <span className="small muted">{Math.round((m / total) * 100)}% · {Math.round(m / 60 * 10) / 10}h</span>
               </div>
             ))}

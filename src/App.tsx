@@ -1,3 +1,5 @@
+import { comIcone } from './components/Ic';
+import { Protecao } from './components/Protecao';
 import { prefsLocais } from './prefs';
 import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -150,6 +152,7 @@ export function App() {
       </nav>
 
       <main className="main">
+        <Protecao key={s} nome={s}>
         {s === 'agora' && <Agora go={go} />}
         {s === 'hoje' && <Hoje />}
         {s === 'tarefas' && <Tarefas />}
@@ -172,7 +175,7 @@ export function App() {
               if (!xs.length) return null;
               return (
                 <section key={g} className="col" style={{ gap: 8 }}>
-                  <div className="nav-titulo" style={{ color: GRUPO_INFO[g].cor }}>{GRUPO_INFO[g].icone} {GRUPO_INFO[g].nome}</div>
+                  <div className="nav-titulo" style={{ color: GRUPO_INFO[g].cor }}>{comIcone(`${GRUPO_INFO[g].icone} ${GRUPO_INFO[g].nome}`)}</div>
                   {xs.map((x) => (
                     <div key={x.id} className="mais-linha">
                     <button className="card row mais-item" onClick={() => go(x.id)}>
@@ -188,6 +191,7 @@ export function App() {
             {nav.modo === 'simples' && <div className="small muted">Modo simples: algumas telas estão escondidas. Mostre todas em Ajustes › Personalizar › Menu.</div>}
           </>
         )}
+        </Protecao>
       </main>
 
       <nav className="tabbar" aria-label="Menu">

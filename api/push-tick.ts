@@ -12,8 +12,27 @@ function local(tz: string, offsetMin = 0) {
 }
 const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 const fmtL = (ml: number) => `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L`;
-const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true };
+const NOTIF_PADRAO = { tarefa_antes: true, antecedencia: 10, tarefa_agora: true, remedio: true, remedio_lembrete: true, comida: true, agua: true, bom_dia: false, bom_dia_hora: '08:00', fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false, silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true, coach: true };
 const list = (s: string | null) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
+
+export const config = { maxDuration: 60 };
+
+// Texto curto do coach para a notificação, sempre novo. Se a IA não responder, usa uma frase pronta.
+async function fraseCoach(contexto: string, reserva: string) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return reserva;
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
+      method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Você é o coach pessoal, carinhoso e próximo, de uma pessoa com TDAH e ansiedade, dentro do app Tempus. Escreva UMA notificação curta (até 120 caracteres), em português do Brasil, falando direto com a pessoa (palavras neutras de gênero, sem emoji, sem aspas). Puxe conversa: pergunte como ela está, se travou em algo ou se quer ajuda, usando a situação real abaixo. Nunca cobre nem culpe. Situação: ${contexto}` }] }], generationConfig: { temperature: 1, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } } }),
+    });
+    clearTimeout(t);
+    const j = await r.json();
+    const txt = String(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '').replace(/["“”]/g, '').trim();
+    return txt && txt.length <= 180 ? txt : reserva;
+  } catch { return reserva; }
+}
 
 export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {
   if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ erro: 'sem permissão' });
@@ -87,6 +106,34 @@ export default async function handler(req: { headers: Record<string, string | un
       const slots = [10 * 60, 14 * 60 + 30, 18 * 60 + 30].map((b, i) => b + ((sem * (i + 3)) % 75));
       const FRASES = ['Está sentindo ansiedade agora? Toque para responder. Um minuto só.', 'Pausa rápida: como está o seu coração agora?', 'Respira. Como você está neste momento?'];
       slots.forEach((m, i) => { const d = now.min - m; if (d >= 0 && d <= 2) msgs.push({ key: `ansiedade-${i}`, title: '🫶 Como você está?', body: FRASES[(sem + i) % FRASES.length], url: '/#agora/ansiedade' }); });
+    }
+
+    // Coach puxando conversa: travou numa tarefa, dia parado e 2 check-ins com texto da IA.
+    if (n.coach && now.min >= 8 * 60 && now.min <= 21 * 60 + 30) {
+      for (const t of tasks || []) {
+        const atraso = now.min - toMin(t.due_time.slice(0, 5));
+        if (atraso >= 40 && atraso <= 42) msgs.push({ key: `travou-${t.id}`, title: 'Travou em algo?', body: `${t.title} ficou para trás, e tudo bem. Quer que eu quebre em um passo de 2 minutos?`, url: '/#agora' });
+      }
+      const sem = [...now.date].reduce((a, c) => (a * 17 + c.charCodeAt(0)) % 7919, 11);
+      const slots = [11 * 60 + 10, 16 * 60 + 10, 20 * 60 + 15].map((b, i) => b + ((sem * (i + 2)) % 50));
+      const parado = 15 * 60 + 30;
+      const alvo = slots.findIndex((m) => now.min - m >= 0 && now.min - m <= 2);
+      const ehParado = now.min - parado >= 0 && now.min - parado <= 2;
+      if (alvo >= 0 || ehParado) {
+        const key = alvo >= 0 ? `coach-${alvo}` : 'coach-parado';
+        const { data: ja } = await db.from('push_log').select('key').eq('user_id', userId).eq('day', now.date).eq('key', key).maybeSingle();
+        if (!ja) {
+          const inicioDia = new Date(Date.now() - now.min * 60000).toISOString();
+          const { data: pend } = await db.from('tasks').select('title,due_time').eq('user_id', userId).eq('due_date', now.date).is('done_at', null).is('status', null).limit(8);
+          const { count: feitas } = await db.from('tasks').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('done_at', inicioDia);
+          const qp = (pend || []).length, qf = feitas || 0;
+          if (ehParado ? qf === 0 && qp > 0 : true) {
+            const ctx = `agora são ${now.hm}; ${qf} tarefa(s) feita(s) hoje; ${qp} pendente(s) hoje${qp ? `: ${(pend || []).slice(0, 4).map((x) => x.title).join(', ')}` : ''}${ehParado ? '. Ainda não concluiu nada hoje: ofereça ajuda para começar pela menor.' : alvo === 2 ? '. É começo da noite: pergunte como foi o dia e lembre de descansar.' : ''}`;
+            const reserva = ehParado ? 'O dia está pesado? Eu escolho a menor tarefa e a gente começa junto, só 2 minutos.' : qf ? `Você já fez ${qf} coisa(s) hoje. Como você está? Precisa de ajuda com algo?` : 'Como você está agora? Se travou em algo, toque aqui que eu te ajudo a dar o primeiro passo.';
+            msgs.push({ key, title: 'Seu coach', body: await fraseCoach(ctx, reserva), url: '/#agora' });
+          }
+        }
+      }
     }
 
     // Horário de silêncio: só remédio passa.

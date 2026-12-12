@@ -1,3 +1,4 @@
+import { comIcone } from './Ic';
 import { useEffect, useState } from 'react';
 
 type Acao = { label: string; run: () => void };
@@ -19,7 +20,7 @@ export function Toaster() {
   if (!msg) return null;
   return (
     <div className="toast" role="status">
-      {msg.text}
+      {comIcone(msg.text)}
       {msg.acao && (
         <button type="button" className="toast-acao" onClick={() => { msg.acao?.run(); setMsg(null); }}>{msg.acao.label}</button>
       )}

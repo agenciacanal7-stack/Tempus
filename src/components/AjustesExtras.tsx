@@ -56,6 +56,7 @@ const GRUPOS: { titulo: string; itens: { k: keyof NotifPrefs; nome: string; desc
     { k: 'remedio_lembrete', nome: 'Segundo lembrete do remédio', desc: '30 min depois, se não marcou.' },
     { k: 'comida', nome: 'Comer', desc: 'Nos horários de refeição.' },
     { k: 'ansiedade', nome: 'Como você está?', desc: '3 vezes ao dia o Tempus pergunta se está com ansiedade e ajuda a desacelerar.' },
+    { k: 'coach', nome: 'Coach puxando conversa', desc: 'A IA pergunta como você está, se travou em algo ou se quer ajuda para começar.' },
     { k: 'hiperfoco', nome: 'Pausa no hiperfoco', desc: 'Quando fica tempo demais numa coisa só.' },
   ] },
   { titulo: '🗓️ Resumos', itens: [

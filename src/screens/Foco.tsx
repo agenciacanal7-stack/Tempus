@@ -1,4 +1,4 @@
-import { Ic } from '../components/Ic';
+import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useRef, useState } from 'react';
 import { useTempus, openTasks } from '../store';
@@ -197,7 +197,7 @@ function EstatisticasFoco({ sessoes }: { sessoes: SessaoFoco[] }) {
         <>
           <div className="small muted">{semana} min nos últimos 7 dias{melhor ? ` · melhor horário: ${melhor[0]}h` : ''}</div>
           <div className="barras-foco">{dias.map((d, i) => <div key={d} title={`${porDia[i]} min`}><i style={{ height: `${(porDia[i] / max) * 100}%` }} /><span className="small muted">{['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][new Date(d + 'T12:00').getDay()]}</span></div>)}</div>
-          <div className="col" style={{ gap: 4 }}>{Object.entries(porLista).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l, m]) => <div key={l} className="row small" style={{ gap: 6 }}><span className="lista-ponto" style={{ background: listaVisual(l).cor }} /><span className="grow">{listaVisual(l).icone} {l}</span><span className="muted">{m} min</span></div>)}</div>
+          <div className="col" style={{ gap: 4 }}>{Object.entries(porLista).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l, m]) => <div key={l} className="row small" style={{ gap: 6 }}><span className="lista-ponto" style={{ background: listaVisual(l).cor }} /><span className="grow">{comIcone(`${listaVisual(l).icone} ${l}`)}</span><span className="muted">{m} min</span></div>)}</div>
         </>
       )}
     </section>
