@@ -29,44 +29,51 @@ export const config = { maxDuration: 60 };
 const ehTextoCru = (lista: NovaTarefa[]) => lista.length === 1 && !!(lista[0].titulo || lista[0].title) &&
   !lista[0].data && !lista[0].hora && !lista[0].prioridade && !lista[0].tipo && !lista[0].subtarefas && !lista[0].tags;
 
-async function entenderTexto(texto: string): Promise<NovaTarefa[] | null> {
+async function entenderTexto(texto: string): Promise<{ itens: NovaTarefa[] | null; erro?: string }> {
   const gkey = process.env.GEMINI_API_KEY || '';
-  if (!gkey) return null;
+  if (!gkey) return { itens: null, erro: 'sem GEMINI_API_KEY' };
   const agora = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date());
   const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: {
     tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota'] },
-    titulo: { type: 'STRING' }, data: { type: 'STRING' }, hora: { type: 'STRING' },
+    titulo: { type: 'STRING', description: 'Título curto do assunto (até 8 palavras), começando com verbo se for tarefa.' },
+    data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio.' }, hora: { type: 'STRING', description: 'HH:MM 24h ou vazio.' },
     duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] },
     prioridade: { type: 'STRING', enum: ['essencial', 'importante', 'normal', 'pode_esperar'] },
-    tags: { type: 'ARRAY', items: { type: 'STRING' } }, notas: { type: 'STRING' },
-  }, required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'tags', 'notas'] } };
-  const prompt = `Agora é ${agora} (hoje = ${hojeSP()}), fuso de Brasília. O Micael ditou para o app Tempus pela Siri: "${texto.slice(0, 2000)}".
-Transforme em itens do Tempus. Regras:
-- Separe cada assunto em um item. Título curto, começando com verbo quando for tarefa, primeira letra maiúscula, sem ponto final, sem a data/hora no título. Corrija "tempos" para "Tempus".
-- data em AAAA-MM-DD só se a pessoa falou um dia (hoje, amanhã, sexta, dia 20...). Dia da semana = a próxima ocorrência. Se não falou, data vazia.
-- hora em HH:MM 24h só se falou um horário ("3 da tarde" = 15:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). Se não falou, hora vazia. Nunca invente.
-- compromisso = tem hora marcada com alguém ou num lugar; nota = ideia ou informação sem ação.
-- "todo dia" = repetir diario; "toda semana" = semanal; senão "nao".
-- prioridade essencial se urgente/prioridade/prazo hoje; senão normal. 1 ou 2 tags curtas minúsculas. duracao_min 0 se não falou.`;
+    subtarefas: { type: 'ARRAY', items: { type: 'STRING' } },
+    tags: { type: 'ARRAY', items: { type: 'STRING' } }, notas: { type: 'STRING', description: 'Resumo curto do que a pessoa falou sobre o assunto, ou vazio.' },
+  }, required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'subtarefas', 'tags', 'notas'] } };
+  const prompt = `Você organiza as tarefas do Micael no app Tempus. Agora é ${agora} (hoje = ${hojeSP()}), fuso de Brasília.
+Ele ditou pela Siri (reconhecimento de voz, pode vir sem pontuação e com erros): "${texto.slice(0, 4000)}"
+Entenda e transforme em itens do Tempus:
+1) Descubra o ASSUNTO. Se for um assunto só (mesmo que a fala seja longa), crie UM item: título curto que resume o assunto (não copie a frase inteira), "notas" com um resumo de 1 a 2 frases do que ele falou, e "subtarefas" com os passos/partes que ele citou (até 6, curtas, começando com verbo). Só crie mais de um item se ele falou de assuntos realmente diferentes.
+2) data: AAAA-MM-DD se ele falou um dia (hoje, amanhã, depois de amanhã, sexta, dia 20, semana que vem = próxima segunda). Dia da semana = a próxima ocorrência. Se não falou dia mas falou hora, use hoje (ou amanhã se a hora já passou). Se não falou nada, vazio.
+3) hora: HH:MM 24h se falou ("3 da tarde" = 15:00, "8 da noite" = 20:00, "meio-dia" = 12:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). Senão vazio. Nunca invente.
+4) prioridade, analisando o conteúdo: essencial = urgente, prazo hoje/amanhã, dinheiro/saúde/cliente esperando, ou ele disse que é prioridade; importante = conta muito mas tem folga; normal = rotina; pode_esperar = sem pressa, "quando der", ideia.
+5) tipo: compromisso = hora marcada com alguém ou num lugar (reunião, consulta); nota = ideia ou informação sem ação; senão tarefa.
+6) "todo dia" = diario; "dias úteis" = dias_uteis; "toda semana" = semanal; senão nao. duracao_min se ele falou, senão 0. 1 ou 2 tags curtas minúsculas (trabalho, casa, saúde, finanças, estudo, pessoal, nome do cliente/projeto).
+7) Corrija palavras mal reconhecidas ("tempos" = Tempus). Tire muletas ("tá", "né", "aí").`;
+  const chamar = (extra: Record<string, unknown>) => fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema, ...extra } }),
+  });
   try {
-    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
-      method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema, thinkingConfig: { thinkingBudget: 0 } } }),
-    });
-    clearTimeout(to);
+    let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
+    if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 0 } });
+    if (r.status === 400) r = await chamar({});
     const j = await r.json();
+    if (!r.ok) return { itens: null, erro: `gemini ${r.status}: ${j?.error?.message || ''}`.slice(0, 200) };
     const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
     const itens = JSON.parse(txt) as (NovaTarefa & { repetir?: string; duracao_min?: number })[];
-    if (!Array.isArray(itens) || !itens.length) return null;
-    return itens.slice(0, 10).map((t) => ({
+    if (!Array.isArray(itens) || !itens.length) return { itens: null, erro: 'resposta vazia' };
+    return { itens: itens.slice(0, 10).map((t) => ({
       titulo: t.titulo, tipo: t.tipo, prioridade: t.prioridade, tags: t.tags, notas: t.notas || undefined,
+      subtarefas: Array.isArray(t.subtarefas) && t.subtarefas.length ? t.subtarefas : undefined,
       data: t.data && DATA_RE.test(t.data) ? t.data : undefined,
       hora: t.hora && HORA_RE.test(t.hora) ? t.hora : undefined,
       repetir: t.repetir && t.repetir !== 'nao' ? t.repetir : undefined,
       duracao_min: t.duracao_min || undefined,
-    }));
-  } catch { return null; }
+    })) };
+  } catch (e) { return { itens: null, erro: (e as Error).message.slice(0, 200) }; }
 }
 
 function resumo(t: { title: string; due_date: string | null; due_time: string | null }) {
@@ -256,9 +263,10 @@ export default async function handler(req: Req, res: Res) {
     }
     if (req.method === 'POST') {
       let lista: NovaTarefa[] = Array.isArray(body?.tarefas) ? body.tarefas : [body || {}];
-      if (ehTextoCru(lista)) lista = (await entenderTexto(String(lista[0].titulo || lista[0].title))) || lista;
+      let ia: string | undefined;
+      if (ehTextoCru(lista)) { const r = await entenderTexto(String(lista[0].titulo || lista[0].title)); if (r.itens) { lista = r.itens; ia = 'ok'; } else ia = r.erro; }
       const feitas = await criar(db, uid, lista);
-      return res.status(200).json({ criadas: feitas.length, tarefas: feitas, mensagem: `Anotado no Tempus: ${feitas.map(resumo).join('; ')}` });
+      return res.status(200).json({ criadas: feitas.length, tarefas: feitas, ia, mensagem: `Anotado no Tempus: ${feitas.map(resumo).join('; ')}` });
     }
     return res.status(405).json({ erro: 'Use GET ou POST.' });
   } catch (e) {
