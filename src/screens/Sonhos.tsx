@@ -23,6 +23,7 @@ export const HORIZONTES = [
   { id: '1a', nome: '1 ano', dias: 365, cor: '#C99A3A' },
   { id: '5a', nome: '5 anos', dias: 1826, cor: '#C8664C' },
 ];
+const prazoTxt = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
 const hz = (id: string) => HORIZONTES.find((h) => h.id === id) || HORIZONTES[0];
 const resumo = (xs: Item<Sonho>[]) => JSON.stringify(xs.filter((x) => !x.dados.conquistado).map((x) => ({ sonho: x.dados.titulo, horizonte: hz(x.dados.horizonte).nome, porque: x.dados.porque || '', passos_feitos: x.dados.passos.filter((p) => p.feito).length, passos_total: x.dados.passos.length })));
 
@@ -127,14 +128,14 @@ export function Sonhos() {
           const xs = ativos.filter((x) => x.dados.horizonte === h.id);
           return (
             <section key={h.id} className="mural-coluna" role="listitem" aria-label={`Sonhos para ${h.nome}`}>
-              <div className="mural-cabeca" style={{ borderColor: h.cor }}><b>{h.nome}</b><small>até {shortDate(ymd(addDays(new Date(), h.dias))).toLowerCase()}</small></div>
+              <div className="mural-cabeca" style={{ borderColor: h.cor }}><b>{h.nome}</b><small>até {prazoTxt(addDays(new Date(), h.dias))}</small></div>
               {xs.map((x) => <CartaoSonho key={x.id} s={x} onAbrir={() => setAberto(x.id)} />)}
               {novo?.horizonte === h.id ? (
                 <form className="mural-novo" onSubmit={async (e) => { e.preventDefault(); if (!novo.titulo.trim()) return; const it = await criar(novo.titulo.trim(), h.id); setNovo(null); setAberto(it.id); }}>
                   <input autoFocus className="input" placeholder="Qual é o sonho?" value={novo.titulo} onChange={(e) => setNovo({ ...novo, titulo: e.target.value })} />
                   <div className="row" style={{ gap: 6 }}><button className="btn primary">Pôr no mural</button><button type="button" className="btn ghost" onClick={() => setNovo(null)}>Cancelar</button></div>
                 </form>
-              ) : <button type="button" className="mural-mais" onClick={() => setNovo({ titulo: '', horizonte: h.id })}>+ Sonho para {h.nome}</button>}
+              ) : <button type="button" className="mural-mais" onClick={() => setNovo({ titulo: '', horizonte: h.id })}>+ Novo sonho</button>}
             </section>
           );
         })}
@@ -223,7 +224,7 @@ function PainelSonho({ s, onClose, salvar, apagar, addXp, addTask, pedir }: { s:
         </div>
         <div className="row" style={{ gap: 8 }}>
           <h2 className="h2 grow" style={{ margin: 0 }}>{d.titulo}</h2>
-          <span className="chip">{hz(d.horizonte).nome} · até {shortDate(prazo).toLowerCase()}</span>
+          <span className="chip">{hz(d.horizonte).nome} · até {prazoTxt(new Date(prazo + 'T12:00'))}</span>
         </div>
         {!d.imagem && (
           <form className="row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (url.trim()) { await mexer({ imagem: url.trim() }); setUrl(''); } }}>
