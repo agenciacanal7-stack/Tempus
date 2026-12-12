@@ -27,7 +27,8 @@ export function AguaCard() {
   const ritmo = ritmoAgua(meta, agua);
   const garrafa = ehGarrafa(copo);
   const total = Math.max(1, Math.ceil(meta / copo));
-  const atual = Math.min(total, Math.floor(agua / copo));
+  const atual = Math.floor(agua / copo);
+  const totalVis = Math.max(total, atual + (agua % copo > 0 ? 1 : 0));
   const bebidoNela = agua - atual * copo;
   const resta = copo - bebidoNela;
   const metaBatida = agua >= meta;
@@ -43,18 +44,18 @@ export function AguaCard() {
       <div className="agua-linha">
         <svg className="garrafa" viewBox="0 0 60 120" role="img" aria-label={`Restam ${resta} ml ${garrafa ? 'nesta garrafa' : 'neste copo'}`}>
           <defs><clipPath id="garrafa-corpo"><path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" /></clipPath></defs>
-          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - (metaBatida ? 0 : (resta / copo)) * 112} width="60" height="120" fill="#7FB3D5" /></g>
+          <g clipPath="url(#garrafa-corpo)"><rect x="0" y="0" width="60" height="120" fill="var(--soft)" /><rect className="garrafa-agua" x="0" y={120 - (resta / copo) * 112} width="60" height="120" fill="#7FB3D5" /></g>
           <path d="M22 4h16v14c0 4 12 8 12 20v72a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V38c0-12 12-16 12-20z" fill="none" stroke="var(--line)" strokeWidth="2.5" />
         </svg>
         <div className="col" style={{ gap: 8, flex: 1, minWidth: 0 }}>
-          {metaBatida ? <div className="agua-status"><b className="ok">Meta batida! Que bom.</b></div> : (
+          {metaBatida ? <div className="agua-status"><b className="ok">Meta batida! Que bom. 💧</b><span className="muted small">{bebidoNela > 0 ? `Na garrafa atual restam ${resta} ml, se quiser.` : 'Pode parar por aqui ou seguir bebendo.'}</span></div> : (
             <div className="agua-status">
               <b>{garrafa ? 'Garrafa' : 'Copo'} {atual + 1} de {total}</b>
               <span className="muted small">{bebidoNela > 0 ? `Já bebeu ${bebidoNela} ml dela. Restam ${resta} ml.` : `Cheia: ${litros(copo)}. Vai marcando conforme bebe.`}</span>
             </div>
           )}
           <div className="agua-garrafinhas" aria-label={`${atual} de ${total} terminadas`}>
-            {Array.from({ length: total }, (_, i) => { const f = i < atual ? 1 : i === atual ? bebidoNela / copo : 0; return <span key={i} className={`garrafinha ${f >= 1 ? 'cheia' : ''}`} title={f >= 1 ? 'Terminada' : i === atual ? 'Bebendo agora' : 'Próxima'}><i style={{ height: `${Math.round(f * 100)}%` }} /></span>; })}
+            {Array.from({ length: totalVis }, (_, i) => { const f = i < atual ? 1 : i === atual ? bebidoNela / copo : 0; return <span key={i} className={`garrafinha ${f >= 1 ? 'cheia' : ''}`} title={f >= 1 ? 'Terminada' : i === atual ? 'Bebendo agora' : 'Próxima'}><i style={{ height: `${Math.round(f * 100)}%` }} /></span>; })}
           </div>
           {!metaBatida && <div className="small">{ritmo.noRitmo ? <span className="ok">● No ritmo do dia</span> : <span>Um pouco atrás do ritmo: {litros(ritmo.atras)}. {garrafa ? 'Um gole maior' : 'Um copo'} agora já ajuda.</span>}</div>}
           <div className="row" style={{ gap: 8 }}>

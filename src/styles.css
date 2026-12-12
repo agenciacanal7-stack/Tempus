@@ -560,7 +560,7 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .dia-destaque:hover { border-color: var(--primary); }
 .dia-destaque:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .dia-destaque-topo { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.dia-destaque-data { font-weight: 800; text-transform: capitalize; }
+.dia-destaque-data { font-weight: 800; }
 .dia-destaque-num { color: var(--muted); font-weight: 700; font-size: 14px; }
 .dia-destaque-barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .dia-destaque-barra i { display: block; height: 100%; background: var(--primary); border-radius: 99px; transition: width .4s; }

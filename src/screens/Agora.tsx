@@ -154,7 +154,7 @@ function DiaEmDestaque({ tarefas, feitas, eventos, irHoje }: { tarefas: Task[]; 
   return (
     <button type="button" className="dia-destaque" onClick={irHoje} aria-label="Ver o dia de hoje">
       <div className="dia-destaque-topo">
-        <span className="dia-destaque-data">Hoje, {data}</span>
+        <span className="dia-destaque-data">Hoje, {data.charAt(0).toUpperCase() + data.slice(1)}</span>
         <span className="dia-destaque-num">{feitas} de {total} feitas</span>
       </div>
       <div className="dia-destaque-barra"><i style={{ width: `${pct}%` }} /></div>
