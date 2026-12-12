@@ -1,0 +1,99 @@
+// Ponte com o app de iPhone (Capacitor). No navegador comum, nada disso roda.
+// Sem conta paga da Apple não existe push do servidor, então o próprio iPhone agenda
+// os lembretes (tarefas com horário, remédios e comida) e eles chegam mesmo com o app fechado.
+import type { Task, Settings } from './store';
+import { lerPrefs } from './prefs';
+
+type Cap = { isNativePlatform?: () => boolean; getPlatform?: () => string; nativePromise: <R = unknown>(plugin: string, method: string, options?: Record<string, unknown>) => Promise<R> };
+const C = () => (window as unknown as { Capacitor?: Cap }).Capacitor;
+
+export const isIOSApp = () => { const c = C(); return !!c && !!c.isNativePlatform?.() && c.getPlatform?.() === 'ios'; };
+
+const LN = <R = unknown,>(method: string, options?: Record<string, unknown>) => C()!.nativePromise<R>('LocalNotifications', method, options);
+
+export async function permissaoIOS(): Promise<boolean> {
+  if (!isIOSApp()) return false;
+  try {
+    const p = await LN<{ display: string }>('checkPermissions');
+    if (p.display === 'granted') return true;
+    const r = await LN<{ display: string }>('requestPermissions');
+    return r.display === 'granted';
+  } catch { return false; }
+}
+
+// Notificação imediata (timer, foco, teste...).
+export function iosNotify(title: string, body: string) {
+  if (!isIOSApp()) return;
+  const id = Math.floor(Math.random() * 1_000_000) + 1_000_000;
+  LN('schedule', { notifications: [{ id, title, body, sound: 'default' }] }).catch(() => {});
+}
+
+// Tags que o iPhone já agenda sozinho: não repetir quando o app está aberto.
+export const agendadoNoIOS = (tag?: string) => isIOSApp() && !!tag && /^(antes-|hora-|remedio|comida)/.test(tag);
+
+const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const dentroSilencio = (min: number, de: string, ate: string) => {
+  const a = toMin(de), b = toMin(ate);
+  return a <= b ? min >= a && min < b : min >= a || min < b;
+};
+const horarios = (s: string) => (s || '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,2}:\d{2}$/.test(x));
+
+type Item = { id: number; title: string; body: string; at?: Date; on?: { hour: number; minute: number } };
+let ultimo = '';
+
+// Refaz a agenda de lembretes do iPhone. Chamado sempre que tarefas ou ajustes mudam.
+export async function agendarIOS(tasks: Task[], settings: Settings) {
+  if (!isIOSApp()) return;
+  const n = lerPrefs(settings.prefs).notif;
+  const agora = Date.now();
+  const ant = Number(n.antecedencia) || 10;
+  const fora = (d: Date, remedio = false) => !remedio && n.silencio && dentroSilencio(d.getHours() * 60 + d.getMinutes(), n.silencio_de, n.silencio_ate);
+  const itens: Item[] = [];
+  let id = 1;
+
+  // Tarefas com horário dos próximos 7 dias.
+  const limite = agora + 7 * 86400000;
+  for (const t of tasks) {
+    if (t.done_at || t.status || t.kind === 'nota' || !t.due_date || !t.due_time) continue;
+    const [y, mo, d] = t.due_date.split('-').map(Number);
+    const [h, mi] = t.due_time.slice(0, 5).split(':').map(Number);
+    const quando = new Date(y, mo - 1, d, h, mi, 0);
+    if (quando.getTime() > limite) continue;
+    const antes = new Date(quando.getTime() - ant * 60000);
+    if (n.tarefa_antes && antes.getTime() > agora && !fora(antes)) itens.push({ id: id++, at: antes, title: `⏳ Começa em ${ant} min`, body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
+    if (n.tarefa_agora && quando.getTime() > agora && !fora(quando)) itens.push({ id: id++, at: quando, title: '▶️ Começa agora', body: `${t.title}. Um passo pequeno já vale.` });
+  }
+  itens.sort((a, b) => a.at!.getTime() - b.at!.getTime());
+
+  // Remédios e comida: todo dia no mesmo horário.
+  const diarios: Item[] = [];
+  if (n.remedio) for (const r of settings.remedios || []) for (const hm of r.horarios || []) {
+    if (!r.nome) continue;
+    const [hour, minute] = hm.split(':').map(Number);
+    diarios.push({ id: 0, on: { hour, minute }, title: '💊 Hora do remédio', body: `${r.nome}${r.dose ? ` (${r.dose})` : ''}. Toque em Já tomei no Tempus.` });
+  }
+  if (n.comida) for (const hm of horarios(settings.meal_times)) {
+    const [hour, minute] = hm.split(':').map(Number);
+    if (n.silencio && dentroSilencio(hour * 60 + minute, n.silencio_de, n.silencio_ate)) continue;
+    diarios.push({ id: 0, on: { hour, minute }, title: '🍽️ Cuidado', body: 'Hora de comer alguma coisa.' });
+  }
+
+  // O iOS guarda no máximo 64 lembretes pendentes.
+  const todos = [...diarios, ...itens].slice(0, 60).map((x, i) => ({ ...x, id: i + 1 }));
+  const chave = JSON.stringify(todos.map((x) => [x.title, x.body, x.at?.getTime(), x.on]));
+  if (chave === ultimo) return;
+  ultimo = chave;
+
+  try {
+    const pend = await LN<{ notifications: { id: number }[] }>('getPending');
+    const velhos = (pend.notifications || []).filter((x) => Number(x.id) < 1_000_000);
+    if (velhos.length) await LN('cancel', { notifications: velhos.map((x) => ({ id: Number(x.id) })) });
+    if (!todos.length) return;
+    await LN('schedule', {
+      notifications: todos.map((x) => ({
+        id: x.id, title: x.title, body: x.body, sound: 'default',
+        schedule: x.at ? { at: x.at, allowWhileIdle: true } : { on: x.on, allowWhileIdle: true },
+      })),
+    });
+  } catch { ultimo = ''; }
+}

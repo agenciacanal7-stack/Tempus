@@ -35,6 +35,7 @@ import { Sonhos } from './screens/Sonhos';
 import { Visoes } from './screens/Visoes';
 import { Rotinas } from './screens/Rotinas';
 import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta } from './desktop';
+import { isIOSApp, agendarIOS, permissaoIOS } from './ios';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 
@@ -49,6 +50,9 @@ export function App() {
   const { session, loading, tasks, xp, settings } = useTempus();
   // App de Mac: leva o som e o destaque escolhidos em Ajustes.
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
+  // App de iPhone: o próprio aparelho agenda os lembretes, para chegarem com o app fechado.
+  useEffect(() => { if (isIOSApp()) permissaoIOS(); }, []);
+  useEffect(() => { if (isIOSApp() && session && settings) agendarIOS(tasks, settings); }, [tasks, settings, session]);
   const [route, setRoute] = useState(readHash);
   const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
   const [busca, setBusca] = useState(false);

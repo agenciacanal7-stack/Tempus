@@ -1,6 +1,7 @@
 // Notificações enquanto o Tempus está aberto (em qualquer aba ou janela).
 // As notificações com o app fechado chegam na versão 1.1, enviadas pelo servidor.
 import { isDesktop, desktopNotify } from './desktop';
+import { isIOSApp, iosNotify, permissaoIOS, agendadoNoIOS } from './ios';
 import { prefsLocais, type NotifPrefs } from './prefs';
 
 const hm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -21,16 +22,18 @@ export function permitido(tag?: string): boolean {
 
 export async function askPermission(): Promise<NotificationPermission> {
   if (isDesktop()) return 'granted';
+  if (isIOSApp()) return (await permissaoIOS()) ? 'granted' : 'denied';
   if (!('Notification' in window)) return 'denied';
   if (Notification.permission === 'granted') return 'granted';
   return Notification.requestPermission();
 }
 
-export function canNotify() { return isDesktop() || 'Notification' in window && Notification.permission === 'granted'; }
+export function canNotify() { return isDesktop() || isIOSApp() || 'Notification' in window && Notification.permission === 'granted'; }
 
 export async function notify(title: string, body: string, tag?: string) {
   if (!permitido(tag)) return;
   if (isDesktop()) { desktopNotify(title, body); return; }
+  if (isIOSApp()) { if (!agendadoNoIOS(tag)) iosNotify(title, body); return; }
   if (!canNotify()) return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

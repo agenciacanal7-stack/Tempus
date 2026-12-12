@@ -1,0 +1,58 @@
+name: App de iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['mobile/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instalar o Capacitor
+        working-directory: mobile
+        run: npm install && npx cap sync ios
+      - name: Versão
+        working-directory: mobile
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "VERSAO=$V" >> $GITHUB_ENV
+          sed -i '' "s/MARKETING_VERSION = .*;/MARKETING_VERSION = $V;/; s/CURRENT_PROJECT_VERSION = .*;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/" ios/App/App.xcodeproj/project.pbxproj
+      - name: Compilar sem assinatura (o AltStore assina no iPhone)
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Montar o .ipa
+        working-directory: mobile/ios/App
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry "Tempus_${VERSAO}.ipa" Payload
+          ls -la *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tempus-iPhone
+          path: mobile/ios/App/*.ipa
+      - name: Publicar release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: mobile/ios/App
+        run: |
+          TAG="ios-v${VERSAO}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "Tempus_${VERSAO}.ipa" --clobber
+          else
+            gh release create "$TAG" "Tempus_${VERSAO}.ipa" --title "Tempus para iPhone v${VERSAO}" \
+              --notes "Instale pelo AltStore: no iPhone, abra o AltStore, aba My Apps, toque em + e escolha este arquivo .ipa."
+          fi

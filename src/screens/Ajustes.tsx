@@ -1,3 +1,4 @@
+import { isIOSApp } from '../ios';
 import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
@@ -34,9 +35,10 @@ export function Ajustes() {
   useEffect(() => { if (isDesktop()) setPush(localStorage.getItem('tempus.push') === '1'); else pushActive().then(setPush); }, []);
   useEffect(() => { setNm(name); }, [name]);
   const desk = isDesktop();
+  const ios = isIOSApp();
   const [aba, setAbaState] = useState<string>(() => localStorage.getItem('tempus.ajustes') || 'personalizar');
   const setAba = (a: string) => { setAbaState(a); localStorage.setItem('tempus.ajustes', a); window.scrollTo(0, 0); };
-  const installed = desk || window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const installed = desk || ios || window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
   const todayEvents = events.filter((e) => e.date === new Date().toLocaleDateString('en-CA')).length;
   const Line = ({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) => (
     <div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -186,11 +188,11 @@ export function Ajustes() {
       {aba === 'avisos' && (<>
       <section className="card col">
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Tempus por esse ícone e ative aqui.</Help></div>
-        <div>{push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Tempus fechado</span> : perm ? <span className="warn">Só com o Tempus aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
+        <div>{ios ? (perm ? <span className="ok">● Ativas pelo app de iPhone: tarefas com horário, remédios e comida chegam mesmo com o Tempus fechado</span> : <span className="warn">Desligadas. Toque em Ativar e depois em Permitir.</span>) : push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Tempus fechado</span> : perm ? <span className="warn">Só com o Tempus aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
         {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Tempus na Tela de Início.</div>}
         <div className="row">
-          <button className="btn primary" onClick={async () => { setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{push ? 'Ativar de novo' : 'Ativar notificações'}</button>
-          <button className="btn" onClick={async () => { if (push) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
+          <button className="btn primary" onClick={async () => { if (ios) { const ok = (await askPermission()) === 'granted'; setPerm(ok); toast(ok ? 'Notificações ativas!' : 'O iPhone bloqueou. Libere em Ajustes > Notificações > Tempus.'); return; } setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{(ios ? perm : push) ? 'Ativar de novo' : 'Ativar notificações'}</button>
+          <button className="btn" onClick={async () => { if (push && !ios) toast(await testPush()); else { await askPermission(); notify('Tempus', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
         </div>
       </section>
 
