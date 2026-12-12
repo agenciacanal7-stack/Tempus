@@ -95,7 +95,7 @@ export function Sonhos() {
       <Titulo id="sonhos" acoes={<Help label="Como funciona o mural?">Escreva sonhos para 1 mês, 3 meses, 6 meses, 1 ano e 5 anos. Toque num sonho para pôr uma imagem e pedir à IA o mapa até ele. O coach provoca você todo dia e sugere tarefas com data: você escolhe quais entram na sua lista.</Help>} />
 
       <section className="coach" aria-label="Seu coach">
-        <div className="coach-mascote">{mascote !== 'nenhum' ? <MascoteSVG id={mascote} size={64} /> : <span style={{ fontSize: 40 }}>🚀</span>}</div>
+        <div className="coach-mascote">{mascote !== 'nenhum' ? <MascoteSVG id={mascote} size={64} /> : <Ic e="🚀" size={40} />}</div>
         <div className="col grow" style={{ gap: 10, minWidth: 0 }}>
           <div className="coach-label">SEU COACH</div>
           {coach ? coach.r.texto.split('\n').filter(Boolean).map((l, i) => <p key={i} className="coach-texto">{l}</p>) : <p className="coach-texto">{pensando ? 'Lendo os seus sonhos…' : 'Toque em "Me provoca" para começar.'}</p>}
@@ -127,23 +127,7 @@ export function Sonhos() {
         </div>
       </section>
 
-      <div className="mural" role="list">
-        {HORIZONTES.map((h) => {
-          const xs = ativos.filter((x) => x.dados.horizonte === h.id);
-          return (
-            <section key={h.id} className="mural-coluna" role="listitem" aria-label={`Sonhos para ${h.nome}`}>
-              <div className="mural-cabeca" style={{ borderColor: h.cor }}><b>{h.nome}</b><small>até {prazoTxt(addDays(new Date(), h.dias))}</small></div>
-              {xs.map((x) => <CartaoSonho key={x.id} s={x} onAbrir={() => setAberto(x.id)} />)}
-              {novo?.horizonte === h.id ? (
-                <form className="mural-novo" onSubmit={async (e) => { e.preventDefault(); if (!novo.titulo.trim()) return; const it = await criar(novo.titulo.trim(), h.id); setNovo(null); setAberto(it.id); }}>
-                  <input autoFocus className="input" placeholder="Qual é o sonho?" value={novo.titulo} onChange={(e) => setNovo({ ...novo, titulo: e.target.value })} />
-                  <div className="row" style={{ gap: 6 }}><button className="btn primary">Pôr no mural</button><button type="button" className="btn ghost" onClick={() => setNovo(null)}>Cancelar</button></div>
-                </form>
-              ) : <button type="button" className="mural-mais" onClick={() => setNovo({ titulo: '', horizonte: h.id })}>+ Novo sonho</button>}
-            </section>
-          );
-        })}
-      </div>
+      <Jornada ativos={ativos} abrir={setAberto} novo={novo} setNovo={setNovo} criar={async (t, h) => { const it = await criar(t, h); setNovo(null); setAberto(it.id); }} />
 
       {conquistados.length > 0 && (
         <details className="card col">
@@ -171,16 +155,78 @@ function Sugeridos({ lista, criar }: { lista: NonNullable<RespostaIA['sonhos']>;
   );
 }
 
+// Próximo passo de um sonho: o primeiro que ainda não foi feito.
+const proximoPasso = (d: Sonho) => d.passos.find((p) => !p.feito);
+
+// A jornada: uma estrada do "hoje" até 5 anos, com cada sonho na sua parada.
+function Jornada({ ativos, abrir, novo, setNovo, criar }: { ativos: Item<Sonho>[]; abrir: (id: string) => void; novo: { titulo: string; horizonte: string } | null; setNovo: (n: { titulo: string; horizonte: string } | null) => void; criar: (t: string, h: string) => Promise<void> }) {
+  const paradas = HORIZONTES.map((h) => {
+    const xs = ativos.filter((x) => x.dados.horizonte === h.id);
+    const total = xs.reduce((a, x) => a + x.dados.passos.length, 0), feitos = xs.reduce((a, x) => a + x.dados.passos.filter((p) => p.feito).length, 0);
+    return { h, xs, pct: total ? Math.round((feitos / total) * 100) : 0 };
+  });
+  // Onde você está: o passo com a data mais próxima entre todos os sonhos.
+  const agora = ativos.flatMap((x) => { const p = proximoPasso(x.dados); return p ? [{ x, p }] : []; }).sort((a, b) => a.p.data.localeCompare(b.p.data))[0];
+  const ir = (id: string) => document.getElementById(`parada-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return (
+    <section className="jornada" aria-label="Sua jornada até os sonhos">
+      <div className="estrada" role="list">
+        <div className="estrada-ponto voce" role="listitem"><span className="estrada-pin" aria-hidden="true"><Ic e="📍" cor="#fff" /></span><b>Você está aqui</b><small>hoje</small></div>
+        {paradas.map(({ h, xs, pct }) => (
+          <button key={h.id} type="button" role="listitem" className="estrada-ponto" style={{ '--hc': h.cor } as React.CSSProperties} onClick={() => ir(h.id)}>
+            <span className="estrada-anel" style={{ background: `conic-gradient(${h.cor} ${pct * 3.6}deg, color-mix(in srgb, ${h.cor} 18%, transparent) 0)` }} aria-hidden="true"><span>{xs.length}</span></span>
+            <b>{h.nome}</b><small>{xs.length ? `${xs.length} ${xs.length === 1 ? 'sonho' : 'sonhos'}` : 'vazio'}</small>
+          </button>
+        ))}
+      </div>
+
+      {agora ? (
+        <button type="button" className="jornada-agora" onClick={() => abrir(agora.x.id)}>
+          <span className="jornada-agora-ic" aria-hidden="true"><Ic e="👣" cor="#fff" /></span>
+          <span className="grow"><small>SEU PRÓXIMO PASSO NA JORNADA</small><b>{agora.p.t}</b><small>para “{agora.x.dados.titulo}” · {agora.p.data < today() ? 'atrasado, sem culpa: dá para hoje?' : `até ${shortDate(agora.p.data)}`}</small></span>
+          <span aria-hidden="true">›</span>
+        </button>
+      ) : ativos.length > 0 && <div className="jornada-agora vazio"><span className="grow small">Nenhum passo traçado ainda. Abra um sonho e peça o mapa até ele.</span></div>}
+
+      <ol className="paradas">
+        {paradas.map(({ h, xs }) => (
+          <li key={h.id} id={`parada-${h.id}`} className="parada" style={{ '--hc': h.cor } as React.CSSProperties}>
+            <div className="parada-cabeca">
+              <span className="parada-marco" aria-hidden="true" />
+              <b>{h.nome}</b><small>até {prazoTxt(addDays(new Date(), h.dias))}</small>
+            </div>
+            <div className="parada-corpo">
+              {xs.length > 0 && <div className="parada-sonhos">{xs.map((x) => <CartaoSonho key={x.id} s={x} onAbrir={() => abrir(x.id)} />)}</div>}
+              {novo?.horizonte === h.id ? (
+                <form className="mural-novo" onSubmit={async (e) => { e.preventDefault(); if (novo.titulo.trim()) await criar(novo.titulo.trim(), h.id); }}>
+                  <input autoFocus className="input" placeholder={`Qual sonho para ${h.nome}?`} value={novo.titulo} onChange={(e) => setNovo({ ...novo, titulo: e.target.value })} />
+                  <div className="row" style={{ gap: 6 }}><button className="btn primary">Pôr na jornada</button><button type="button" className="btn ghost" onClick={() => setNovo(null)}>Cancelar</button></div>
+                </form>
+              ) : <button type="button" className="mural-mais" onClick={() => setNovo({ titulo: '', horizonte: h.id })}>{xs.length ? `+ Outro sonho para ${h.nome}` : `+ Sonhar algo para ${h.nome}`}</button>}
+            </div>
+          </li>
+        ))}
+        <li className="parada chegada"><div className="parada-cabeca"><span className="parada-marco" aria-hidden="true"><Ic e="🏁" /></span><b>A vida que você está construindo</b></div></li>
+      </ol>
+    </section>
+  );
+}
+
 function CartaoSonho({ s, onAbrir }: { s: Item<Sonho>; onAbrir: () => void }) {
   const d = s.dados;
   const feitos = d.passos.filter((p) => p.feito).length;
   const pct = d.passos.length ? Math.round((feitos / d.passos.length) * 100) : 0;
+  const prox = proximoPasso(d);
+  const cor = hz(d.horizonte).cor;
   return (
     <button type="button" className="sonho-cartao" onClick={onAbrir}>
-      <div className="sonho-capa" style={d.imagem ? { backgroundImage: `url(${d.imagem})` } : { background: `linear-gradient(135deg, ${hz(d.horizonte).cor}, color-mix(in srgb, ${hz(d.horizonte).cor} 40%, #fff))` }}>{!d.imagem && <span aria-hidden="true">✨</span>}</div>
+      <div className="sonho-capa" style={d.imagem ? { backgroundImage: `url(${d.imagem})` } : { background: `linear-gradient(135deg, ${cor}, color-mix(in srgb, ${cor} 40%, #fff))` }}>{!d.imagem && <Ic e="✨" cor="#fff" size={22} />}</div>
       <div className="sonho-corpo">
         <b>{d.titulo}</b>
-        {d.passos.length ? <><div className="sonho-barra"><i style={{ width: `${pct}%` }} /></div><small>{feitos} de {d.passos.length} passos</small></> : <small>Toque para traçar o mapa</small>}
+        {d.passos.length ? <>
+          <small className="sonho-prox">{prox ? <>Próximo: {prox.t}</> : 'Todos os passos feitos. Hora de conquistar!'}</small>
+          <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><div className="sonho-barra grow"><i style={{ width: `${pct}%`, background: cor }} /></div><small>{feitos}/{d.passos.length}</small></div>
+        </> : <small className="sonho-prox">Toque para traçar o mapa até ele</small>}
       </div>
     </button>
   );

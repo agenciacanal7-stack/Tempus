@@ -862,3 +862,44 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .ansiedade-pontos span { width: 8px; height: 8px; border-radius: 50%; background: rgba(43, 47, 42, .15); }
 .ansiedade-pontos span.on { background: #7FB3A0; transform: scale(1.3); }
 .ansiedade-pontos span.ok { background: #A9CFC0; }
+
+/* Mural como jornada: estrada do hoje até 5 anos, próximo passo e paradas por prazo */
+.jornada { display: flex; flex-direction: column; gap: 14px; }
+.estrada { display: flex; align-items: flex-start; gap: 0; overflow-x: auto; padding: 6px 2px 10px; scrollbar-width: none; position: relative; }
+.estrada-ponto { all: unset; box-sizing: border-box; flex: 1 0 96px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; position: relative; cursor: pointer; padding: 0 4px; }
+.estrada-ponto::before { content: ''; position: absolute; top: 21px; left: -50%; right: 50%; height: 4px; background: repeating-linear-gradient(90deg, var(--line) 0 10px, transparent 10px 16px); z-index: 0; }
+.estrada-ponto:first-child::before { display: none; }
+.estrada-ponto b { font-size: 13px; line-height: 1.2; }
+.estrada-ponto small { font-size: 11px; color: var(--muted); }
+.estrada-ponto:focus-visible { outline: 3px solid var(--primary); border-radius: 12px; }
+.estrada-anel { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: transform .15s; }
+.estrada-anel span { width: 34px; height: 34px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-weight: 800; color: var(--hc); }
+.estrada-ponto:hover .estrada-anel { transform: scale(1.08); }
+.estrada-pin { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; background: var(--primary); display: grid; place-items: center; box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 18%, transparent); }
+@media all { .estrada-pin { animation: pulsoPin 2.4s ease-in-out infinite !important; } }
+@keyframes pulsoPin { 50% { box-shadow: 0 0 0 11px color-mix(in srgb, var(--primary) 8%, transparent); } }
+.estrada-ponto.voce b { color: var(--primary); }
+.jornada-agora { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--primary); }
+.jornada-agora:hover { border-color: var(--primary); }
+.jornada-agora small { display: block; font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+.jornada-agora b { display: block; font-size: 16px; line-height: 1.3; margin: 2px 0; }
+.jornada-agora-ic { width: 40px; height: 40px; flex: none; border-radius: 12px; background: #9A7B5C; display: grid; place-items: center; }
+.jornada-agora.vazio { cursor: default; border-left-color: var(--line); }
+.paradas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.parada { position: relative; padding: 0 0 18px 30px; scroll-margin-top: 80px; }
+.parada::before { content: ''; position: absolute; left: 9px; top: 14px; bottom: -4px; width: 3px; background: color-mix(in srgb, var(--hc, var(--line)) 35%, transparent); border-radius: 3px; }
+.parada.chegada { padding-bottom: 0; }
+.parada.chegada::before { display: none; }
+.parada-cabeca { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.parada-cabeca b { font-size: 17px; color: var(--hc, inherit); }
+.parada-cabeca small { color: var(--muted); font-size: 12px; }
+.parada-marco { position: absolute; left: 0; top: 2px; width: 21px; height: 21px; border-radius: 50%; background: var(--card); border: 4px solid var(--hc, var(--primary)); box-sizing: border-box; display: grid; place-items: center; }
+.parada.chegada .parada-marco { border: 0; width: 22px; height: 22px; }
+.parada-corpo { display: flex; flex-direction: column; gap: 10px; }
+.parada-sonhos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.parada .mural-mais { align-self: flex-start; padding: 8px 14px; font-size: 14px; }
+.parada .sonho-cartao { flex-direction: row; align-items: stretch; min-height: 84px; }
+.parada .sonho-capa { width: 84px; height: auto; flex: none; }
+.parada .sonho-corpo { flex: 1; min-width: 0; justify-content: center; }
+.sonho-prox { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 640px) { .estrada-ponto { flex-basis: 78px; } .parada-sonhos { grid-template-columns: 1fr; } .parada { padding-left: 26px; } }
