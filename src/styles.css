@@ -852,3 +852,13 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .agua-rodape { align-items: center; }
 .agua-rodape a { text-decoration: none; }
 @media (max-width: 640px) { .agua-niveis .btn { flex: 1 1 calc(50% - 8px); justify-content: center; } .agua-rodape a { flex-basis: 100%; } }
+
+/* Ansiedade: processo conduzido do começo ao fim */
+.ansiedade-modos { display: flex; flex-direction: column; gap: 10px; width: min(360px, 100%); }
+.ansiedade-modos .btn { justify-content: center; display: inline-flex; align-items: center; gap: 8px; }
+.ansiedade-tempo { width: min(320px, 80vw); height: 6px; border-radius: 99px; background: rgba(43, 47, 42, .1); overflow: hidden; }
+.ansiedade-tempo i { display: block; height: 100%; background: #7FB3A0; border-radius: 99px; transition: width .25s linear; }
+.ansiedade-pontos { display: flex; gap: 6px; }
+.ansiedade-pontos span { width: 8px; height: 8px; border-radius: 50%; background: rgba(43, 47, 42, .15); }
+.ansiedade-pontos span.on { background: #7FB3A0; transform: scale(1.3); }
+.ansiedade-pontos span.ok { background: #A9CFC0; }

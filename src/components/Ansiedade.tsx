@@ -1,7 +1,7 @@
 import { Ic } from './Ic';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { falar, useAssistente, type RespostaIA } from '../ia';
+import { falar, pararVoz, useAudio, useAssistente, type RespostaIA } from '../ia';
 import { usePrefs } from '../prefs';
 import { today } from '../dates';
 import { Reacoes, reacoesTexto } from './FimDoDia';
@@ -31,7 +31,7 @@ export function Ansiedade() {
   const [fase, setFase] = useState<'fechado' | 'pergunta' | 'nao' | 'preparando' | 'sim' | 'fim'>('fechado');
   const [frase, setFrase] = useState('');
   const [guia, setGuia] = useState<RespostaIA | null>(null);
-  const [passo, setPasso] = useState(0);
+  const [rodada, setRodada] = useState(0);
 
   useEffect(() => {
     const abrir = () => setFase('pergunta');
@@ -62,7 +62,7 @@ export function Ansiedade() {
     pedir('ansiedade_nao', antigas.slice(-8).join(' | ') + reacoesTexto()).then((r) => { if (r.texto) { setFrase(r.texto); localStorage.setItem('tempus.ansiedade.frases', JSON.stringify([...antigas, r.texto].slice(-20))); } }).catch(() => {});
   };
   const sim = () => {
-    setFase('preparando'); setPasso(0);
+    setFase('preparando'); setRodada(0);
     const usadas = lerHist().filter((x) => x.tecnica).slice(-6).map((x) => x.tecnica).join(', ');
     pedir('ansiedade', usadas + ansiedadeTexto())
       .then((r) => { setGuia(r); setFase('sim'); registrar({ resposta: 'sim', tecnica: r.titulo }); })
@@ -92,35 +92,95 @@ export function Ansiedade() {
     </div>
   );
 
-  // Processo guiado: tela calma, um passo por vez.
-  const passos = guia?.subtarefas || [];
+  // Processo guiado: escolhe voz ou texto e o Tempus conduz tudo sozinho até o fim.
   return createPortal(
     <div className="ansiedade-guia" role="dialog" aria-modal="true" aria-label="Vamos desacelerar">
-      <button type="button" className="btn ghost ansiedade-sair" onClick={fechar}>✕ Sair</button>
+      <button type="button" className="btn ghost ansiedade-sair" onClick={() => { pararVoz(); fechar(); }}>✕ Sair</button>
       {fase === 'preparando' || !guia ? (
         <div className="ansiedade-centro"><div className="ansiedade-bola" aria-hidden="true" /><p>Estou aqui. Preparando algo para você.</p></div>
-      ) : passo < passos.length ? (
-        <div className="ansiedade-centro">
-          <div className="ansiedade-bola" aria-hidden="true" />
-          <div className="label">{guia.titulo} · passo {passo + 1} de {passos.length}</div>
-          {passo === 0 && <p className="muted">{guia.texto}</p>}
-          <h2>{passos[passo]}</h2>
-          <div className="row" style={{ gap: 10, justifyContent: 'center' }}>
-            <button type="button" className="btn ghost" onClick={() => falar(passos[passo], guia.titulo)}><Ic e="🔊" /> Ouvir</button>
-            <button type="button" className="btn big primary" onClick={() => setPasso(passo + 1)}>{passo + 1 < passos.length ? 'Próximo passo' : 'Terminei'}</button>
-          </div>
-        </div>
-      ) : (
-        <div className="ansiedade-centro">
-          <h2>Como você está agora?</h2>
-          <div className="row" style={{ gap: 10, justifyContent: 'center' }}>
-            <button type="button" className="btn big primary" onClick={() => depois('melhor')}>Melhorei</button>
-            <button type="button" className="btn big" onClick={() => depois('igual')}>Ainda sinto ansiedade, outro jeito</button>
-          </div>
-          <p className="small muted">Se a angústia estiver muito forte, o CVV atende de graça, a qualquer hora, no 188.</p>
-        </div>
-      )}
+      ) : <Conduzir key={guia.titulo + rodada} guia={guia} voltar={(como) => { pararVoz(); if (como === 'repetir') setRodada((r) => r + 1); else depois(como); }} />}
     </div>,
     document.body,
+  );
+}
+
+// Quanto tempo cada passo fica na tela: tempo de ler mais tempo de fazer (contagens e repetições ganham mais).
+function duracao(t: string) {
+  const palavras = t.split(/\s+/).length;
+  let seg = Math.min(40, Math.max(12, palavras * 0.9 + 8));
+  if (/repita|vezes|cont(e|ando)|inspire|expire|segure|solte o ar/i.test(t)) seg += 14;
+  return seg;
+}
+
+function Conduzir({ guia, voltar }: { guia: RespostaIA; voltar: (como: 'melhor' | 'igual' | 'repetir') => void }) {
+  const passos = [guia.texto, ...(guia.subtarefas || [])].filter(Boolean);
+  const [modo, setModo] = useState<'' | 'voz' | 'texto'>('');
+  const [i, setI] = useState(0);
+  const [tempo, setTempo] = useState(0);
+  const [pausado, setPausado] = useState(false);
+  const [falaAcabou, setFalaAcabou] = useState(false);
+  const audio = useAudio();
+  const comecou = useRef(0);
+  const fim = i >= passos.length;
+  const dur = i === 0 ? 6 : duracao(passos[i] || '');
+
+  // Na voz: fala o passo e só começa a contar quando a fala termina.
+  useEffect(() => {
+    if (!modo || fim) return;
+    setTempo(0); setFalaAcabou(modo === 'texto');
+    if (modo === 'voz') { comecou.current = Date.now(); falar(i === 0 ? `${guia.titulo}. ${passos[0]}` : passos[i], guia.titulo).catch(() => setFalaAcabou(true)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modo, i]);
+  useEffect(() => {
+    if (modo !== 'voz' || falaAcabou) return;
+    if (audio?.estado === 'fim' || (!audio && Date.now() - comecou.current > 1500)) setFalaAcabou(true);
+    const seguro = setTimeout(() => setFalaAcabou(true), 45000);
+    return () => clearTimeout(seguro);
+  }, [audio, modo, falaAcabou]);
+  useEffect(() => {
+    if (!modo || fim || pausado || !falaAcabou) return;
+    const id = setInterval(() => setTempo((t) => t + 0.25), 250);
+    return () => clearInterval(id);
+  }, [modo, fim, pausado, falaAcabou]);
+  useEffect(() => { if (tempo >= dur && !fim) setI((x) => x + 1); }, [tempo, dur, fim]);
+  useEffect(() => { if (fim) pararVoz(); }, [fim]);
+
+  if (!modo) return (
+    <div className="ansiedade-centro">
+      <div className="ansiedade-bola" aria-hidden="true" />
+      <div className="label">{guia.titulo} · uns {Math.max(2, Math.round(passos.reduce((a, p, k) => a + (k ? duracao(p) : 6), 0) / 60))} minutos</div>
+      <p>{guia.texto}</p>
+      <b>Eu conduzo tudo até o fim. É só acompanhar.</b>
+      <div className="ansiedade-modos">
+        <button type="button" className="btn big primary" onClick={() => setModo('voz')}><Ic e="🔊" cor="currentColor" /> Começar com voz guiando</button>
+        <button type="button" className="btn big" onClick={() => setModo('texto')}><Ic e="📖" /> Começar só com o texto</button>
+      </div>
+    </div>
+  );
+  if (fim) return (
+    <div className="ansiedade-centro">
+      <h2>Como você está agora?</h2>
+      <div className="ansiedade-modos">
+        <button type="button" className="btn big primary" onClick={() => voltar('melhor')}>Melhorei</button>
+        <button type="button" className="btn big" onClick={() => voltar('repetir')}>Repetir este processo</button>
+        <button type="button" className="btn big ghost" onClick={() => voltar('igual')}>Ainda sinto, tentar outro jeito</button>
+      </div>
+      <p className="small muted">Se a angústia estiver muito forte, o CVV atende de graça, a qualquer hora, no 188.</p>
+    </div>
+  );
+  const esperandoVoz = modo === 'voz' && !falaAcabou;
+  return (
+    <div className="ansiedade-centro">
+      <div className="ansiedade-bola" aria-hidden="true" />
+      <div className="label">{guia.titulo} · {i === 0 ? 'começando' : `passo ${i} de ${passos.length - 1}`}</div>
+      <h2 aria-live="polite">{passos[i]}</h2>
+      <div className="ansiedade-tempo" aria-hidden="true"><i style={{ width: `${esperandoVoz ? 0 : Math.min(100, (tempo / dur) * 100)}%` }} /></div>
+      <div className="small muted">{esperandoVoz ? (audio?.estado === 'preparando' ? 'Preparando a voz…' : 'Ouça com calma…') : pausado ? 'Pausado. Fique o tempo que precisar.' : 'Faça com calma. O próximo passo vem sozinho.'}</div>
+      <div className="ansiedade-pontos" aria-hidden="true">{passos.map((_, k) => <span key={k} className={k < i ? 'ok' : k === i ? 'on' : ''} />)}</div>
+      <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
+        <button type="button" className="btn ghost" onClick={() => setPausado(!pausado)}>{pausado ? 'Continuar' : 'Pausar'}</button>
+        <button type="button" className="btn link" onClick={() => setI(i + 1)}>Pular passo</button>
+      </div>
+    </div>
   );
 }
