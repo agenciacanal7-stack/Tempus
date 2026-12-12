@@ -3,6 +3,7 @@ import { Protecao } from './components/Protecao';
 import { prefsLocais } from './prefs';
 import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
+import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
 import { useEffect, useState } from 'react';
 import { useTempus, openTasks } from './store';
@@ -41,6 +42,8 @@ import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 
 const SCREENS = TELAS;
+// Telas com "puxar para atualizar". Fora: Agora (sem rolagem), Foco, Assistente (conversa) e Ajustes.
+const PUXAR = ['hoje', 'agenda', 'tarefas', 'visoes', 'gaveta', 'cuidados', 'habitos', 'rotinas', 'sonhos', 'arcade', 'mais'];
 
 function readHash() {
   const [s, param] = window.location.hash.replace('#', '').split('/');
@@ -162,6 +165,7 @@ export function App() {
       </nav>
 
       <main className="main">
+        {PUXAR.includes(s) && <PuxarAtualizar key={`puxar-${s}`} />}
         <Protecao key={s} nome={s}>
         {s === 'agora' && <Agora go={go} />}
         {s === 'hoje' && <Hoje />}

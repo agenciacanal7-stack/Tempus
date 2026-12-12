@@ -372,7 +372,7 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .mais-detalhes > summary { cursor: pointer; font-weight: 700; padding: 6px 0; list-style: none; }
 .mais-detalhes > summary::before { content: '▸ '; }
 .mais-detalhes[open] > summary::before { content: '▾ '; }
-.tag.add.on { background: var(--primary); color: #fff; }
+.tag.add.on { background: var(--primary); color: var(--onP); }
 @keyframes painel-entra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes folha-entra { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 760px) {
@@ -420,7 +420,7 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .hora-grade { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .hora-grade.minutos { grid-template-columns: repeat(4, 1fr); }
 .hora-grade button { border: 0; border-radius: 10px; background: var(--soft); color: var(--text); min-height: 38px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
-.hora-grade button.on { background: var(--primary); color: #fff; }
+.hora-grade button.on { background: var(--primary); color: var(--onP); }
 .hora-grade button:disabled { opacity: .4; cursor: default; }
 .horario-chip { display: inline-flex; align-items: center; gap: 2px; }
 .horario-chip .hora-botao { min-width: 0; min-height: 40px; padding: 6px 12px; }
@@ -1068,3 +1068,13 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .sonho-painel .coach-label { color: color-mix(in srgb, #C99A3A 80%, var(--text)); }
 .sonho-painel .btn:disabled { opacity: .75; filter: saturate(.6); }
 .sonho-painel .btn.primary:disabled { color: var(--onP, #fff); }
+
+/* Puxar para atualizar (components/PuxarAtualizar.tsx) */
+.puxar { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: var(--card); color: var(--text); box-shadow: 0 4px 16px rgba(0,0,0,.14); font-size: 14px; font-weight: 700; pointer-events: none; white-space: nowrap; }
+.puxar-atualizando, .puxar-pronto, .puxar-parado { transition: transform .25s ease, opacity .25s ease; }
+.puxar-bola { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--primary); font-size: 16px; transition: transform .2s ease, background .2s; }
+.puxar-bola.cheia { transform: rotate(180deg); background: var(--primary); color: var(--onP); }
+.puxar-atualizando .puxar-bola { border: 3px solid var(--soft); border-top-color: var(--primary); background: transparent; animation: puxar-gira .8s linear infinite; }
+.puxar-pronto .puxar-bola { background: var(--primary); color: var(--onP); transform: none; }
+@keyframes puxar-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .puxar-atualizando .puxar-bola { animation-duration: 2s; } }
