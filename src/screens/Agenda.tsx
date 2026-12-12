@@ -122,7 +122,7 @@ export function Agenda() {
           })}
         </div>
       )}
-      <BuscaIA />
+      <BuscaIA anivs={anivs.itens.map((a) => `${a.dados.dia.slice(3)}/${a.dados.dia.slice(0, 2)} aniversário de ${a.dados.nome}`)} />
       <Aniversarios lista={anivs.itens} apagar={(id) => anivs.apagar(id)} />
       {editar && <TaskEditor task={editar} onClose={() => setEditar(null)} />}
     </>
@@ -130,7 +130,7 @@ export function Agenda() {
 }
 
 // Busca com IA: pergunte do seu jeito ("quando é o dentista?", "aniversários de março").
-function BuscaIA() {
+function BuscaIA({ anivs }: { anivs: string[] }) {
   const pedir = useAssistente();
   const [q, setQ] = useState('');
   const [r, setR] = useState<RespostaIA | null>(null);
@@ -139,7 +139,7 @@ function BuscaIA() {
     e.preventDefault();
     if (!q.trim() || buscando) return;
     setBuscando(true);
-    trabalhar('IA procurando na agenda', ['Entendendo a pergunta…', 'Procurando nos compromissos…', 'Procurando nas tarefas…'], () => pedir('buscar', q.trim()),
+    trabalhar('IA procurando na agenda', ['Entendendo a pergunta…', 'Procurando nos compromissos…', 'Procurando nas tarefas…'], () => pedir('buscar', `${q.trim()}" (aniversários guardados, dia/mês: ${anivs.join('; ') || 'nenhum'})`),
       (x) => { setR(x); setBuscando(false); return { resumo: (x.achados || []).length ? `Achei ${(x.achados || []).length}.` : 'Não achei nada parecido.' }; },
       { sumirEm: 2500, aoErrar: () => { setBuscando(false); return {}; } }).catch(() => setBuscando(false));
   };
@@ -153,7 +153,7 @@ function BuscaIA() {
       {r && (
         <div className="col" style={{ gap: 6 }}>
           <div style={{ fontWeight: 700 }}>{r.texto}</div>
-          {(r.achados || []).map((a) => <div key={a} className="small achado">{a.replace(/^\[[^\]]+\]\s*/, '')}</div>)}
+          {(r.achados || []).map((a) => <div key={a} className="small achado">{bonito(a.replace(/^\[[^\]]+\]\s*/, ''))}</div>)}
           <button type="button" className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => { setR(null); setQ(''); }}>Limpar</button>
         </div>
       )}
@@ -162,6 +162,7 @@ function BuscaIA() {
   );
 }
 
+const bonito = (a: string) => a.replace(/^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?/, (_, d: string, h?: string) => `${shortDate(d)}${h ? ` às ${h}` : ''}`);
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 function Aniversarios({ lista, apagar }: { lista: { id: string; dados: Aniversario }[]; apagar: (id: string) => void }) {
   const [busca, setBusca] = useState('');
