@@ -25,6 +25,21 @@ export const REACOES = [
 ];
 type Reacao = { data: string; frase: string; e: string };
 export const lerReacoes = (): Reacao[] => { try { return JSON.parse(localStorage.getItem('tempus.reacoes') || '[]'); } catch { return []; } };
+export function salvarReacao(frase: string, e: string) {
+  const lista = lerReacoes().filter((x) => !(x.data === today() && x.frase === frase));
+  if (e) lista.push({ data: today(), frase, e });
+  localStorage.setItem('tempus.reacoes', JSON.stringify(lista.slice(-60)));
+}
+export const reacaoDe = (frase: string) => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '';
+export function Reacoes({ frase, pequeno = false }: { frase: string; pequeno?: boolean }) {
+  const [minha, setMinha] = useState(() => reacaoDe(frase));
+  useEffect(() => setMinha(reacaoDe(frase)), [frase]);
+  return (
+    <div className={`reacoes ${pequeno ? 'pequeno' : ''}`} role="group" aria-label="Como isso te tocou?">
+      {REACOES.map((r) => <button key={r.e} type="button" className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={() => { const n = minha === r.e ? '' : r.e; salvarReacao(frase, n); setMinha(n); }}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
+    </div>
+  );
+}
 export function reacoesTexto() {
   const r = lerReacoes().slice(-10);
   if (!r.length) return '';
@@ -60,14 +75,6 @@ export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extr
   const { mascote } = useMascote();
   const { frase, outra } = useFraseFimDoDia(true);
   const [girando, setGirando] = useState(false);
-  const [minha, setMinha] = useState(() => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '');
-  const reagir = (e: string) => {
-    const lista = lerReacoes().filter((x) => !(x.data === today() && x.frase === frase));
-    const n = minha === e ? '' : e;
-    if (n) lista.push({ data: today(), frase, e: n });
-    localStorage.setItem('tempus.reacoes', JSON.stringify(lista.slice(-60)));
-    setMinha(n);
-  };
   const feitas = doneToday(tasks).length;
   return (
     <div className={`fim-dia ${compacto ? 'compacto' : ''}`}>
@@ -75,9 +82,7 @@ export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extr
       <div className="col" style={{ gap: 8 }}>
         <div className="label">Dia concluído com sucesso</div>
         <div className="fim-dia-frase">{frase}</div>
-        <div className="reacoes" role="group" aria-label="Como essa frase te tocou?">
-          {REACOES.map((r) => <button key={r.e} type="button" className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={() => reagir(r.e)}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
-        </div>
+        <Reacoes frase={frase} />
         <div className="row" style={{ gap: 8 }}>
           {feitas > 0 && <span className="chip">✓ {feitas} {feitas === 1 ? 'coisa feita' : 'coisas feitas'} hoje</span>}
           <span className="chip">Amanhã a gente reajusta, sem culpa</span>

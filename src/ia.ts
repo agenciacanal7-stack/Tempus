@@ -63,7 +63,7 @@ export function useAssistente() {
 
 // Voz: tenta a voz natural do Gemini; se não der, usa a voz do aparelho em português.
 // O áudio continua tocando ao trocar de tela; o mini player (components/MiniPlayer) controla.
-export type EstadoAudio = { titulo: string; estado: 'preparando' | 'tocando' | 'pausado'; tipo: 'natural' | 'aparelho'; tempo: number; duracao: number } | null;
+export type EstadoAudio = { titulo: string; texto: string; estado: 'preparando' | 'tocando' | 'pausado'; tipo: 'natural' | 'aparelho'; tempo: number; duracao: number } | null;
 let tocando: HTMLAudioElement | null = null;
 let audio: EstadoAudio = null;
 const ouvintes = new Set<() => void>();
@@ -89,7 +89,7 @@ export async function falar(texto: string, titulo = 'Áudio do Tempus'): Promise
   pararVoz();
   const c = lerIA();
   if (c.vozNatural) {
-    avisar({ titulo, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });
+    avisar({ titulo, texto, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });
     try {
       const r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz }) });
       const j = await r.json();
@@ -99,7 +99,7 @@ export async function falar(texto: string, titulo = 'Áudio do Tempus'): Promise
         el.ontimeupdate = () => { if (tocando === el && audio) avisar({ ...audio, tempo: el.currentTime, duracao: el.duration || 0 }); };
         el.onloadedmetadata = () => { if (tocando === el && audio) avisar({ ...audio, duracao: el.duration || 0 }); };
         el.onended = () => { if (tocando === el) { tocando = null; avisar(null); } };
-        avisar({ titulo, estado: 'tocando', tipo: 'natural', tempo: 0, duracao: 0 });
+        avisar({ titulo, texto, estado: 'tocando', tipo: 'natural', tempo: 0, duracao: 0 });
         await el.play();
         return 'natural';
       }
@@ -112,7 +112,7 @@ export async function falar(texto: string, titulo = 'Áudio do Tempus'): Promise
   u.voice = v.find((x) => /natural|premium|enhanced|luciana|francisca/i.test(x.name)) || v[0] || null;
   u.rate = 1;
   u.onend = () => { if (audio?.tipo === 'aparelho') avisar(null); };
-  avisar({ titulo, estado: 'tocando', tipo: 'aparelho', tempo: 0, duracao: 0 });
+  avisar({ titulo, texto, estado: 'tocando', tipo: 'aparelho', tempo: 0, duracao: 0 });
   speechSynthesis.speak(u);
   return 'aparelho';
 }

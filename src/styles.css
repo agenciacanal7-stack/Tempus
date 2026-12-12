@@ -618,3 +618,6 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .reacoes button span { font-size: 24px; line-height: 1; }
 .reacoes button small { font-size: 11px; color: var(--muted); font-weight: 700; }
 .reacoes button.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.reacoes.pequeno { justify-content: center; gap: 6px; }
+.reacoes.pequeno button { min-width: 52px; padding: 4px 6px; }
+.reacoes.pequeno button span { font-size: 18px; }

@@ -1,3 +1,4 @@
+import { Reacoes } from './FimDoDia';
 import { useAudio, pararVoz, pausarVoz, pularVoz } from '../ia';
 
 // Mini player no canto: o áudio da IA continua tocando enquanto você usa o app.
@@ -27,6 +28,7 @@ export function MiniPlayer() {
           {natural && <button className="mini-btn" onClick={() => pularVoz(10)} aria-label="Avançar 10 segundos">10 ↻</button>}
         </div>
       )}
+      <Reacoes frase={`Áudio: ${a.titulo}. ${a.texto.slice(0, 60)}`} pequeno />
     </div>
   );
 }
