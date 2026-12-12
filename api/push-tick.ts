@@ -96,7 +96,8 @@ export default async function handler(req: { headers: Record<string, string | un
         }
         const c = Number(d.contagem) || 0;
         if (c > 0 && falta <= c && falta >= c - 2) {
-          const nome = c >= 1440 ? `${c / 1440} dia` : c >= 60 ? `${c / 60} h` : `${c} min`;
+          const cd = Math.floor(c / 1440), ch = Math.floor((c % 1440) / 60), cm = c % 60;
+          const nome = [cd ? `${cd} dia${cd > 1 ? 's' : ''}` : '', ch ? `${ch} h` : '', cm ? `${cm} min` : ''].filter(Boolean).join(' e ');
           msgs.push({ key: `cont-${t.id}`, title: '⏱️ Contagem começou', body: `Faltam ${nome} para ${t.title}. O tempo está correndo no Tempus.` });
         }
       }

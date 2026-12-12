@@ -1108,3 +1108,11 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .aviso-falta { color: #C8664C; font-weight: 700; }
 .tag.add.contagem-liga { border-style: solid; padding: 8px 14px; font-weight: 700; }
 .tag.add.contagem-liga.on .ic { color: currentColor !important; }
+.contagem-outro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.contagem-passo { display: inline-flex; align-items: center; gap: 8px; }
+.contagem-passo button { width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 20px; font-weight: 700; cursor: pointer; }
+.contagem-passo button:disabled { opacity: .35; cursor: default; }
+.contagem-passo span { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
+.avisos-ver { display: flex; flex-direction: column; gap: 10px; }
+.avisos-ver-topo { all: unset; display: flex; align-items: center; gap: 10px; cursor: pointer; line-height: 1.35; }
+.avisos-ver-topo:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 8px; }

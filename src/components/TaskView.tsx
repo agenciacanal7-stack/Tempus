@@ -9,6 +9,7 @@ import { fmtDuration, shortDate, today, tomorrow } from '../dates';
 import { listaVisual } from '../listas';
 import { useItensCompartilhado } from '../itens';
 import { topicos, type FotoTarefa } from './TaskRow';
+import { AvisosAoVivo } from './AvisosTarefa';
 
 const diaBonito = (d: string) => (d === today() ? 'Hoje' : d === tomorrow() ? 'Amanhã' : shortDate(d));
 
@@ -79,6 +80,8 @@ export function TaskView({ task: inicial, onClose }: { task: Task; onClose: () =
               {(task.tags || []).map((g) => <span key={g} className="tag">#{g}</span>)}
             </div>
           )}
+
+          {!nota && !done && <AvisosAoVivo task={task} />}
 
           {task.first_step && !done && (
             <div className="ver-bloco"><div className="small muted">Primeiro passo</div><div>{task.first_step}</div></div>
