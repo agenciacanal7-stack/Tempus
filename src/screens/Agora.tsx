@@ -70,11 +70,15 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
   return (
     <>
-      <NextEvent />
-      {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
+      <div className="agora-topo">
+        {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
+        <NextEvent />
+      </div>
 
-      <AudioDoDia fimDoDia={fimDoDia} />
-      <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
+      <div className="agora-faixa">
+        <AudioDoDia fimDoDia={fimDoDia} />
+        <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
+      </div>
 
       <section className="card col agora-heroi" aria-label="Tarefa de agora">
         <div className="row" style={{ gap: 8 }}>
@@ -84,7 +88,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         {now ? (
           <>
             <h1 className="agora-titulo">{now.title}</h1>
-            <div className="muted" style={{ fontSize: 18 }}>{now.first_step ? (now.first_step.startsWith('Continuar de:') ? `▸ ${now.first_step}` : `Primeiro passo: ${now.first_step}`) : 'Qual o primeiro passo? Se travar, toque em "Preciso de ajuda".'}</div>
+            <div className="muted agora-passo">{now.first_step ? (now.first_step.startsWith('Continuar de:') ? `▸ ${now.first_step}` : `Primeiro passo: ${now.first_step}`) : 'Qual o primeiro passo? Se travar, toque em "Preciso de ajuda".'}</div>
             <div className="row" style={{ gap: 8 }}>
               {prog && <span className="chip">◐ {prog.dados.pct}% feito</span>}
               {now.minutes ? <span className="chip">{fmtDuration(now.minutes)}</span> : null}
