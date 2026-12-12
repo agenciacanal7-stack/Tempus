@@ -18,6 +18,11 @@ const SITE: &str = "https://tempus-mu-three.vercel.app";
 struct Estado {
     device: Option<String>,
     session: Option<String>,
+    // Ajustes › Notificações: som do aviso ("nenhum" = sem som) e Dock pulando.
+    #[serde(default)]
+    som: Option<String>,
+    #[serde(default)]
+    pular: Option<bool>,
 }
 struct Guardado(Mutex<Estado>);
 
@@ -91,9 +96,32 @@ fn vigia(app: AppHandle) {
 // Aviso com destaque: notificação do Mac no canto, com som forte, e o ícone do Dock
 // pulando até a pessoa abrir o Tempus.
 fn alertar_interno(app: &AppHandle, titulo: &str, corpo: &str) {
-    let _ = app.notification().builder().title(titulo).body(corpo).sound("Submarine").show();
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    let (som, pular) = {
+        let e = app.state::<Guardado>().0.lock().unwrap().clone();
+        (e.som.unwrap_or_else(|| "Glass".into()), e.pular.unwrap_or(true))
+    };
+    let aviso = app.notification().builder().title(titulo).body(corpo);
+    let _ = if som == "nenhum" { aviso.show() } else { aviso.sound(som).show() };
+    if pular {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        }
+    }
+}
+
+#[tauri::command]
+fn set_alerta(app: AppHandle, state: tauri::State<Guardado>, som: String, pular: bool) {
+    let mut e = state.0.lock().unwrap();
+    e.som = Some(som);
+    e.pular = Some(pular);
+    gravar(&app, &e);
+}
+
+// Toca um som do sistema para a pessoa ouvir antes de escolher.
+#[tauri::command]
+fn tocar_som(som: String) {
+    if som.chars().all(|c| c.is_ascii_alphanumeric()) {
+        let _ = std::process::Command::new("afplay").arg(format!("/System/Library/Sounds/{som}.aiff")).spawn();
     }
 }
 
@@ -139,7 +167,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![alertar, set_tray, set_device, get_device, save_session, load_session])
+        .invoke_handler(tauri::generate_handler![alertar, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session])
         .setup(|app| {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));

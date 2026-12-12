@@ -1,5 +1,7 @@
 import { Ic, comIcone } from './Ic';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { isDesktop, sincronizarAlerta, tocarSomMac } from '../desktop';
+import { ding } from './Confetti';
 import { useTempus } from '../store';
 import { usePrefs, metaSugerida, type NotifPrefs } from '../prefs';
 import { intervaloAgua } from '../cuidados';
@@ -43,63 +45,103 @@ export function AjustesAgua() {
   );
 }
 
-const GRUPOS: { titulo: string; itens: { k: keyof NotifPrefs; nome: string; desc: string; hora?: keyof NotifPrefs }[] }[] = [
-  { titulo: '📋 Tarefas', itens: [
+type Grupo = { titulo: string; cor: string; itens: { k: keyof NotifPrefs; nome: string; desc: string; hora?: keyof NotifPrefs }[] };
+const GRUPOS: Grupo[] = [
+  { titulo: '📋 Tarefas', cor: '#6E8FB0', itens: [
     { k: 'tarefa_antes', nome: 'Antes de começar', desc: 'Aviso antes de uma tarefa com horário.' },
     { k: 'tarefa_agora', nome: 'Na hora', desc: 'Quando a tarefa começa.' },
     { k: 'prazo_amanha', nome: 'O que tem amanhã', desc: 'Às 18h, as tarefas de amanhã.' },
     { k: 'timer', nome: 'Fim do timer e do foco', desc: 'Quando o tempo da tarefa ou do foco acaba.' },
   ] },
-  { titulo: '🌿 Cuidados', itens: [
+  { titulo: '✦ Coach e bem-estar', cor: '#8C7AA8', itens: [
+    { k: 'coach', nome: 'Coach puxando conversa', desc: 'Pergunta como você está, se travou ou se quer ajuda para começar.' },
+    { k: 'ansiedade', nome: 'Como você está?', desc: '3 vezes ao dia, um check-in de ansiedade.' },
+    { k: 'hiperfoco', nome: 'Pausa no hiperfoco', desc: 'Quando fica tempo demais numa coisa só.' },
+  ] },
+  { titulo: '🌿 Cuidados', cor: '#5E8C73', itens: [
     { k: 'agua', nome: 'Água', desc: 'Lembretes ao longo do dia, até bater a meta.' },
     { k: 'remedio', nome: 'Remédios', desc: 'Na hora de cada remédio.' },
     { k: 'remedio_lembrete', nome: 'Segundo lembrete do remédio', desc: '30 min depois, se não marcou.' },
     { k: 'comida', nome: 'Comer', desc: 'Nos horários de refeição.' },
-    { k: 'ansiedade', nome: 'Como você está?', desc: '3 vezes ao dia o Tempus pergunta se está com ansiedade e ajuda a desacelerar.' },
-    { k: 'coach', nome: 'Coach puxando conversa', desc: 'A IA pergunta como você está, se travou em algo ou se quer ajuda para começar.' },
-    { k: 'hiperfoco', nome: 'Pausa no hiperfoco', desc: 'Quando fica tempo demais numa coisa só.' },
   ] },
-  { titulo: '🗓️ Resumos', itens: [
+  { titulo: '🗓️ Resumos', cor: '#C99A3A', itens: [
     { k: 'bom_dia', nome: 'Bom dia', desc: 'Quantas tarefas tem hoje e por onde começar.', hora: 'bom_dia_hora' },
     { k: 'fim_do_dia', nome: 'Fechar o dia', desc: 'Convite para ver o que deu certo.', hora: 'fim_do_dia_hora' },
     { k: 'semana', nome: 'Revisão da semana', desc: 'Domingo às 18h.' },
   ] },
 ];
+const SONS: [string, string][] = [['Glass', 'Vidro'], ['Purr', 'Suave'], ['Tink', 'Gota'], ['Hero', 'Destaque'], ['nenhum', 'Sem som']];
 
-// Ajustes › Avisos: escolher o que quer receber.
+function Interruptor({ on, mudar, nome, desc, children }: { on: boolean; mudar: (v: boolean) => void; nome: string; desc: string; children?: ReactNode }) {
+  return (
+    <div className="notif-linha">
+      <label className="row grow" style={{ gap: 12, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+        <input type="checkbox" className="interruptor" checked={on} onChange={(e) => mudar(e.target.checked)} />
+        <span className="col" style={{ gap: 0 }}><span style={{ fontWeight: 700 }}>{nome}</span><span className="small muted">{desc}</span></span>
+      </label>
+      {children}
+    </div>
+  );
+}
+
+// Ajustes › Notificações: como os avisos aparecem e o que você quer receber.
 export function AjustesAvisos() {
   const { prefs, salvarNotif } = usePrefs();
   const n = prefs.notif;
+  const mac = isDesktop();
+  const salvar = (p: Partial<NotifPrefs>) => { salvarNotif(p); if (mac) sincronizarAlerta(p.som ?? n.som, p.pular ?? n.pular); };
+  const ouvir = (som: string) => { if (som === 'nenhum') return; if (mac) tocarSomMac(som); else ding(); };
   return (
-    <section className="card col">
-      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">O que você quer receber</h2><Help label="Onde valem essas escolhas?">Valem para o site, o iPhone e o app de Mac. Remédio sempre toca, mesmo no horário de silêncio.</Help></div>
-      {GRUPOS.map((g) => (
-        <div key={g.titulo} className="col" style={{ gap: 4 }}>
-          <b>{comIcone(g.titulo)}</b>
-          {g.itens.map((it) => (
-            <div key={it.k} className="notif-linha">
-              <label className="row grow" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-                <input type="checkbox" className="interruptor" checked={Boolean(n[it.k])} onChange={(e) => salvarNotif({ [it.k]: e.target.checked } as Partial<NotifPrefs>)} />
-                <span className="col" style={{ gap: 0 }}><span style={{ fontWeight: 700 }}>{it.nome}</span><span className="small muted">{it.desc}</span></span>
-              </label>
-              {it.k === 'tarefa_antes' && n.tarefa_antes && (
-                <div className="segmentos">{[5, 10, 15, 30, 60].map((m) => <button key={m} type="button" className={n.antecedencia === m ? 'on' : ''} onClick={() => salvarNotif({ antecedencia: m })}>{m} min</button>)}</div>
-              )}
-              {it.hora && n[it.k] && <HoraPicker value={String(n[it.hora])} limpar={false} onChange={(v) => salvarNotif({ [it.hora as string]: v } as Partial<NotifPrefs>)} />}
-            </div>
+    <>
+      <section className="card col notif-destaque">
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Como os avisos chamam sua atenção</h2><Help label="Onde vale cada opção?">O som escolhido e o ícone pulando valem no app de Mac. No iPhone e no navegador, toca o som de notificação do próprio aparelho. "Ficar na tela" vale no Mac e no navegador.</Help></div>
+        <b className="small">Som do aviso</b>
+        <div className="notif-sons" role="radiogroup" aria-label="Som do aviso">
+          {SONS.map(([id, nome]) => (
+            <button key={id} type="button" role="radio" aria-checked={n.som === id} className={n.som === id ? 'on' : ''} onClick={() => { salvar({ som: id }); ouvir(id); }}>
+              <Ic e={id === 'nenhum' ? '🔇' : '🔈'} /> {nome}
+            </button>
           ))}
         </div>
-      ))}
-      <div className="col" style={{ gap: 4 }}>
-        <b><Ic e="🌙" /> Horário de silêncio</b>
-        <div className="notif-linha">
-          <label className="row grow" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-            <input type="checkbox" className="interruptor" checked={n.silencio} onChange={(e) => salvarNotif({ silencio: e.target.checked })} />
-            <span className="col" style={{ gap: 0 }}><span style={{ fontWeight: 700 }}>Não me avisar à noite</span><span className="small muted">Só remédio passa.</span></span>
-          </label>
-          {n.silencio && <span className="row" style={{ gap: 6 }}>das <HoraPicker value={n.silencio_de} limpar={false} onChange={(v) => salvarNotif({ silencio_de: v })} /> às <HoraPicker value={n.silencio_ate} limpar={false} onChange={(v) => salvarNotif({ silencio_ate: v })} /></span>}
-        </div>
+        <span className="small muted">Toque para ouvir e escolher. São sons suaves, mas que chamam atenção.</span>
+        <Interruptor on={n.fixa} mudar={(v) => salvar({ fixa: v })} nome="Ficar na tela até eu tocar" desc="O aviso não some sozinho do canto da tela." />
+        <Interruptor on={n.pular} mudar={(v) => salvar({ pular: v })} nome="Ícone do Tempus pulando no Mac" desc="O ícone no Dock pula até você abrir o aviso." />
+        <details className="notif-guia">
+          <summary>Passar pelo Não Perturbe e deixar o aviso fixo</summary>
+          <ol>
+            <li><b>Mac:</b> Ajustes do Sistema › Notificações › Tempus: permitir e escolher o estilo <b>Persistente</b> (ou Alertas). Faça o mesmo com o Google Chrome, se usar o site.</li>
+            <li><b>Mac:</b> Ajustes do Sistema › Foco › Não Perturbe › Apps permitidos: adicione o <b>Tempus</b>.</li>
+            <li><b>iPhone:</b> Ajustes › Foco › Não Perturbe › Apps: adicione o <b>Tempus</b>. Em Ajustes › Notificações › Tempus, deixe o estilo <b>Persistente</b>.</li>
+          </ol>
+        </details>
+      </section>
+
+      <div className="notif-grupos">
+        {GRUPOS.map((g) => {
+          const ligados = g.itens.filter((it) => n[it.k]).length;
+          return (
+            <section key={g.titulo} className="card col notif-grupo" style={{ '--gc': g.cor } as React.CSSProperties}>
+              <div className="row notif-grupo-topo">
+                <b className="grow">{comIcone(g.titulo)}</b>
+                <span className="small muted">{ligados} de {g.itens.length}</span>
+                <button type="button" className="btn link" onClick={() => salvar(Object.fromEntries(g.itens.map((it) => [it.k, ligados < g.itens.length])) as Partial<NotifPrefs>)}>{ligados < g.itens.length ? 'Ligar todos' : 'Desligar todos'}</button>
+              </div>
+              {g.itens.map((it) => (
+                <Interruptor key={it.k} on={Boolean(n[it.k])} mudar={(v) => salvar({ [it.k]: v } as Partial<NotifPrefs>)} nome={it.nome} desc={it.desc}>
+                  {it.k === 'tarefa_antes' && n.tarefa_antes && <div className="segmentos">{[5, 10, 15, 30, 60].map((m) => <button key={m} type="button" className={n.antecedencia === m ? 'on' : ''} onClick={() => salvar({ antecedencia: m })}>{m} min</button>)}</div>}
+                  {it.hora && n[it.k] && <HoraPicker value={String(n[it.hora])} limpar={false} onChange={(v) => salvar({ [it.hora as string]: v } as Partial<NotifPrefs>)} />}
+                </Interruptor>
+              ))}
+            </section>
+          );
+        })}
+        <section className="card col notif-grupo" style={{ '--gc': '#8A93A6' } as React.CSSProperties}>
+          <div className="row notif-grupo-topo"><b className="grow"><Ic e="🌙" /> Horário de silêncio</b></div>
+          <Interruptor on={n.silencio} mudar={(v) => salvar({ silencio: v })} nome="Não me avisar à noite" desc="Só remédio passa.">
+            {n.silencio && <span className="row" style={{ gap: 6 }}>das <HoraPicker value={n.silencio_de} limpar={false} onChange={(v) => salvar({ silencio_de: v })} /> às <HoraPicker value={n.silencio_ate} limpar={false} onChange={(v) => salvar({ silencio_ate: v })} /></span>}
+          </Interruptor>
+        </section>
       </div>
-    </section>
+    </>
   );
 }

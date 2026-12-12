@@ -59,6 +59,10 @@ export function vigiarAvisosDesktop() {
   setInterval(buscar, 30000);
 }
 
+// Leva para o app de Mac o som escolhido e o Dock pulando.
+export function sincronizarAlerta(som: string, pular: boolean) { call('set_alerta', { som, pular }).catch(() => {}); }
+export function tocarSomMac(som: string) { call('tocar_som', { som }).catch(() => {}); }
+
 export function desktopNotify(title: string, body: string) {
   // App novo: aviso com som e Dock pulando. App antigo: notificação simples.
   T()?.core.invoke('alertar', { title, body }).catch(() => T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {}));

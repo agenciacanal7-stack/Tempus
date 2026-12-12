@@ -34,7 +34,8 @@ import { Gaveta } from './screens/Gaveta';
 import { Sonhos } from './screens/Sonhos';
 import { Visoes } from './screens/Visoes';
 import { Rotinas } from './screens/Rotinas';
-import { isDesktop, setTray, trayText, onTrayAction } from './desktop';
+import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta } from './desktop';
+import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 
 const SCREENS = TELAS;
@@ -45,7 +46,9 @@ function readHash() {
 }
 
 export function App() {
-  const { session, loading, tasks, xp } = useTempus();
+  const { session, loading, tasks, xp, settings } = useTempus();
+  // App de Mac: leva o som e o destaque escolhidos em Ajustes.
+  useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
   const [route, setRoute] = useState(readHash);
   const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
   const [busca, setBusca] = useState(false);

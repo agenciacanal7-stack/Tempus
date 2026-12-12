@@ -7,6 +7,7 @@ export type NotifPrefs = {
   timer: boolean; hiperfoco: boolean; bom_dia: boolean; bom_dia_hora: string;
   fim_do_dia: boolean; fim_do_dia_hora: string; prazo_amanha: boolean; semana: boolean;
   silencio: boolean; silencio_de: string; silencio_ate: string; ansiedade: boolean; coach: boolean;
+  som: string; fixa: boolean; pular: boolean;
 };
 export type AguaPrefs = { peso: number; treino: boolean; calor: boolean };
 export type Prefs = { notif: NotifPrefs; agua: AguaPrefs };
@@ -17,6 +18,7 @@ export const NOTIF_PADRAO: NotifPrefs = {
   timer: true, hiperfoco: true, bom_dia: false, bom_dia_hora: '08:00',
   fim_do_dia: false, fim_do_dia_hora: '21:00', prazo_amanha: false, semana: false,
   silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true, coach: true,
+  som: 'Glass', fixa: true, pular: true,
 };
 export const AGUA_PADRAO: AguaPrefs = { peso: 0, treino: false, calor: false };
 

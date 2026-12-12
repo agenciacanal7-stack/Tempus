@@ -912,3 +912,19 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .foco-outro button { border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 18px; line-height: 1; }
 .foco-outro button.ok { width: auto; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; border-color: var(--primary); color: var(--primary); }
 
+
+/* Ajustes › Notificações reorganizado */
+.notif-destaque { border-top: 4px solid var(--primary); }
+.notif-sons { display: flex; gap: 8px; flex-wrap: wrap; }
+.notif-sons button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.notif-sons button.on { background: var(--primary); border-color: var(--primary); color: var(--onP); }
+.notif-sons button.on .ic { color: currentColor !important; }
+.notif-guia { background: var(--soft); border-radius: 14px; padding: 10px 14px; }
+.notif-guia summary { cursor: pointer; font-weight: 700; }
+.notif-guia ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.notif-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.notif-grupo { border-top: 4px solid var(--gc); gap: 2px; }
+.notif-grupo-topo { gap: 8px; padding-bottom: 6px; }
+.notif-grupo-topo .btn.link { padding: 0; min-height: 0; font-size: 13px; }
+.notif-grupo .notif-linha:first-of-type { border-top: 0; }
+@media (max-width: 640px) { .notif-grupos { grid-template-columns: 1fr; } }
