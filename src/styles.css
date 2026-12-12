@@ -16,11 +16,18 @@ h1, h2, h3 { margin: 0; }
 [data-modo="escuro"] .logo-claro { display: none; }
 [data-modo="escuro"] .logo-escuro { display: block; }
 .slogan-loop { color: var(--muted); font-weight: 700; letter-spacing: 0.02em; min-height: 1.4em; line-height: 1.4; }
-html .slogan-loop .slogan-palavra { display: inline-block; animation: ditoSlogan 2.4s ease-in-out both !important; }
+html .slogan-loop .slogan-palavra { display: inline-block; animation: ditoSlogan 2.2s ease-in-out both !important; }
+html .slogan-loop .slogan-palavra.slogan-longo { animation-name: ditoSloganLongo !important; }
 @keyframes ditoSlogan {
   0% { opacity: 0; transform: translateY(4px); }
   18% { opacity: 1; transform: translateY(0); }
   82% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes ditoSloganLongo {
+  0% { opacity: 0; transform: translateY(4px); }
+  2% { opacity: 1; transform: translateY(0); }
+  98% { opacity: 1; transform: translateY(0); }
   100% { opacity: 0; transform: translateY(-4px); }
 }
 .nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; font-weight: 600; color: var(--muted); background: none; border: 0; text-align: left; width: 100%; font-size: 16px; }
