@@ -116,9 +116,10 @@ export async function falar(textoOriginal: string, titulo = 'Áudio do Dito'): P
   // Sempre a voz da IA (nunca a voz robótica do aparelho), no tom da personalidade escolhida.
   const estilo = ESTILO_VOZ[c.personalidade] || ESTILO_VOZ.calma;
   avisar({ titulo, texto, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });
+  let ultimoErro = '';
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     let r: Response;
-    let j: { audio?: string; mime?: string } = {};
+    let j: { audio?: string; mime?: string; erro?: string; detalhes?: string[] } = {};
     try {
       r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz, estilo }) });
       j = await r.json().catch(() => ({}));
@@ -139,8 +140,10 @@ export async function falar(textoOriginal: string, titulo = 'Áudio do Dito'): P
       }
       return 'natural';
     }
+    ultimoErro = j.detalhes?.[0] || j.erro || `HTTP ${r.status}`;
+    if (r.status === 429 || r.status === 401) break;
   }
   if (audio?.texto === texto) avisar(null);
-  window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: 'A voz da IA não respondeu agora. Tente de novo em instantes.' } }));
+  window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: `A voz da IA não respondeu (${ultimoErro || 'erro de rede'}).` } }));
   return 'natural';
 }
