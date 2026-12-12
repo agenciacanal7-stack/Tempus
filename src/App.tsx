@@ -9,6 +9,7 @@ import { useTempus, openTasks } from './store';
 import { Icon } from './components/Icon';
 import { Dump } from './components/Dump';
 import { Confetti } from './components/Confetti';
+import { NovoNivel } from './components/NovoNivel';
 import { Toaster } from './components/Toast';
 import { Login } from './screens/Login';
 import { Agora } from './screens/Agora';
@@ -231,6 +232,7 @@ export function App() {
         <Tour go={go} />
       </Protecao>
       <Confetti />
+      <NovoNivel />
       <Toaster />
     </div>
   );

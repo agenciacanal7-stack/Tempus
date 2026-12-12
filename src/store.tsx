@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { loadDesktopSession, saveDesktopSession, registerDesktop, vigiarAvisosDesktop } from './desktop';
 import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today, ymd } from './dates';
+import { bonusAntes, marcarGanho, MOTIVO_ANTES } from './bonusAntes';
 import { parseTask } from './parse';
 import { listEvents, syncTask, type GEvent } from './google';
 import { registrarTempo } from './estimativa';
@@ -257,7 +258,16 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [settings, uid]);
 
   const addXp = useCallback(async (points: number, reason: string) => {
-    setXpEvents((e) => [{ points, reason, created_at: new Date().toISOString() }, ...e]);
+    setXpEvents((e) => {
+      const antes = e.reduce((a, x) => a + x.points, 0);
+      const de = levelInfo(antes).level; const para = levelInfo(antes + points).level;
+      // Festa de novo nível: só quando sobe por uma ação agora, e uma vez por nível.
+      if (points > 0 && para > de && para > Number(localStorage.getItem('tempus.nivelFesta') || 0)) {
+        localStorage.setItem('tempus.nivelFesta', String(para));
+        setTimeout(() => window.dispatchEvent(new CustomEvent('tempus-nivel', { detail: { de, para } })), 700);
+      }
+      return [{ points, reason, created_at: new Date().toISOString() }, ...e];
+    });
     if (uid) await supabase.from('xp_events').insert({ points, reason });
   }, [uid]);
 
@@ -295,9 +305,18 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       if (data) setTasks((ts) => [...ts, data as Task]);
     }
     await addXp(points, chata ? 'Tesouro: tarefa chata vencida' : t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
+    // Bônus por entregar antes do prazo (proporcional à antecedência, com teto por dia).
+    const hoje = new Date().toDateString();
+    const ganhoHoje = xpEvents.filter((e) => e.reason === MOTIVO_ANTES && new Date(e.created_at).toDateString() === hoje).reduce((a, e) => a + e.points, 0);
+    const b = bonusAntes(t, ganhoHoje);
+    if (b.pontos > 0) {
+      marcarGanho(t.id);
+      await addXp(b.pontos, MOTIVO_ANTES);
+      window.dispatchEvent(new CustomEvent('tempus-antes', { detail: { pontos: b.pontos, antes: b.antes } }));
+    }
     setCelebrate((c) => c + 1);
-    return points;
-  }, [updateTask, addXp, tasks]);
+    return points + b.pontos;
+  }, [updateTask, addXp, tasks, xpEvents]);
 
   const reopenTask = useCallback(async (t: Task) => { await updateTask(t.id, { done_at: null }); }, [updateTask]);
 
