@@ -8,6 +8,7 @@ import { supabase } from '../supabase';
 import { useItensCompartilhado } from '../itens';
 import { HoraPicker } from './HoraPicker';
 import type { FotoTarefa } from './TaskRow';
+import { useAlertas, alertaDe, salvarAlerta, OPCOES_AVISO, OPCOES_CONTAGEM, CONTAGEM_PADRAO } from '../alertas';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const { updateTask, deleteTask } = useTempus();
@@ -23,6 +24,10 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const pedir = useAssistente();
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((x) => x.dados.task_id === task.id);
   const recomp = useItensCompartilhado<{ task_id: string; texto: string }>('recompensa').find((x) => x.dados.task_id === task.id);
+  const alerta = alertaDe(useAlertas(), task.id);
+  const [antes, setAntes] = useState<number[]>(alerta?.dados.antes || []);
+  const [contagem, setContagem] = useState<number | null>(alerta?.dados.contagem ?? null);
+  const alternarAntes = (m: number) => setAntes((xs) => (xs.includes(m) ? xs.filter((x) => x !== m) : [...xs, m].sort((a, b) => b - a)));
   const [premio, setPremio] = useState(recomp?.dados.texto || '');
   const salvarPremio = async () => {
     const texto = premio.trim();
@@ -51,6 +56,9 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   };
   const save = async () => {
     if ((recomp?.dados.texto || '') !== premio.trim()) salvarPremio().catch(() => {});
+    if (JSON.stringify(alerta?.dados.antes || []) !== JSON.stringify(antes) || (alerta?.dados.contagem ?? null) !== contagem) {
+      salvarAlerta(alerta, { task_id: task.id, antes, contagem }).catch(() => toast('Não consegui guardar os avisos. Tente de novo.'));
+    }
     await updateTask(task.id, {
       title: f.title.trim() || task.title, first_step: f.first_step || null, notes: f.notes || null, list: f.list || 'Geral',
       due_date: f.due_date || null, due_time: f.due_time || null, minutes: f.minutes ? Number(f.minutes) : null,
@@ -85,6 +93,25 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
           <div className="segmentos prioridade">
             {PRIORIDADES.map((p) => <button key={p.id} type="button" className={prioridade === p.id ? 'on' : ''} style={{ ['--cor' as string]: p.cor }} onClick={() => setPrioridade(p.id)}>{p.nome}</button>)}
           </div>
+        </div>
+        <div className="col small avisos-tarefa" style={{ gap: 8 }}>
+          <span><Ic e="🔔" /> Me avisar antes</span>
+          <div className="segmentos multi" role="group" aria-label="Me avisar antes">
+            {OPCOES_AVISO.map((o) => <button key={o.min} type="button" className={antes.includes(o.min) ? 'on' : ''} aria-pressed={antes.includes(o.min)} onClick={() => alternarAntes(o.min)}>{o.nome}</button>)}
+          </div>
+          <button type="button" className={`tag add contagem-liga ${contagem ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} aria-pressed={!!contagem} onClick={() => setContagem(contagem ? null : CONTAGEM_PADRAO)}>
+            <Ic e="⏱️" /> {contagem ? 'Contagem regressiva ligada' : 'Ligar contagem regressiva (para não me atrasar)'}
+          </button>
+          {contagem && (
+            <>
+              <span className="muted">Começa a contar a partir de:</span>
+              <div className="segmentos" role="group" aria-label="Começa a contar a partir de">
+                {OPCOES_CONTAGEM.map((o) => <button key={o.min} type="button" className={contagem === o.min ? 'on' : ''} aria-pressed={contagem === o.min} onClick={() => setContagem(o.min)}>{o.nome} antes</button>)}
+              </div>
+            </>
+          )}
+          {(antes.length > 0 || contagem) && !f.due_date && <span className="aviso-falta">Escolha o dia da tarefa para os avisos funcionarem.</span>}
+          {(antes.length > 0 || contagem) && f.due_date && !f.due_time && <span className="muted">Sem hora: conto a partir das 09:00 desse dia.</span>}
         </div>
         <details className="mais-detalhes" open={temDetalhes}>
           <summary>Mais detalhes <span className="small muted">(passo pequeno, subtarefas, IA, foto, notas…)</span></summary>

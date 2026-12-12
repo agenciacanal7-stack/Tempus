@@ -3,6 +3,8 @@
 // os lembretes (tarefas com horário, remédios e comida) e eles chegam mesmo com o app fechado.
 import type { Task, Settings } from './store';
 import { lerPrefs } from './prefs';
+import type { Item as ItemSalvo } from './itens';
+import { quandoTarefa, textoAviso, nomeAntes, type AlertaTarefa } from './alertas';
 
 type Cap = { isNativePlatform?: () => boolean; getPlatform?: () => string; nativePromise: <R = unknown>(plugin: string, method: string, options?: Record<string, unknown>) => Promise<R> };
 const C = () => (window as unknown as { Capacitor?: Cap }).Capacitor;
@@ -29,7 +31,7 @@ export function iosNotify(title: string, body: string) {
 }
 
 // Tags que o iPhone já agenda sozinho: não repetir quando o app está aberto.
-export const agendadoNoIOS = (tag?: string) => isIOSApp() && !!tag && /^(antes-|hora-|remedio|comida)/.test(tag);
+export const agendadoNoIOS = (tag?: string) => isIOSApp() && !!tag && /^(antes-|hora-|remedio|comida|lemb-|cont-)/.test(tag);
 
 const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 const dentroSilencio = (min: number, de: string, ate: string) => {
@@ -42,7 +44,7 @@ type Item = { id: number; title: string; body: string; at?: Date; on?: { hour: n
 let ultimo = '';
 
 // Refaz a agenda de lembretes do iPhone. Chamado sempre que tarefas ou ajustes mudam.
-export async function agendarIOS(tasks: Task[], settings: Settings) {
+export async function agendarIOS(tasks: Task[], settings: Settings, alertas: ItemSalvo<AlertaTarefa>[] = []) {
   if (!isIOSApp()) return;
   const n = lerPrefs(settings.prefs).notif;
   const agora = Date.now();
@@ -60,8 +62,25 @@ export async function agendarIOS(tasks: Task[], settings: Settings) {
     const quando = new Date(y, mo - 1, d, h, mi, 0);
     if (quando.getTime() > limite) continue;
     const antes = new Date(quando.getTime() - ant * 60000);
-    if (n.tarefa_antes && antes.getTime() > agora && !fora(antes)) itens.push({ id: id++, at: antes, title: `⏳ Começa em ${ant} min`, body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
+    const proprios = alertas.some((a) => a.dados.task_id === t.id && a.dados.antes.length);
+    if (!proprios && n.tarefa_antes && antes.getTime() > agora && !fora(antes)) itens.push({ id: id++, at: antes, title: `⏳ Começa em ${ant} min`, body: `${t.title}. Dá tempo de beber água e encerrar o que está fazendo.` });
     if (n.tarefa_agora && quando.getTime() > agora && !fora(quando)) itens.push({ id: id++, at: quando, title: '▶️ Começa agora', body: `${t.title}. Um passo pequeno já vale.` });
+  }
+  // Avisos escolhidos em cada tarefa (até 1 semana antes) e início da contagem regressiva.
+  for (const a of alertas) {
+    const t = tasks.find((x) => x.id === a.dados.task_id);
+    const q = t && !t.done_at && !t.status ? quandoTarefa(t) : null;
+    if (!t || !q) continue;
+    for (const m of a.dados.antes) {
+      const at = new Date(q.getTime() - m * 60000);
+      if (at.getTime() <= agora || at.getTime() > limite || fora(at)) continue;
+      const x = textoAviso(t, m);
+      itens.push({ id: id++, at, title: x.title, body: x.body });
+    }
+    if (a.dados.contagem) {
+      const at = new Date(q.getTime() - a.dados.contagem * 60000);
+      if (at.getTime() > agora && at.getTime() <= limite && !fora(at)) itens.push({ id: id++, at, title: '⏱️ Contagem começou', body: `Faltam ${nomeAntes(a.dados.contagem)} para ${t.title}. Abra o Tempus para ver o tempo correndo.` });
+    }
   }
   itens.sort((a, b) => a.at!.getTime() - b.at!.getTime());
 
