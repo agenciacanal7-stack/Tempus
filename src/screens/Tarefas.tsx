@@ -35,6 +35,14 @@ export function Tarefas() {
   const dated = filtered.filter((t) => t.due_date).sort((a, b) => (a.due_date as string).localeCompare(b.due_date as string) || (a.due_time || '99').localeCompare(b.due_time || '99'));
   const groups: Record<string, typeof dated> = {};
   for (const t of dated) { const k = (t.due_date as string) < today() ? 'atrasadas' : (t.due_date as string); (groups[k] ||= []).push(t); }
+  const [abertos, setAbertos] = useState<string[]>([]);
+  const [fechados, setFechados] = useState<string[]>([]);
+  const chaves = Object.keys(groups);
+  const diasPerto = chaves.filter((k) => k !== 'atrasadas').slice(0, 3);
+  const visivel = (k: string) => (k === 'atrasadas' || diasPerto.includes(k) || abertos.includes(k)) && !fechados.includes(k);
+  const alternar = (k: string) => { if (visivel(k)) { setFechados([...fechados, k]); setAbertos(abertos.filter((x) => x !== k)); } else { setAbertos([...abertos, k]); setFechados(fechados.filter((x) => x !== k)); } };
+  const resumo = chaves.filter((k) => !visivel(k));
+  const qtd = (n: number) => `${n} ${n === 1 ? 'tarefa' : 'tarefas'}`;
 
   return (
     <>
@@ -54,12 +62,30 @@ export function Tarefas() {
         <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caixa de entrada</h2><Help label="O que é a caixa de entrada?">Tudo o que você anotou sem data cai aqui. Toque numa tarefa para dar um dia.</Help></div>
         <ListaArrastavel chave="tarefas:inbox" tarefas={inbox} entrar={(t) => updateTask(t.id, { due_date: null, due_time: null })} vazio={<Vazio desenho="folha" titulo="Caixa vazia. Que paz." texto="Quando algo vier à cabeça, anote. Para tirar a data de uma tarefa, arraste ela para cá." />} />
       </section>
-      {Object.entries(groups).map(([k, ts]) => (
+      {chaves.filter(visivel).map((k) => { const ts = groups[k]; return (
         <section key={k} className="card col">
-          <h2 className="h2">{k === 'atrasadas' ? 'Para revisar, sem pressa' : shortDate(k)}</h2>
+          <button type="button" className="dia-cabeca" onClick={() => alternar(k)} aria-expanded="true">
+            <h2 className="h2 grow">{k === 'atrasadas' ? 'Para revisar, sem pressa' : shortDate(k)}</h2>
+            <span className="small muted">{qtd(ts.length)} · recolher ▴</span>
+          </button>
           <ListaArrastavel chave={`tarefas:${k}`} tarefas={ts} showDate={k === 'atrasadas'} entrar={k === 'atrasadas' ? undefined : async (t) => { await updateTask(t.id, { due_date: k }); toast(`Movida para ${shortDate(k).toLowerCase()}`, { label: 'Desfazer', run: () => updateTask(t.id, { due_date: t.due_date }) }); }} />
         </section>
-      ))}
+      ); })}
+      {resumo.length > 0 && (
+        <section className="card col" aria-label="Resumo dos outros dias">
+          <h2 className="h2">Mais à frente</h2>
+          <div className="small muted">Um dia de cada vez. Toque num dia para ver as tarefas dele.</div>
+          <div className="dias-resumo">
+            {resumo.map((k) => (
+              <button key={k} type="button" className="dia-resumo" onClick={() => alternar(k)}>
+                <b>{k === 'atrasadas' ? 'Para revisar' : shortDate(k)}</b>
+                <span>{qtd(groups[k].length)}</span>
+                <i aria-hidden="true">▾</i>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {notas.length > 0 && (
         <section className="card col">
           <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">📝 Anotações</h2><Help label="O que são anotações?">Ideias e informações que você falou ou escreveu e que não são tarefas. Ficam guardadas aqui, sem data e sem cobrança.</Help></div>

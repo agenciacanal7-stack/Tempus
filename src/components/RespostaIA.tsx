@@ -1,7 +1,7 @@
 import { trabalhar } from '../iaTrabalho';
 import { useState } from 'react';
 import { useTempus, type Task } from '../store';
-import { falar, pararVoz, type RespostaIA } from '../ia';
+import { falar, type RespostaIA } from '../ia';
 import { shortDate } from '../dates';
 import { toast } from './Toast';
 
@@ -17,7 +17,6 @@ export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?
   const r = { ...bruta, mudancas: bruta.mudancas.filter((m) => tasks.some((t) => t.id === m.id)) };
   const [marcadas, setMarcadas] = useState<boolean[]>(() => r.mudancas.map(() => true));
   const [novasOn, setNovasOn] = useState<boolean[]>(() => r.novas.map(() => true));
-  const [falando, setFalando] = useState(false);
   const [feito, setFeito] = useState<string[]>([]);
   const nomeDe = (id: string) => tasks.find((t) => t.id === id)?.title || 'tarefa';
   const quando = (d: string, h: string) => [d ? shortDate(d) : '', h ? `às ${h}` : ''].filter(Boolean).join(' ') || 'sem data';
@@ -65,8 +64,8 @@ export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?
     <div className="resposta-ia" aria-live="polite">
       <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
         <div className="grow resposta-texto">{r.texto.split('\n').filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}</div>
-        <button type="button" className="btn ghost" style={{ minHeight: 38, padding: '6px 12px' }} aria-label={falando ? 'Parar' : 'Ouvir'}
-          onClick={async () => { if (falando) { pararVoz(); setFalando(false); return; } setFalando(true); try { await falar(r.texto); } finally { setTimeout(() => setFalando(false), 1500); } }}>{falando ? '■ Parar' : '🔊 Ouvir'}</button>
+        <button type="button" className="btn ghost" style={{ minHeight: 38, padding: '6px 12px' }} aria-label="Ouvir"
+          onClick={() => falar(r.texto, 'Resposta da IA')}>🔊 Ouvir</button>
       </div>
       {CARGA[r.carga] && <span className="tag" style={{ background: CARGA[r.carga].cor, color: '#fff', alignSelf: 'flex-start' }}>{CARGA[r.carga].nome}</span>}
       {r.escolha && <div className="resposta-escolha">👉 {r.escolha}</div>}

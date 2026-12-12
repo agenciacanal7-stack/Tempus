@@ -65,10 +65,10 @@ export function Assistente({ go }: { go: (s: string) => void }) {
     { id: 'detetive', grupo: 'destravar', icone: '🕵️', nome: 'O que ando adiando?', faz: 'Mostra o que está sendo empurrado e por quê, sem bronca.',
       corpo: () => <>{botao('detetive', 'detetive', 'Investigar', true)}{resultado('detetive')}</> },
     { id: 'resumo', grupo: 'conversar', icone: '🎙️', nome: 'Resumo do dia falado', faz: 'A IA lê em voz alta como está o seu dia.',
-      corpo: () => <><button className="btn primary principal" disabled={!!carregando} onClick={() => rodar('resumo', async () => { const r = await pedir('resumo'); falar(r.texto); return r; })}>Ouvir o resumo</button>{resultado('resumo')}</> },
+      corpo: () => <><button className="btn primary principal" disabled={!!carregando} onClick={() => rodar('resumo', async () => { const r = await pedir('resumo'); falar(r.texto, 'Resumo do dia'); return r; })}>Ouvir o resumo</button>{resultado('resumo')}</> },
     { id: 'conversa', grupo: 'conversar', icone: '💬', nome: 'Conversar por voz', faz: 'Toque no microfone e pergunte, por exemplo: "o que eu tenho hoje?"',
       corpo: () => <><div className="row conversa" style={{ gap: 10 }}><span className="grow small muted">Toque no microfone e fale.</span>
-        <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); if (d.text.trim()) rodar('conversa', async () => { const r = await pedir('conversa', d.text); falar(r.texto); return r; }); }} /></div>
+        <Mic onText={setOuvindo} onFinal={(d) => { setOuvindo(''); if (d.text.trim()) rodar('conversa', async () => { const r = await pedir('conversa', d.text); falar(r.texto, 'Conversa'); return r; }); }} /></div>
         {ouvindo && <div className="small muted">“{ouvindo}”</div>}{resultado('conversa')}</> },
     { id: 'editar', grupo: 'conversar', icone: '✏️', nome: 'Mudar algo falando', faz: 'Escreva o que quer mudar e a IA sugere a mudança para você aprovar.',
       corpo: () => <><form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (mudar.trim()) rodar('editar', () => pedir('editar', mudar)); }}>

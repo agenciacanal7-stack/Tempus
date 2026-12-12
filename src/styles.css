@@ -583,3 +583,28 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .fim-dia-mascote { flex: none; animation: fim-pulo 2.4s ease-in-out infinite; }
 @keyframes fim-pulo { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
 @media (max-width: 760px) { .fim-dia { flex-direction: column; align-items: flex-start; } .agora-ferramentas button { font-size: 12px; } }
+
+/* Tarefas: dias recolhíveis e resumo dos outros dias */
+.dia-cabeca { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; cursor: pointer; width: 100%; }
+.dia-cabeca:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+.dias-resumo { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.dia-resumo { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 2px 8px; text-align: left; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.dia-resumo b { font-size: 15px; }
+.dia-resumo span { grid-row: 2; font-size: 13px; color: var(--muted); }
+.dia-resumo i { grid-row: 1 / span 2; grid-column: 2; font-style: normal; color: var(--muted); }
+.dia-resumo:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); }
+
+/* Mini player do áudio da IA */
+.mini-player { position: fixed; right: 20px; bottom: 92px; z-index: 60; width: 280px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.14); display: flex; flex-direction: column; gap: 8px; }
+.mini-player-topo { display: flex; align-items: center; gap: 10px; }
+.mini-titulo { font-weight: 800; font-size: 14px; }
+.mini-controles { display: flex; justify-content: center; gap: 10px; }
+.mini-btn { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; min-width: 40px; min-height: 36px; padding: 4px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.mini-btn.grande { background: var(--primary); color: var(--onP); border-color: var(--primary); min-width: 52px; }
+.mini-barra { width: 100%; accent-color: var(--primary); }
+.mini-onda { display: flex; gap: 3px; align-items: flex-end; height: 22px; width: 22px; }
+.mini-onda i { flex: 1; height: 30%; background: var(--primary); border-radius: 2px; }
+@media all { .mini-onda.on i { animation: mini-onda 1s ease-in-out infinite !important; } }
+.mini-onda.on i:nth-child(2) { animation-delay: .2s !important; } .mini-onda.on i:nth-child(3) { animation-delay: .4s !important; } .mini-onda.on i:nth-child(4) { animation-delay: .6s !important; }
+@keyframes mini-onda { 0%,100% { height: 30% } 50% { height: 100% } }
+@media (max-width: 760px) { .mini-player { left: 12px; right: 12px; width: auto; bottom: 150px; } }
