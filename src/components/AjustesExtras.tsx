@@ -61,7 +61,7 @@ const GRUPOS: Grupo[] = [
   { titulo: '🌿 Cuidados', cor: '#5E8C73', itens: [
     { k: 'agua', nome: 'Água', desc: 'Lembretes ao longo do dia, até bater a meta.' },
     { k: 'remedio', nome: 'Remédios', desc: 'Na hora de cada remédio.' },
-    { k: 'remedio_lembrete', nome: 'Segundo lembrete do remédio', desc: '30 min depois, se não marcou.' },
+    { k: 'remedio_lembrete', nome: 'Repetir o remédio até marcar', desc: 'Continua avisando até você tocar em Tomei, em qualquer aparelho. O intervalo fica em Rotina e cuidados.' },
     { k: 'comida', nome: 'Comer', desc: 'Nos horários de refeição.' },
   ] },
   { titulo: '🗓️ Resumos', cor: '#C99A3A', itens: [

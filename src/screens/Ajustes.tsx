@@ -8,7 +8,8 @@ import { dictationSupported } from '../components/Mic';
 import { useTempus } from '../store';
 import { PALETTES, THEME_NAMES, TEMAS_LOJA, type Mode, type ThemeId } from '../themes';
 import { useItens } from '../itens';
-import { intervaloAgua } from '../cuidados';
+import { intervaloAgua, DIAS_SEMANA, nomeDias } from '../cuidados';
+import { usePrefs } from '../prefs';
 import { Help } from '../components/Help';
 import { askPermission, canNotify, notify } from '../notify';
 import { supabase } from '../supabase';
@@ -28,6 +29,7 @@ import { abrirCheckIn } from '../components/CheckIn';
 
 export function Ajustes() {
   const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
+  const { prefs: { notif: notifPrefs }, salvarNotif } = usePrefs();
   const [perm, setPerm] = useState(canNotify());
   const [push, setPush] = useState(false);
   const [nm, setNm] = useState(name);
@@ -172,10 +174,24 @@ export function Ajustes() {
             <input className="input" value={r.nome} placeholder="Nome do remédio" aria-label="Nome do remédio" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, nome: e.target.value } : x)) })} />
             <input className="input" value={r.dose} placeholder="Dose (ex.: 10 mg)" aria-label="Dose" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, dose: e.target.value } : x)) })} />
             <HorariosPicker value={r.horarios} novo="08:00" onChange={(v) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, horarios: v } : x)) })} />
+            <div className="remedio-dias" role="group" aria-label={`Dias de ${r.nome || 'remédio'}`}>
+              {DIAS_SEMANA.map((nome, d) => {
+                const dias = r.dias && r.dias.length ? r.dias : [0, 1, 2, 3, 4, 5, 6];
+                const on = dias.includes(d);
+                return <button key={d} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => { const nd = on ? dias.filter((x) => x !== d) : [...dias, d].sort(); if (!nd.length) { toast('Deixe pelo menos um dia.'); return; } saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, dias: nd.length === 7 ? [] : nd } : x)) }); }}>{nome}</button>;
+              })}
+              <span className="small muted">{nomeDias(r.dias)}</span>
+            </div>
             <button type="button" className="btn link" onClick={() => saveSettings({ remedios: settings.remedios.filter((_, k) => k !== i) })}>Tirar</button>
           </div>
         ))}
-        <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => saveSettings({ remedios: [...(settings.remedios || []), { nome: '', dose: '', horarios: ['08:00'] }] })}>+ Adicionar remédio</button>
+        <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => saveSettings({ remedios: [...(settings.remedios || []), { nome: '', dose: '', horarios: ['08:00'], dias: [] }] })}>+ Adicionar remédio</button>
+        <b>Se eu não marcar, avisar de novo a cada</b>
+        <div className="segmentos">
+          {[5, 10, 15, 30].map((m) => <button key={m} type="button" className={notifPrefs.remedio_lembrete && (notifPrefs.remedio_intervalo || 5) === m ? 'on' : ''} onClick={() => salvarNotif({ remedio_lembrete: true, remedio_intervalo: m })}>{m} min</button>)}
+          <button type="button" className={!notifPrefs.remedio_lembrete ? 'on' : ''} onClick={() => salvarNotif({ remedio_lembrete: false })}>Não repetir</button>
+        </div>
+        <div className="small muted">{notifPrefs.remedio_lembrete ? `Avisa na hora e repete a cada ${notifPrefs.remedio_intervalo || 5} min até você tocar em Tomei, no Mac ou no iPhone. Marcou em um, para nos dois.` : 'Avisa só uma vez, na hora.'}</div>
       </section>
 
       <section className="card col">
