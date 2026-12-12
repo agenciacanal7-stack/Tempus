@@ -1,5 +1,6 @@
 // Ponte com o app de desktop (Tauri). No navegador comum, nada disso roda.
 import type { Task } from './store';
+import { relogio, type Contagem } from './alertas';
 
 type TauriWin = { __TAURI__?: { core: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }; event: { listen: (ev: string, cb: (e: { payload: unknown }) => void) => Promise<() => void> } } };
 const T = () => (window as unknown as TauriWin).__TAURI__;
@@ -99,7 +100,7 @@ const mmss = (ms: number) => {
 const short = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 // Calcula o texto da barra de menus: timer do foco ou a próxima tarefa de hoje.
-export function trayText(tasks: Task[], next: Task | null): { title: string; tooltip: string } {
+export function trayText(tasks: Task[], next: Task | null, contagem?: Contagem | null): { title: string; tooltip: string } {
   let timer: Timer | null = null;
   try { timer = JSON.parse(localStorage.getItem('tempus.foco') || 'null'); } catch { timer = null; }
   if (timer && timer.endAt) {
@@ -110,6 +111,11 @@ export function trayText(tasks: Task[], next: Task | null): { title: string; too
   }
   if (timer && timer.leftMs && timer.length && timer.leftMs < timer.length * 60000) {
     return { title: ` ⏸ ${mmss(timer.leftMs)}`, tooltip: 'Foco pausado' };
+  }
+  // Contagem regressiva de tarefa importante (ligada na própria tarefa).
+  if (contagem) {
+    if (contagem.falta <= 0) return { title: ` ⏰ Agora · ${short(contagem.task.title, 18)}`, tooltip: `Está na hora: ${contagem.task.title}` };
+    return { title: ` ⏱ ${relogio(contagem.falta)} · ${short(contagem.task.title, 18)}`, tooltip: `Faltam ${relogio(contagem.falta)} para ${contagem.task.title}` };
   }
   if (next) return { title: ` ${short(next.title)}`, tooltip: `Próxima: ${next.title}` };
   return { title: '', tooltip: 'Tempus' };
