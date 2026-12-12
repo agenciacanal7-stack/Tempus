@@ -912,9 +912,3 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .foco-outro button { border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 18px; line-height: 1; }
 .foco-outro button.ok { width: auto; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; border-color: var(--primary); color: var(--primary); }
 
-/* Janelinha de aviso dentro do app */
-.avisos { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 24px)); }
-.aviso { background: var(--card); color: var(--text); border: 1px solid var(--line); border-left: 5px solid var(--primary); border-radius: 18px; padding: 14px 16px; box-shadow: 0 14px 40px rgba(0, 0, 0, .18); display: flex; flex-direction: column; gap: 6px; }
-.aviso p { margin: 0; line-height: 1.45; }
-@media all { .aviso { animation: avisoEntra .35s ease-out !important; } }
-@keyframes avisoEntra { from { opacity: 0; transform: translateY(-12px); } }

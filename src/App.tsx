@@ -1,4 +1,3 @@
-import { JanelaAviso } from './components/JanelaAviso';
 import { comIcone } from './components/Ic';
 import { Protecao } from './components/Protecao';
 import { prefsLocais } from './prefs';
@@ -222,7 +221,6 @@ export function App() {
         <CentralIA />
         <MiniPlayer />
         <Ansiedade />
-        <JanelaAviso />
         <Tour go={go} />
       </Protecao>
       <Confetti />

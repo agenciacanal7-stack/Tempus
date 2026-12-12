@@ -44,7 +44,6 @@ export function vigiarAvisosDesktop() {
   if (!isDesktop() || vigiando) return;
   vigiando = true;
   permissaoMac();
-  T()!.event.listen('aviso', (e) => { const a = e.payload as { title?: string; body?: string }; window.dispatchEvent(new CustomEvent('tempus-aviso', { detail: { title: a.title || 'Tempus', body: a.body || '' } })); });
   const buscar = async () => {
     const id = localStorage.getItem('tempus.device');
     if (!id) return;
@@ -53,7 +52,6 @@ export function vigiarAvisosDesktop() {
       const j = await r.json();
       for (const a of (j.avisos || []) as { title: string; body: string }[]) {
         desktopNotify(a.title, a.body);
-        window.dispatchEvent(new CustomEvent('tempus-aviso', { detail: a }));
       }
     } catch { /* tenta de novo depois */ }
   };
@@ -62,7 +60,8 @@ export function vigiarAvisosDesktop() {
 }
 
 export function desktopNotify(title: string, body: string) {
-  T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
+  // App novo: aviso com som e Dock pulando. App antigo: notificação simples.
+  T()?.core.invoke('alertar', { title, body }).catch(() => T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {}));
 }
 
 let last = '';

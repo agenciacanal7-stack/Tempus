@@ -78,9 +78,7 @@ fn vigia(app: AppHandle) {
                         for a in lista {
                             let t = a.get("title").and_then(|v| v.as_str()).unwrap_or("Tempus");
                             let b = a.get("body").and_then(|v| v.as_str()).unwrap_or("");
-                            let _ = app.notification().builder().title(t).body(b).sound("Glass").show();
-                            // Janelinha dentro do app também (fica até a pessoa fechar).
-                            let _ = app.emit("aviso", serde_json::json!({ "title": t, "body": b }));
+                            alertar_interno(&app, t, b);
                         }
                     }
                 }
@@ -88,6 +86,20 @@ fn vigia(app: AppHandle) {
         }
         thread::sleep(Duration::from_secs(30));
     });
+}
+
+// Aviso com destaque: notificação do Mac no canto, com som forte, e o ícone do Dock
+// pulando até a pessoa abrir o Tempus.
+fn alertar_interno(app: &AppHandle, titulo: &str, corpo: &str) {
+    let _ = app.notification().builder().title(titulo).body(corpo).sound("Submarine").show();
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
+}
+
+#[tauri::command]
+fn alertar(app: AppHandle, title: String, body: String) {
+    alertar_interno(&app, &title, &body);
 }
 
 #[tauri::command]
@@ -127,7 +139,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![set_tray, set_device, get_device, save_session, load_session])
+        .invoke_handler(tauri::generate_handler![alertar, set_tray, set_device, get_device, save_session, load_session])
         .setup(|app| {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));

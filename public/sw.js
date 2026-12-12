@@ -1,5 +1,5 @@
 // Service worker do Tempus: guarda o app para abrir sem internet e mostra notificações.
-const CACHE = 'tempus-v2';
+const CACHE = 'tempus-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/index.html', '/manifest.webmanifest', '/icon-192.png'])));
@@ -33,11 +33,7 @@ self.addEventListener('push', (event) => {
   try { data = event.data.json(); } catch (e) { if (event.data) data.body = event.data.text(); }
   // Fica na tela até a pessoa tocar (requireInteraction) e avisa de novo mesmo com a mesma etiqueta.
   const opcoes = { body: data.body, icon: '/icon-192.png', badge: '/icon-192.png', tag: data.tag || 'tempus-' + Date.now(), renotify: true, requireInteraction: true, silent: false, vibrate: [120, 60, 120], timestamp: Date.now(), data };
-  event.waitUntil(Promise.all([
-    self.registration.showNotification(data.title || 'Tempus', opcoes),
-    // Se o Tempus estiver aberto, também aparece uma janelinha dentro do app.
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => list.forEach((c) => c.postMessage({ tipo: 'aviso', title: data.title || 'Tempus', body: data.body, url: data.url }))),
-  ]));
+  event.waitUntil(self.registration.showNotification(data.title || 'Tempus', opcoes));
 });
 
 self.addEventListener('notificationclick', (event) => {
