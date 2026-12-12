@@ -706,3 +706,10 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 }
 .sugestoes-gaveta { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .sugestao-gaveta { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; padding: 14px; border-radius: 16px; border: 1px solid var(--line); }
+.audio-dia { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 20px; border: 0; cursor: pointer; font: inherit; color: #fff; text-align: left; }
+.audio-dia.manha { background: linear-gradient(120deg, #E8925B, #F2C46B); }
+.audio-dia.noite { background: linear-gradient(120deg, #2E3A5C, #5C4B7A); }
+.audio-dia small { opacity: .9; font-size: 13px; }
+.audio-dia b { font-size: 16px; }
+.audio-dia:disabled { cursor: default; opacity: .9; }
+.audio-dia-play { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 16px; flex: none; }

@@ -1,5 +1,6 @@
 import { Vazio } from '../components/Vazio';
 import { FimDoDia } from '../components/FimDoDia';
+import { AudioDoDia } from '../components/AudioDoDia';
 import type { Task } from '../store';
 import { useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
@@ -69,6 +70,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       <NextEvent />
       {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
 
+      <AudioDoDia fimDoDia={fimDoDia} />
       <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
 
       <section className="card col agora-heroi" aria-label="Tarefa de agora">
