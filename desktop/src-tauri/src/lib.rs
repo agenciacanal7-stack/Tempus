@@ -68,13 +68,19 @@ fn vigia(app: AppHandle) {
         let device = app.state::<Guardado>().0.lock().unwrap().device.clone();
         if let Some(d) = device {
             let url = format!("{SITE}/api/avisos?d={d}");
-            if let Ok(resp) = ureq::get(&url).timeout(Duration::from_secs(20)).call() {
+            let pedido = ureq::get(&url)
+                .set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 TempusDesktop")
+                .set("Accept", "application/json")
+                .timeout(Duration::from_secs(20));
+            if let Ok(resp) = pedido.call() {
                 if let Ok(j) = resp.into_json::<serde_json::Value>() {
                     if let Some(lista) = j.get("avisos").and_then(|v| v.as_array()) {
                         for a in lista {
                             let t = a.get("title").and_then(|v| v.as_str()).unwrap_or("Tempus");
                             let b = a.get("body").and_then(|v| v.as_str()).unwrap_or("");
-                            let _ = app.notification().builder().title(t).body(b).show();
+                            let _ = app.notification().builder().title(t).body(b).sound("Glass").show();
+                            // Janelinha dentro do app também (fica até a pessoa fechar).
+                            let _ = app.emit("aviso", serde_json::json!({ "title": t, "body": b }));
                         }
                     }
                 }

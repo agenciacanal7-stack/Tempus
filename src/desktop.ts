@@ -29,6 +29,38 @@ export async function registerDesktop(upsert: (endpoint: string) => Promise<bool
   return ok;
 }
 
+// Garante a permissão de notificação do macOS para o app.
+async function permissaoMac() {
+  try {
+    const ok = await call<boolean>('plugin:notification|is_permission_granted');
+    if (!ok) await call('plugin:notification|request_permission');
+  } catch { /* segue */ }
+}
+
+// Segunda via dos avisos: além do vigia do app (Rust), a própria tela também busca a fila.
+// Quem buscar primeiro mostra; a fila é apagada ao ler, então nunca aparece repetido.
+let vigiando = false;
+export function vigiarAvisosDesktop() {
+  if (!isDesktop() || vigiando) return;
+  vigiando = true;
+  permissaoMac();
+  T()!.event.listen('aviso', (e) => { const a = e.payload as { title?: string; body?: string }; window.dispatchEvent(new CustomEvent('tempus-aviso', { detail: { title: a.title || 'Tempus', body: a.body || '' } })); });
+  const buscar = async () => {
+    const id = localStorage.getItem('tempus.device');
+    if (!id) return;
+    try {
+      const r = await fetch(`/api/avisos?d=${id}`, { cache: 'no-store' });
+      const j = await r.json();
+      for (const a of (j.avisos || []) as { title: string; body: string }[]) {
+        desktopNotify(a.title, a.body);
+        window.dispatchEvent(new CustomEvent('tempus-aviso', { detail: a }));
+      }
+    } catch { /* tenta de novo depois */ }
+  };
+  buscar();
+  setInterval(buscar, 30000);
+}
+
 export function desktopNotify(title: string, body: string) {
   T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
 }

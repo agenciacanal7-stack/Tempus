@@ -1,7 +1,7 @@
 import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { loadDesktopSession, saveDesktopSession, registerDesktop } from './desktop';
+import { loadDesktopSession, saveDesktopSession, registerDesktop, vigiarAvisosDesktop } from './desktop';
 import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today, ymd } from './dates';
 import { parseTask } from './parse';
@@ -194,7 +194,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     registerDesktop(async (endpoint) => {
       const { error } = await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' });
       return !error;
-    });
+    }).then(() => vigiarAvisosDesktop());
   }, [uid]);
 
   const reloadGoogle = useCallback(async () => {
