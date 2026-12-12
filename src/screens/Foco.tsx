@@ -13,19 +13,21 @@ import { listaVisual } from '../listas';
 import { addDays, ymd } from '../dates';
 
 // Tempos prontos do foco (em minutos) e o texto do tempo escolhido.
-const PADROES = [2, 5, 15, 25, 50, 60, 120];
+const PADROES = [25, 60, 120];
 const fmtMin = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 
 export type SessaoFoco = { inicio: string; min: number; task_id: string | null; lista: string };
 
 type Timer = { taskId: string | null; length: number; endAt: number | null; leftMs: number; sessionStart: number | null; lastActive: number | null };
 const KEY = 'tempus.foco';
-const load = (): Timer => { try { return JSON.parse(localStorage.getItem(KEY) || '') as Timer; } catch { return { taskId: null, length: 25, endAt: null, leftMs: 25 * 60000, sessionStart: null, lastActive: null }; } };
+const load = (): Timer => { try { return JSON.parse(localStorage.getItem(KEY) || '') as Timer; } catch { return { taskId: null, length: 60, endAt: null, leftMs: 60 * 60000, sessionStart: null, lastActive: null }; } };
+// Padrão de 1 hora: quem ainda está no antigo padrão de 25 min parado passa para 60 uma vez.
+const carregar = (): Timer => { const t = load(); if (!localStorage.getItem('tempus.foco.padrao60')) { localStorage.setItem('tempus.foco.padrao60', '1'); if (!t.endAt && t.length === 25 && t.leftMs === 25 * 60000) return { ...t, length: 60, leftMs: 60 * 60000 }; } return t; };
 const PAUSAS_PADRAO = ['Beber água', 'Alongar', 'Uma música', 'Respirar 1 min', 'Olhar pela janela', 'Um lanchinho'];
 
 export function Foco({ taskParam }: { taskParam?: string }) {
   const { tasks, settings, addXp } = useTempus();
-  const [t, setT] = useState<Timer>(load);
+  const [t, setT] = useState<Timer>(carregar);
   const [, tick] = useState(0);
   const [pausas, setPausas] = useState<string[]>(() => JSON.parse(localStorage.getItem('tempus.pausas') || 'null') || PAUSAS_PADRAO);
   const [nova, setNova] = useState('');
@@ -41,7 +43,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   useEffect(() => {
     if (!taskParam) return;
     const [id, mins] = taskParam.split(':');
-    const len = mins ? Number(mins) : 25;
+    const len = mins ? Number(mins) : 60;
     if (id !== t.taskId || mins) save({ ...t, taskId: id, length: len, leftMs: len * 60000, endAt: null });
   }, [taskParam]);
 
@@ -127,17 +129,16 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             {running ? <button className="btn big primary principal" onClick={pause}>Pausar</button> : <button className="btn big primary principal" onClick={start}>Começar</button>}
             <button className="btn big" onClick={finish}>Terminei</button>
           </div>
-          <div className="row small" style={{ justifyContent: 'center', gap: 8 }}>
-            <span className="muted">Tempo:</span>
-            {[...PADROES, ...(PADROES.includes(t.length) ? [] : [t.length])].map((m) => <button key={m} className={`btn ${m === t.length ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 999 }} onClick={() => setLen(m)} disabled={running}>{m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`}</button>)}
-            <button className={`btn ${outro ? 'primary' : 'ghost'}`} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 999 }} onClick={() => { setEscolha(t.length); setOutro(!outro); }} disabled={running}>Outro tempo</button>
+          <div className="foco-tempos" role="group" aria-label="Tempo do foco">
+            {[...PADROES, ...(PADROES.includes(t.length) ? [] : [t.length])].sort((x, y) => x - y).map((m) => <button key={m} type="button" className={m === t.length ? 'on' : ''} aria-pressed={m === t.length} onClick={() => { setLen(m); setOutro(false); }} disabled={running}>{fmtMin(m)}</button>)}
+            <button type="button" className={outro ? 'on' : ''} aria-expanded={outro} onClick={() => { setEscolha(t.length); setOutro(!outro); }} disabled={running}>Outro</button>
           </div>
           {outro && !running && (
             <div className="foco-outro" role="group" aria-label="Escolher o tempo do foco">
-              <button type="button" className="btn" aria-label="Menos 5 minutos" onClick={() => setEscolha(Math.max(5, escolha - 5))}>−</button>
+              <button type="button" aria-label="Menos 5 minutos" onClick={() => setEscolha(Math.max(5, escolha - 5))}>−</button>
               <b aria-live="polite">{fmtMin(escolha)}</b>
-              <button type="button" className="btn" aria-label="Mais 5 minutos" onClick={() => setEscolha(Math.min(240, escolha + 5))}>+</button>
-              <button type="button" className="btn primary" onClick={() => { setLen(escolha); setOutro(false); }}>Usar {fmtMin(escolha)}</button>
+              <button type="button" aria-label="Mais 5 minutos" onClick={() => setEscolha(Math.min(240, escolha + 5))}>+</button>
+              <button type="button" className="ok" onClick={() => { setLen(escolha); setOutro(false); }}>Usar</button>
             </div>
           )}
         </section>

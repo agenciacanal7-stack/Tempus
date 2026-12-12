@@ -903,6 +903,11 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .parada .sonho-corpo { flex: 1; min-width: 0; justify-content: center; }
 .sonho-prox { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 640px) { .estrada-ponto { flex-basis: 78px; } .parada-sonhos { grid-template-columns: 1fr; } .parada { padding-left: 26px; } }
-.foco-outro { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
-.foco-outro b { min-width: 88px; text-align: center; font-size: 18px; }
-.foco-outro .btn:not(.primary) { width: 44px; padding: 0; font-size: 20px; }
+.foco-tempos { display: flex; justify-content: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--soft); width: fit-content; margin: 0 auto; }
+.foco-tempos button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+.foco-tempos button.on { background: var(--card); color: var(--text, inherit); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.foco-tempos button:disabled { opacity: .5; cursor: default; }
+.foco-outro { display: flex; gap: 6px; align-items: center; justify-content: center; }
+.foco-outro b { min-width: 76px; text-align: center; font-size: 16px; }
+.foco-outro button { border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 18px; line-height: 1; }
+.foco-outro button.ok { width: auto; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; border-color: var(--primary); color: var(--primary); }
