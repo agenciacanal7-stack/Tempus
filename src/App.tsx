@@ -6,6 +6,7 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
 import { useEffect, useState } from 'react';
+import { SloganAnimado } from './components/SloganAnimado';
 import { useTempus, openTasks } from './store';
 import { Icon } from './components/Icon';
 import { Dump } from './components/Dump';
@@ -153,7 +154,7 @@ export function App() {
   return (
     <div className="app">
       <nav className="side" aria-label="Menu">
-        <div className="brand"><img className="brand-logo logo-claro" src="/logo-claro.png" alt="Dito" /><img className="brand-logo logo-escuro" src="/logo-escuro.png" alt="Dito" /></div>
+        <div className="brand"><img className="brand-logo logo-claro" src="/logo-claro.png" alt="Dito" /><img className="brand-logo logo-escuro" src="/logo-escuro.png" alt="Dito" /><SloganAnimado tamanho={12} /></div>
         <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />Buscar<kbd>⌘K</kbd></button>
         <div className="side-scroll">
           <div className="nav-grupo">
