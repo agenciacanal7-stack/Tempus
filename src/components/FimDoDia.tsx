@@ -54,7 +54,7 @@ export async function sincronizarReacoes() {
   salvarLocal([...conta, ...soAqui]);
 }
 export const reacaoDe = (frase: string) => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '';
-export function Reacoes({ frase, pequeno = false }: { frase: string; pequeno?: boolean }) {
+export function Reacoes({ frase, pequeno = false, onReagir }: { frase: string; pequeno?: boolean; onReagir?: (e: string) => void }) {
   const [minha, setMinha] = useState(() => reacaoDe(frase));
   const [mudando, setMudando] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -73,7 +73,7 @@ export function Reacoes({ frase, pequeno = false }: { frase: string; pequeno?: b
       {REACOES.map((r) => <button key={r.e} type="button" disabled={salvando} className={minha === r.e ? 'on' : ''} aria-pressed={minha === r.e} title={r.nome} onClick={async () => {
         const n = minha === r.e ? '' : r.e; setSalvando(true); setErro(false);
         try { await salvarReacao(frase, n); } catch { setErro(true); }
-        setMinha(n); setMudando(false); setSalvando(false);
+        setMinha(n); setMudando(false); setSalvando(false); if (n) onReagir?.(n);
       }}><span aria-hidden="true">{r.e}</span><small>{r.nome}</small></button>)}
     </div>
   );

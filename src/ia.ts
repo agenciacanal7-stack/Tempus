@@ -72,7 +72,7 @@ export function useAssistente() {
 
 // Voz: tenta a voz natural do Gemini; se não der, usa a voz do aparelho em português.
 // O áudio continua tocando ao trocar de tela; o mini player (components/MiniPlayer) controla.
-export type EstadoAudio = { titulo: string; texto: string; estado: 'preparando' | 'tocando' | 'pausado'; tipo: 'natural' | 'aparelho'; tempo: number; duracao: number } | null;
+export type EstadoAudio = { titulo: string; texto: string; estado: 'preparando' | 'tocando' | 'pausado' | 'fim'; tipo: 'natural' | 'aparelho'; tempo: number; duracao: number } | null;
 let tocando: HTMLAudioElement | null = null;
 let audio: EstadoAudio = null;
 const ouvintes = new Set<() => void>();
@@ -82,9 +82,11 @@ export function useAudio() {
   useEffect(() => { const f = () => set((x) => x + 1); ouvintes.add(f); return () => { ouvintes.delete(f); }; }, []);
   return audio;
 }
+export const audioAtual = () => audio;
 export function pararVoz() { tocando?.pause(); tocando = null; window.speechSynthesis?.cancel(); avisar(null); }
 export function pausarVoz() {
   if (!audio) return;
+  if (audio.estado === 'fim') { if (tocando) { tocando.currentTime = 0; tocando.play(); avisar({ ...audio, estado: 'tocando', tempo: 0 }); } else falar(audio.texto, audio.titulo); return; }
   if (audio.tipo === 'natural' && tocando) { if (tocando.paused) tocando.play(); else tocando.pause(); }
   else if (speechSynthesis.paused) speechSynthesis.resume(); else speechSynthesis.pause();
   avisar({ ...audio, estado: audio.estado === 'pausado' ? 'tocando' : 'pausado' });
@@ -107,7 +109,7 @@ export async function falar(texto: string, titulo = 'Áudio do Tempus'): Promise
         tocando = el;
         el.ontimeupdate = () => { if (tocando === el && audio) avisar({ ...audio, tempo: el.currentTime, duracao: el.duration || 0 }); };
         el.onloadedmetadata = () => { if (tocando === el && audio) avisar({ ...audio, duracao: el.duration || 0 }); };
-        el.onended = () => { if (tocando === el) { tocando = null; avisar(null); } };
+        el.onended = () => { if (tocando === el && audio) avisar({ ...audio, estado: 'fim', tempo: el.duration || 0 }); };
         avisar({ titulo, texto, estado: 'tocando', tipo: 'natural', tempo: 0, duracao: 0 });
         await el.play();
         return 'natural';
@@ -120,7 +122,7 @@ export async function falar(texto: string, titulo = 'Áudio do Tempus'): Promise
   const v = speechSynthesis.getVoices().filter((x) => x.lang.startsWith('pt'));
   u.voice = v.find((x) => /natural|premium|enhanced|luciana|francisca/i.test(x.name)) || v[0] || null;
   u.rate = 1;
-  u.onend = () => { if (audio?.tipo === 'aparelho') avisar(null); };
+  u.onend = () => { if (audio?.tipo === 'aparelho') avisar({ ...audio, estado: 'fim' }); };
   avisar({ titulo, texto, estado: 'tocando', tipo: 'aparelho', tempo: 0, duracao: 0 });
   speechSynthesis.speak(u);
   return 'aparelho';
