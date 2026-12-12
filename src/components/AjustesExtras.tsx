@@ -1,7 +1,7 @@
 import { Ic, comIcone } from './Ic';
 import { useState, type ReactNode } from 'react';
-import { isDesktop, sincronizarAlerta, tocarSomMac } from '../desktop';
-import { ding } from './Confetti';
+import { isDesktop, sincronizarAlerta } from '../desktop';
+import { tocarSomAviso } from '../sons';
 import { useTempus } from '../store';
 import { usePrefs, metaSugerida, type NotifPrefs } from '../prefs';
 import { intervaloAgua } from '../cuidados';
@@ -70,7 +70,13 @@ const GRUPOS: Grupo[] = [
     { k: 'semana', nome: 'Revisão da semana', desc: 'Domingo às 18h.' },
   ] },
 ];
-const SONS: [string, string][] = [['Glass', 'Vidro'], ['Purr', 'Suave'], ['Tink', 'Gota'], ['Hero', 'Destaque'], ['nenhum', 'Sem som']];
+const SONS: [string, string][] = [
+  ['dito-01', 'Dito Sounds 01'],
+  ['dito-02', 'Dito Sounds 02'],
+  ['dito-03', 'Dito Sounds 03'],
+  ['dito-04', 'Dito Sounds 04'],
+  ['nenhum', 'Sem som'],
+];
 
 function Interruptor({ on, mudar, nome, desc, children }: { on: boolean; mudar: (v: boolean) => void; nome: string; desc: string; children?: ReactNode }) {
   return (
@@ -90,11 +96,11 @@ export function AjustesAvisos() {
   const n = prefs.notif;
   const mac = isDesktop();
   const salvar = (p: Partial<NotifPrefs>) => { salvarNotif(p); if (mac) sincronizarAlerta(p.som ?? n.som, p.pular ?? n.pular); };
-  const ouvir = (som: string) => { if (som === 'nenhum') return; if (mac) tocarSomMac(som); else ding(); };
+  const ouvir = (som: string) => { if (som !== 'nenhum') tocarSomAviso(som); };
   return (
     <>
       <section className="card col notif-destaque">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Como os avisos chamam sua atenção</h2><Help label="Onde vale cada opção?">O som escolhido e o ícone pulando valem no app de Mac. No iPhone e no navegador, toca o som de notificação do próprio aparelho. "Ficar na tela" vale no Mac e no navegador.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Como os avisos chamam sua atenção</h2><Help label="Onde vale cada opção?">Os sons exclusivos do Dito tocam sempre que o app estiver aberto (site, Mac ou iPhone) e ao testar aqui. Com o app fechado, o aparelho usa o som padrão do sistema. "Ficar na tela" vale no Mac e no navegador.</Help></div>
         <b className="small">Som do aviso</b>
         <div className="notif-sons" role="radiogroup" aria-label="Som do aviso">
           {SONS.map(([id, nome]) => (

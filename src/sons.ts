@@ -84,3 +84,22 @@ export function tocarAmbiente(tipo: Ambiente) {
   atual = { tipo, para: () => { try { src.stop(); lfo?.stop(); } catch { /* já parou */ } } };
   window.dispatchEvent(new Event('tempus-ambiente'));
 }
+
+// Sons exclusivos de notificação (Dito Sounds 01..04).
+const MAPA_SOM_AVISO: Record<string, string> = {
+  'dito-01': '/sons/dito-01.mp3',
+  'dito-02': '/sons/dito-02.mp3',
+  'dito-03': '/sons/dito-03.mp3',
+  'dito-04': '/sons/dito-04.mp3',
+};
+let audioAviso: HTMLAudioElement | null = null;
+export function tocarSomAviso(id: string) {
+  if (!id || id === 'nenhum') return;
+  const src = MAPA_SOM_AVISO[id] || MAPA_SOM_AVISO['dito-01'];
+  try {
+    if (audioAviso) { audioAviso.pause(); audioAviso.currentTime = 0; }
+    audioAviso = new Audio(src);
+    audioAviso.play().catch(() => {});
+  } catch { /* sem som */ }
+}
+

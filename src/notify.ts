@@ -3,6 +3,7 @@
 import { isDesktop, desktopNotify } from './desktop';
 import { isIOSApp, iosNotify, permissaoIOS, agendadoNoIOS } from './ios';
 import { prefsLocais, type NotifPrefs } from './prefs';
+import { tocarSomAviso } from './sons';
 
 const hm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 // Diz se o tipo de aviso (pelo tag) está ligado nas preferências e fora do horário de silêncio.
@@ -32,6 +33,7 @@ export function canNotify() { return isDesktop() || isIOSApp() || 'Notification'
 
 export async function notify(title: string, body: string, tag?: string) {
   if (!permitido(tag)) return;
+  tocarSomAviso(prefsLocais().notif.som);
   if (isDesktop()) { desktopNotify(title, body); return; }
   if (isIOSApp()) { if (!agendadoNoIOS(tag)) iosNotify(title, body); return; }
   if (!canNotify()) return;
