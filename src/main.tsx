@@ -6,9 +6,11 @@ import { ContagemMini } from './components/ContagemMini';
 import './styles.css';
 import { aplicarLeitura, lerLeitura } from './leitura';
 import { aplicarHumor, lerHumor } from './humor';
+import { aplicarFavicon, lerCorIcone } from './iconeApp';
 
 aplicarLeitura(lerLeitura());
 aplicarHumor(lerHumor());
+aplicarFavicon(lerCorIcone());
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>

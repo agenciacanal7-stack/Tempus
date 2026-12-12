@@ -22,6 +22,7 @@ import { MASCOTES, MascoteSVG, useMascote } from '../components/Mascote';
 import { useSloganAnimado } from '../components/SloganAnimado';
 import { SONS_CONCLUIR, lerSom, mudarSom } from '../sons';
 import { estiloIcone, ESTILOS_ICONE, Icon, type EstiloIcone } from '../components/Icon';
+import { CORES_ICONE, lerCorIcone, mudarCorIcone, type CorIcone } from '../iconeApp';
 import { TELAS, GRUPO_INFO, useNav } from '../navegacao';
 import { abrirTour } from '../components/Tour';
 import { HorariosPicker } from '../components/HoraPicker';
@@ -56,6 +57,7 @@ export function Ajustes() {
   const { nav, mudar: mudarNav, alternarFavorito } = useNav();
   const [som, setSom] = useState(lerSom);
   const [icones, setIcones] = useState<EstiloIcone>(estiloIcone);
+  const [corIcone, setCorIcone] = useState<CorIcone>(lerCorIcone);
   const comprados = useItens<{ item: string }>('compra').itens.map((x) => x.dados.item);
   const [glos, setGlos] = useState(ia.glossario);
   const Seg = <K extends keyof Leitura>({ k, op }: { k: K; op: [Leitura[K], string][] }) => (
@@ -129,6 +131,27 @@ export function Ajustes() {
         <b>Estilo dos ícones</b>
         <div className="segmentos">{ESTILOS_ICONE.map(([id, n]) => <button key={id} type="button" className={icones === id ? 'on' : ''} onClick={() => { localStorage.setItem('tempus.icones', id); setIcones(id); window.dispatchEvent(new Event('tempus-leitura')); window.dispatchEvent(new Event('tempus-nav')); }}><span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>{n}</span></button>)}</div>
         <div className="row" style={{ gap: 12 }}>{['hoje', 'tarefas', 'ia', 'foco', 'cuidados', 'arcade'].map((n) => <Icon key={n + icones} name={n} size={26} color="var(--primary)" />)}</div>
+        <b>Cor do ícone do app</b>
+        <span className="small muted">No iPhone, muda o ícone na tela inicial; no navegador, muda o ícone da aba.</span>
+        <div className="row" style={{ gap: 10 }}>
+          {CORES_ICONE.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`fonte-op ${corIcone === c.id ? 'on' : ''}`}
+              aria-pressed={corIcone === c.id}
+              onClick={async () => {
+                setCorIcone(c.id);
+                const ok = await mudarCorIcone(c.id);
+                toast(ok ? `Ícone: ${c.nome}` : 'Salvo na aba (atualize o app do iPhone para trocar na tela inicial)');
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: '8px 12px', width: 'auto' }}
+            >
+              <img src={`/icones/${c.id}.png`} alt="" width={28} height={28} style={{ borderRadius: 7, display: 'block', border: '1px solid var(--line)' }} />
+              <span className="small" style={{ fontWeight: 700 }}>{c.nome}</span>
+            </button>
+          ))}
+        </div>
         <b>Formato dos botões</b>
         <Seg k="botoes" op={[['suave', 'Suave'], ['redondo', 'Redondo'], ['quadrado', 'Quadrado']]} />
         <b>Tamanho dos botões</b>

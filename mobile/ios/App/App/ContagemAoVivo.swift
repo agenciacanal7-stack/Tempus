@@ -1,10 +1,11 @@
 import Foundation
+import UIKit
 import Capacitor
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
 
-// Ponte do site com a Live Activity: contagem regressiva grande na tela bloqueada.
+// Ponte do site com a Live Activity e troca de ícone do app no iPhone.
 @objc(ContagemAoVivoPlugin)
 public class ContagemAoVivoPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "ContagemAoVivoPlugin"
@@ -13,7 +14,21 @@ public class ContagemAoVivoPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "iniciar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "parar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disponivel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "trocarIcone", returnType: CAPPluginReturnPromise),
     ]
+
+    @objc func trocarIcone(_ call: CAPPluginCall) {
+        let nome = call.getString("nome")
+        DispatchQueue.main.async {
+            guard UIApplication.shared.supportsAlternateIcons else {
+                call.resolve(["ok": false, "erro": "nao suportado"]); return
+            }
+            UIApplication.shared.setAlternateIconName((nome ?? "").isEmpty ? nil : nome) { err in
+                if let err = err { call.resolve(["ok": false, "erro": err.localizedDescription]) }
+                else { call.resolve(["ok": true]) }
+            }
+        }
+    }
 
     @objc func disponivel(_ call: CAPPluginCall) {
         if #available(iOS 16.1, *) {

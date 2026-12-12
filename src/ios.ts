@@ -31,6 +31,14 @@ export function iosNotify(title: string, body: string) {
   LN('schedule', { notifications: [{ id, title, body, sound: 'default' }] }).catch(() => {});
 }
 
+export async function trocarIconeIOS(nome: string | null): Promise<boolean> {
+  if (!isIOSApp()) return false;
+  try {
+    const r = await C()!.nativePromise<{ ok?: boolean }>('ContagemAoVivo', 'trocarIcone', { nome: nome || '' });
+    return !!r?.ok;
+  } catch { return false; }
+}
+
 // Tags que o iPhone já agenda sozinho: não repetir quando o app está aberto.
 export const agendadoNoIOS = (tag?: string) => isIOSApp() && !!tag && /^(antes-|hora-|remedio|comida|lemb-|cont-)/.test(tag);
 
