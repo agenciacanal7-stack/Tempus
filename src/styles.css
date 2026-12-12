@@ -621,3 +621,31 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .reacoes.pequeno { justify-content: center; gap: 6px; }
 .reacoes.pequeno button { min-width: 52px; padding: 4px 6px; }
 .reacoes.pequeno button span { font-size: 18px; }
+
+/* Arcade: placar estilo fliperama, minimalista */
+.pixel { font-family: 'Press Start 2P', ui-monospace, monospace; letter-spacing: .5px; }
+.arcade-tela { background: #15171C; color: #F2F5EF; border-radius: 26px; padding: 22px 24px; display: flex; flex-direction: column; gap: 18px; border: 3px solid #2A2E36; box-shadow: inset 0 0 0 1px #000, 0 10px 30px rgba(0,0,0,.18); }
+.arcade-topo { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #9BE7B4; }
+.arcade-topo button { color: #F2F5EF; }
+.arcade-nivel { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 6px 14px; align-items: center; }
+.arcade-lv { font-size: 22px; color: #FFD166; grid-row: span 2; }
+.arcade-blocos { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
+.arcade-blocos i { height: 16px; background: #2A2E36; border-radius: 2px; }
+.arcade-blocos i.on { background: #9BE7B4; box-shadow: 0 0 8px rgba(155,231,180,.6); }
+.arcade-falta { font-size: 12px; color: #AEB4BF; }
+.arcade-placar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.arcade-placar div { background: #1E2128; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.arcade-placar span { font-size: 8px; color: #AEB4BF; }
+.arcade-placar b { font-size: 26px; font-weight: 800; color: #fff; }
+.arcade-placar small { font-size: 13px; color: #AEB4BF; font-weight: 700; }
+.arcade-abas { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.arcade-abas button { flex: none; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 9px 16px; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; }
+.arcade-abas button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.arcade-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.arcade-badge { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 10px; border-radius: 16px; border: 1px dashed var(--line); opacity: .55; }
+.arcade-badge.ok { opacity: 1; border-style: solid; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.arcade-badge-ic { font-size: 30px; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 12px; background: var(--soft); }
+.arcade-badge small { color: var(--muted); font-size: 12px; }
+.arcade-linha { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.arcade-linha .pixel { font-size: 11px; color: var(--primary); }
+@media (max-width: 760px) { .arcade-placar { grid-template-columns: repeat(2, 1fr); } .arcade-tela { padding: 18px; } .arcade-blocos { grid-template-columns: repeat(10, 1fr); } }

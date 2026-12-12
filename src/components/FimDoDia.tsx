@@ -43,7 +43,7 @@ export function Reacoes({ frase, pequeno = false }: { frase: string; pequeno?: b
 export function reacoesTexto() {
   const r = lerReacoes().slice(-10);
   if (!r.length) return '';
-  return `\n\nCOMO A PESSOA SE SENTIU (reações às frases do fim do dia, da mais antiga para a mais recente):\n${r.map((x) => `${x.data}: ${x.e} ${REACOES.find((y) => y.e === x.e)?.sentido || ''}`).join('\n')}`;
+  return `\n\nCOMO A PESSOA SE SENTIU (reações dela às frases e áudios da IA, da mais antiga para a mais recente):\n${r.map((x) => `${x.data} (${x.frase.slice(0, 40)}): ${x.e} ${REACOES.find((y) => y.e === x.e)?.sentido || ''}`).join('\n')}`;
 }
 type Guardado = { data: string; frase: string; antigas: string[] };
 const ler = (): Guardado => { try { return { data: '', frase: '', antigas: [], ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { return { data: '', frase: '', antigas: [] }; } };
