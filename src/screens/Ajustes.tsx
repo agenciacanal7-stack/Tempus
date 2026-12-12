@@ -19,6 +19,7 @@ import { isDesktop, registerDesktop } from '../desktop';
 import { FONTES, useLeitura, type Leitura } from '../leitura';
 import { PERSONALIDADES, VOZES, useIAConfig, falar } from '../ia';
 import { MASCOTES, MascoteSVG, useMascote } from '../components/Mascote';
+import { useSloganAnimado } from '../components/SloganAnimado';
 import { SONS_CONCLUIR, lerSom, mudarSom } from '../sons';
 import { estiloIcone, ESTILOS_ICONE, Icon, type EstiloIcone } from '../components/Icon';
 import { TELAS, GRUPO_INFO, useNav } from '../navegacao';
@@ -51,6 +52,7 @@ export function Ajustes() {
   const { leitura, mudar } = useLeitura();
   const { ia, mudar: mudarIA } = useIAConfig();
   const { mascote, mudar: mudarMascote } = useMascote();
+  const { animado: sloganAnimado, mudar: mudarSlogan } = useSloganAnimado();
   const { nav, mudar: mudarNav, alternarFavorito } = useNav();
   const [som, setSom] = useState(lerSom);
   const [icones, setIcones] = useState<EstiloIcone>(estiloIcone);
@@ -152,6 +154,11 @@ export function Ajustes() {
         <Seg k="densidade" op={[['arejado', 'Arejado'], ['normal', 'Normal'], ['compacto', 'Compacto']]} />
         <b>Movimento</b>
         <Seg k="movimento" op={[['normal', 'Transições suaves'], ['reduzido', 'Sem animação']]} />
+        <b>Slogan abaixo da logo</b>
+        <div className="segmentos">
+          <button type="button" className={sloganAnimado ? 'on' : ''} onClick={() => mudarSlogan(true)}>Animado</button>
+          <button type="button" className={!sloganAnimado ? 'on' : ''} onClick={() => mudarSlogan(false)}>Sempre visível</button>
+        </div>
         <label className="row"><input type="checkbox" checked={leitura.regua} onChange={(e) => mudar({ regua: e.target.checked })} style={{ width: 22, height: 22 }} />Régua de leitura: destaca a linha onde você está</label>
         <label className="row"><input type="checkbox" checked={leitura.contagem} onChange={(e) => mudar({ contagem: e.target.checked })} style={{ width: 22, height: 22 }} />Mostrar quantas tarefas faltam (desligado deixa a tela mais leve)</label>
       </section>
