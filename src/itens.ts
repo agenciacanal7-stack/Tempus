@@ -22,7 +22,8 @@ export function useItens<D>(tipo: string) {
       .subscribe();
     const on = () => carregar();
     window.addEventListener('focus', on);
-    return () => { supabase.removeChannel(ch); window.removeEventListener('focus', on); };
+    window.addEventListener('tempus-recarregar', on);
+    return () => { supabase.removeChannel(ch); window.removeEventListener('focus', on); window.removeEventListener('tempus-recarregar', on); };
   }, [carregar, tipo]);
   const criar = async (dados: D) => {
     const { data, error } = await supabase.from('itens').insert({ tipo, dados }).select().single();
@@ -53,6 +54,7 @@ function iniciar(tipo: string) {
     if (data) { c.itens = data as Item<unknown>[]; c.ouvintes.forEach((f) => f()); }
   };
   carregar();
+  window.addEventListener('tempus-recarregar', carregar);
   supabase.channel(`itens-comp-${tipo}`).on('postgres_changes', { event: '*', schema: 'public', table: 'itens', filter: `tipo=eq.${tipo}` }, carregar).subscribe();
   return c;
 }

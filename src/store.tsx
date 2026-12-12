@@ -92,6 +92,7 @@ type Ctx = {
   google: { connected: boolean; email: string | null; calendarId: string | null; error: string | null; syncedAt: number | null };
   events: GEvent[];
   reloadGoogle: () => Promise<void>;
+  recarregar: () => Promise<void>;
   disconnectGoogle: () => Promise<void>;
   dbOk: boolean | null;
   realtime: string;
@@ -219,6 +220,12 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     const id = setInterval(reloadGoogle, 5 * 60000);
     return () => { window.removeEventListener('tempus-google', on); clearInterval(id); };
   }, [uid, reloadGoogle]);
+
+  // Puxar para atualizar: lê tudo de novo (tarefas, XP, ajustes, Google e itens das ferramentas).
+  const recarregar = useCallback(async () => {
+    window.dispatchEvent(new Event('tempus-recarregar'));
+    await Promise.all([reload(), reloadGoogle()]);
+  }, [reload, reloadGoogle]);
 
   const disconnectGoogle = useCallback(async () => {
     await supabase.from('google_tokens').delete().not('user_id', 'is', null);
@@ -368,7 +375,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     session, loading, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
     completeTask, reopenTask, deleteTask, setStatus, postpone, logUnplanned, addXp, celebrate,
-    name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime,
+    name, setName, google, events, reloadGoogle, recarregar, disconnectGoogle, dbOk, realtime,
   };
   return <TempusCtx.Provider value={value}>{children}</TempusCtx.Provider>;
 }
