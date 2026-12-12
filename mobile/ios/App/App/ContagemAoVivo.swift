@@ -1,0 +1,60 @@
+import Foundation
+import Capacitor
+#if canImport(ActivityKit)
+import ActivityKit
+#endif
+
+// Ponte do site com a Live Activity: contagem regressiva grande na tela bloqueada.
+@objc(ContagemAoVivoPlugin)
+public class ContagemAoVivoPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ContagemAoVivoPlugin"
+    public let jsName = "ContagemAoVivo"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "iniciar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "parar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "disponivel", returnType: CAPPluginReturnPromise),
+    ]
+
+    @objc func disponivel(_ call: CAPPluginCall) {
+        if #available(iOS 16.1, *) {
+            call.resolve(["ok": ActivityAuthorizationInfo().areActivitiesEnabled])
+        } else {
+            call.resolve(["ok": false])
+        }
+    }
+
+    // iniciar({ taskId, titulo, hora, inicio: ms, fim: ms })
+    @objc func iniciar(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(["ok": false, "erro": "precisa iOS 16.2"]); return }
+        let taskId = call.getString("taskId") ?? ""
+        let titulo = call.getString("titulo") ?? "Tarefa"
+        let hora = call.getString("hora") ?? ""
+        let inicio = Date(timeIntervalSince1970: (call.getDouble("inicio") ?? Date().timeIntervalSince1970 * 1000) / 1000)
+        let fim = Date(timeIntervalSince1970: (call.getDouble("fim") ?? 0) / 1000)
+        Task {
+            // Uma contagem por vez: se já é a mesma tarefa e horário, mantém; senão troca.
+            for a in Activity<ContagemAtributos>.activities {
+                if a.attributes.taskId == taskId && a.content.state.fim == fim && a.attributes.titulo == titulo {
+                    call.resolve(["ok": true, "mantida": true]); return
+                }
+                await a.end(nil, dismissalPolicy: .immediate)
+            }
+            do {
+                let estado = ContagemAtributos.ContentState(fim: fim)
+                let conteudo = ActivityContent(state: estado, staleDate: fim.addingTimeInterval(5 * 60))
+                _ = try Activity.request(attributes: ContagemAtributos(titulo: titulo, hora: hora, inicio: inicio, taskId: taskId), content: conteudo, pushType: nil)
+                call.resolve(["ok": true])
+            } catch {
+                call.resolve(["ok": false, "erro": error.localizedDescription])
+            }
+        }
+    }
+
+    @objc func parar(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(); return }
+        Task {
+            for a in Activity<ContagemAtributos>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+            call.resolve()
+        }
+    }
+}

@@ -96,3 +96,24 @@ export function salvarAlertaDaTarefa(dados: AlertaTarefa) {
   });
   return fila;
 }
+
+// O que vai em destaque fora do app (tela bloqueada do iPhone, janelinha do Mac):
+// o foco rodando tem prioridade; senão, a contagem regressiva ativa.
+export type Destaque = { chave: string; titulo: string; hora: string; inicio: number; fim: number; falta: number; foco: boolean };
+type FocoSalvo = { taskId: string | null; length: number; endAt: number | null; leftMs: number };
+export function focoRodando(tasks: Task[], agora = Date.now()): Destaque | null {
+  let f: FocoSalvo | null = null;
+  try { f = JSON.parse(localStorage.getItem('tempus.foco') || 'null'); } catch { f = null; }
+  if (!f || !f.endAt || f.endAt <= agora) return null;
+  const t = tasks.find((x) => x.id === f!.taskId);
+  const d = new Date(f.endAt);
+  const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return { chave: `foco|${f.endAt}`, titulo: t ? `Foco: ${t.title}` : 'Foco', hora, inicio: f.endAt - (f.length || 25) * 60000, fim: f.endAt, falta: f.endAt - agora, foco: true };
+}
+export function destaque(tasks: Task[], alertas: Item<AlertaTarefa>[], agora = Date.now()): Destaque | null {
+  const f = focoRodando(tasks, agora);
+  if (f) return f;
+  const c = contagemAtiva(tasks, alertas, agora);
+  if (!c) return null;
+  return { chave: `${c.task.id}|${c.fim}`, titulo: c.task.title, hora: (c.task.due_time || '').slice(0, 5), inicio: c.inicio, fim: c.fim, falta: c.falta, foco: false };
+}

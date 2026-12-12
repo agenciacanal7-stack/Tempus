@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Permissões do Tempus (site oficial dentro do app)",
   "windows": [
-    "main"
+    "main",
+    "contagem"
   ],
   "remote": {
     "urls": [
@@ -24,6 +25,8 @@
     "allow-set-device",
     "allow-get-device",
     "allow-save-session",
-    "allow-load-session"
+    "allow-load-session",
+    "allow-janela-contagem",
+    "core:window:allow-start-dragging"
   ]
 }

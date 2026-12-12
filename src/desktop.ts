@@ -1,6 +1,6 @@
 // Ponte com o app de desktop (Tauri). No navegador comum, nada disso roda.
 import type { Task } from './store';
-import { relogio, type Contagem } from './alertas';
+import { relogio, type Contagem, type Destaque } from './alertas';
 
 type TauriWin = { __TAURI__?: { core: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }; event: { listen: (ev: string, cb: (e: { payload: unknown }) => void) => Promise<() => void> } } };
 const T = () => (window as unknown as TauriWin).__TAURI__;
@@ -128,4 +128,16 @@ export function onTrayAction(cb: (action: string) => void) {
   let off: (() => void) | null = null;
   t.event.listen('tray-action', (e) => cb(String(e.payload))).then((f) => { off = f; });
   return () => { if (off) off(); };
+}
+
+// Janelinha flutuante da contagem regressiva (app de Mac 1.2.6 em diante).
+export function fecharJanelaContagem() { call('janela_contagem', { abrir: false }).catch(() => {}); }
+let janelaAberta = '';
+export function janelaContagem(c: Destaque | null) {
+  if (!isDesktop() || window.location.hash.startsWith('#contagem-mini')) return;
+  const chave = c ? c.chave : '';
+  if (chave === janelaAberta) return;
+  janelaAberta = chave;
+  if (!c || localStorage.getItem('tempus.mini.fechada') === chave) { fecharJanelaContagem(); return; }
+  call('janela_contagem', { abrir: true }).catch(() => {});
 }

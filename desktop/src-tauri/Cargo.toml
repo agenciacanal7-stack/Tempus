@@ -1,6 +1,6 @@
 [package]
 name = "tempus"
-version = "1.2.5"
+version = "1.2.6"
 description = "Tempus para Mac"
 edition = "2021"
 

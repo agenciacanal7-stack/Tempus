@@ -1116,3 +1116,16 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .avisos-ver { display: flex; flex-direction: column; gap: 10px; }
 .avisos-ver-topo { all: unset; display: flex; align-items: center; gap: 10px; cursor: pointer; line-height: 1.35; }
 .avisos-ver-topo:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 8px; }
+
+/* Janelinha flutuante do Mac (#contagem-mini) */
+html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden; margin: 0; }
+.mini-contagem { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 16px 14px; background: var(--card); border: 3px solid var(--primary); border-radius: 14px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.mini-linha { display: flex; align-items: center; gap: 8px; }
+.mini-titulo { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-fechar { border: 0; background: transparent; color: var(--muted, #888); font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.mini-relogio { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+.mini-contagem.perto { border-color: #D19A3A; }
+.mini-contagem.perto .contagem-barra > span { background: #D19A3A; }
+.mini-contagem.urgente, .mini-contagem.agora { border-color: #C8664C; }
+.mini-contagem.urgente .mini-relogio, .mini-contagem.agora .mini-relogio { color: #C8664C; }
+.mini-contagem.urgente .contagem-barra > span, .mini-contagem.agora .contagem-barra > span { background: #C8664C; }

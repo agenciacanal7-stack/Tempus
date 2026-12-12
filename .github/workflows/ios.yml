@@ -42,6 +42,8 @@ jobs:
           grep -q tempus-mu-three.vercel.app $A/capacitor.config.json
           test -f $A/public/index.html
           strings $A/App | grep -q LocalNotificationsPlugin
+          test -d $A/PlugIns/ContagemWidget.appex
+          /usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' $A/Info.plist
           zip -qry "Tempus_${VERSAO}.ipa" Payload
           ls -la *.ipa
       - uses: actions/upload-artifact@v4

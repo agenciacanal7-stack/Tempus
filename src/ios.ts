@@ -4,7 +4,7 @@
 import type { Task, Settings } from './store';
 import { lerPrefs } from './prefs';
 import type { Item as ItemSalvo } from './itens';
-import { quandoTarefa, textoAviso, nomeAntes, type AlertaTarefa } from './alertas';
+import { quandoTarefa, textoAviso, nomeAntes, focoRodando, type AlertaTarefa } from './alertas';
 
 type Cap = { isNativePlatform?: () => boolean; getPlatform?: () => string; nativePromise: <R = unknown>(plugin: string, method: string, options?: Record<string, unknown>) => Promise<R> };
 const C = () => (window as unknown as { Capacitor?: Cap }).Capacitor;
@@ -128,4 +128,37 @@ export async function ligarNtfy(upsert: (endpoint: string) => Promise<boolean>):
   const ok = await upsert(`ntfy:${topicoNtfy()}`);
   if (ok) localStorage.setItem('tempus.ntfy.on', '1');
   return ok;
+}
+
+// Contagem regressiva ao vivo na tela bloqueada (Live Activity).
+// O iPhone só deixa começar com o app aberto: então começa assim que o app abre, se a tarefa
+// está nas próximas 8 horas. O relógio fica parado no tempo escolhido e corre sozinho a partir do início.
+let ultimaAoVivo = '';
+export function contagemAoVivoIOS(tasks: Task[], alertas: ItemSalvo<AlertaTarefa>[]) {
+  if (!isIOSApp()) return;
+  const agora = Date.now();
+  const P = <R = unknown,>(m: string, o?: Record<string, unknown>) => C()!.nativePromise<R>('ContagemAoVivo', m, o);
+  // Foco rodando tem prioridade: o timer do foco aparece grande na tela bloqueada.
+  const foco = focoRodando(tasks, agora);
+  if (foco) {
+    if (foco.chave === ultimaAoVivo) return;
+    ultimaAoVivo = foco.chave;
+    P('iniciar', { taskId: 'foco', titulo: foco.titulo, hora: `até ${foco.hora}`, inicio: foco.inicio, fim: foco.fim }).catch(() => { ultimaAoVivo = ''; });
+    return;
+  }
+  let melhor: { t: Task; fim: number; inicio: number } | null = null;
+  for (const a of alertas) {
+    if (!a.dados.contagem) continue;
+    const t = tasks.find((x) => x.id === a.dados.task_id);
+    const q = t && !t.done_at && !t.status ? quandoTarefa(t) : null;
+    if (!t || !q) continue;
+    const fim = q.getTime();
+    if (fim < agora - 5 * 60000 || fim > agora + 8 * 3600000) continue;
+    if (!melhor || fim < melhor.fim) melhor = { t, fim, inicio: fim - a.dados.contagem * 60000 };
+  }
+  const chave = melhor ? `${melhor.t.id}|${melhor.fim}|${melhor.inicio}|${melhor.t.title}` : '';
+  if (chave === ultimaAoVivo) return;
+  ultimaAoVivo = chave;
+  if (!melhor) { P('parar').catch(() => {}); return; }
+  P('iniciar', { taskId: melhor.t.id, titulo: melhor.t.title, hora: (melhor.t.due_time || '09:00').slice(0, 5), inicio: melhor.inicio, fim: melhor.fim }).catch(() => { ultimaAoVivo = ''; });
 }
