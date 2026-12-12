@@ -1,8 +1,12 @@
 import UIKit
 import Capacitor
+import AVFoundation
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Música do foco: deixa o som continuar com o app fechado ou a tela bloqueada (e não para com a chave de silencioso).
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
+        try? AVAudioSession.sharedInstance().setActive(true)
         return true
     }
 
