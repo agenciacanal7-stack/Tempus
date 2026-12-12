@@ -210,7 +210,6 @@ export function Ajustes() {
         <div className="segmentos">
           {VOZES.map((v) => <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>)}
         </div>
-        <label className="row"><input type="checkbox" checked={ia.vozNatural} onChange={(e) => mudarIA({ vozNatural: e.target.checked })} style={{ width: 22, height: 22 }} />Voz natural do Gemini (desligado usa a voz do aparelho)</label>
         <b>Seu jeito de falar</b>
         <div className="small muted">Ensine expressões suas, uma por linha. Ex.: "aquele negócio do Carisma = artes do Instagram do cliente Carisma".</div>
         <textarea className="input" rows={4} value={glos} onChange={(e) => setGlos(e.target.value)} placeholder="expressão = o que significa" />

@@ -15,6 +15,11 @@ export const PERSONALIDADES: { id: Personalidade; nome: string; desc: string }[]
   { id: 'animada', nome: '☀️ Animada', desc: 'Calorosa, com energia' },
   { id: 'direta', nome: '🎯 Direta', desc: 'Curta e prática' },
 ];
+const ESTILO_VOZ: Record<string, string> = {
+  calma: 'acolhedora, calma e carinhosa, como uma amiga próxima conversando baixinho, com pausas naturais',
+  animada: 'calorosa, animada e sorridente, próxima e carinhosa, com energia boa',
+  direta: 'clara, amigável e segura, próxima, em ritmo firme e sem pressa',
+};
 export const VOZES: { id: string; nome: string }[] = [
   { id: 'Sulafat', nome: 'Calorosa' }, { id: 'Achird', nome: 'Amigável' }, { id: 'Vindemiatrix', nome: 'Gentil' },
   { id: 'Aoede', nome: 'Leve' }, { id: 'Puck', nome: 'Animada' }, { id: 'Charon', nome: 'Informativa' },
@@ -108,12 +113,15 @@ export async function falar(textoOriginal: string, titulo = 'Áudio do Tempus'):
   pararVoz();
   const texto = textoParaFalar(textoOriginal) || textoOriginal;
   const c = lerIA();
-  if (c.vozNatural) {
-    avisar({ titulo, texto, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });
+  // Sempre a voz da IA (nunca a voz robótica do aparelho), no tom da personalidade escolhida.
+  const estilo = ESTILO_VOZ[c.personalidade] || ESTILO_VOZ.calma;
+  avisar({ titulo, texto, estado: 'preparando', tipo: 'natural', tempo: 0, duracao: 0 });
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
     try {
-      const r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz }) });
+      const r = await fetch('/api/voz', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify({ texto, voz: c.voz, estilo }) });
       const j = await r.json();
-      if (r.ok && j.audio && audio?.estado === 'preparando') {
+      if (!audio || audio.texto !== texto) return 'natural';
+      if (r.ok && j.audio && audio.estado === 'preparando') {
         const el = new Audio(`data:${j.mime};base64,${j.audio}`);
         tocando = el;
         el.ontimeupdate = () => { if (tocando === el && audio) avisar({ ...audio, tempo: el.currentTime, duracao: el.duration || 0 }); };
@@ -123,16 +131,9 @@ export async function falar(textoOriginal: string, titulo = 'Áudio do Tempus'):
         await el.play();
         return 'natural';
       }
-      if (!audio) return 'natural';
-    } catch { /* cai para a voz do aparelho */ }
+    } catch { /* tenta de novo */ }
   }
-  const u = new SpeechSynthesisUtterance(texto);
-  u.lang = 'pt-BR';
-  const v = speechSynthesis.getVoices().filter((x) => x.lang.startsWith('pt'));
-  u.voice = v.find((x) => /natural|premium|enhanced|luciana|francisca/i.test(x.name)) || v[0] || null;
-  u.rate = 1;
-  u.onend = () => { if (audio?.tipo === 'aparelho') avisar({ ...audio, estado: 'fim' }); };
-  avisar({ titulo, texto, estado: 'tocando', tipo: 'aparelho', tempo: 0, duracao: 0 });
-  speechSynthesis.speak(u);
-  return 'aparelho';
+  if (audio?.texto === texto) avisar(null);
+  window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: 'A voz da IA não respondeu agora. Tente de novo em instantes.' } }));
+  return 'natural';
 }
