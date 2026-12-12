@@ -6,15 +6,6 @@ import { useItens } from '../itens';
 import { token } from '../ia';
 import { Help } from './Help';
 import { toast } from './Toast';
-import { isIOSApp } from '../ios';
-
-// No iPhone, o player do YouTube dentro do app para quando a tela bloqueia (regra do iOS e do YouTube).
-// Por isso lá a fita abre no app do YouTube Music, que com o Premium continua tocando em segundo plano.
-const noIPhone = () => isIOSApp() || /iPhone|iPad/.test(navigator.userAgent);
-const linkYTMusic = (x: { list: string | null; v: string | null }) =>
-  x.list ? `https://music.youtube.com/playlist?list=${x.list}` : `https://music.youtube.com/watch?v=${x.v}`;
-const MODO = 'tempus.musica.onde';
-
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export type Musica = { link: string; list: string | null; v: string | null; nome: string; genero: string; usos: string[]; emoji: string; descricao: string; capa: string; autor: string; titulo: string };
@@ -82,23 +73,7 @@ export function MusicaFoco() {
   const visiveis = lib.itens.filter((i) => !filtro || i.dados.genero === filtro || (i.dados.usos || []).includes(filtro));
   const [tocandoId, setTocandoIdState] = useState(() => localStorage.getItem('tempus.musica.fita') || '');
   const setTocandoId = (id: string) => { setTocandoIdState(id); localStorage.setItem('tempus.musica.fita', id); };
-  const iphone = noIPhone();
-  const [onde, setOndeState] = useState<'ytmusic' | 'aqui'>(() => (localStorage.getItem(MODO) === 'aqui' ? 'aqui' : 'ytmusic'));
-  const setOnde = (o: 'ytmusic' | 'aqui') => { setOndeState(o); localStorage.setItem(MODO, o); };
-  const ondeRef = useRef(onde); ondeRef.current = onde;
-  const [fora, setFora] = useState('');
-  const tocarItem = (id: string, x: Musica) => {
-    setTocandoId(id);
-    if (iphone && ondeRef.current === 'ytmusic') {
-      controles.parar();
-      setFora(x.nome);
-      window.open(linkYTMusic(x), '_blank');
-      toast(`Abrindo "${x.nome}" no YouTube Music. Pode voltar para o Tempus: a música continua e o foco também.`);
-      return;
-    }
-    setFora('');
-    tocar({ nome: x.nome, list: x.list, v: x.v });
-  };
+  const tocarItem = (id: string, x: Musica) => { setTocandoId(id); tocar({ nome: x.nome, list: x.list, v: x.v }); };
   const porId = useRef(lib.itens); porId.current = lib.itens;
   useEffect(() => registrarLista('deck', (id) => { const i = porId.current.find((x) => x.id === id); if (i) tocarItem(i.id, i.dados); }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Arrastar a fita: no mouse, é só puxar; no dedo, segure um instante e arraste.
@@ -128,18 +103,6 @@ export function MusicaFoco() {
         <Help label="Como funciona?">Cada playlist vira uma fita na estante. Toque numa fita para colocar no toca-fitas. Para guardar uma nova, cole o link do YouTube Music (ou YouTube) uma vez só: a IA dá nome, capa, estilo e para que serve. A estante aparece em todos os seus aparelhos.</Help>
       </div>
 
-      {iphone && (
-        <div className="col" style={{ gap: 6 }}>
-          <div className="segmentos" role="radiogroup" aria-label="Onde tocar a música">
-            <button type="button" role="radio" aria-checked={onde === 'ytmusic'} className={onde === 'ytmusic' ? 'on' : ''} onClick={() => setOnde('ytmusic')}>No YouTube Music (não para ao fechar)</button>
-            <button type="button" role="radio" aria-checked={onde === 'aqui'} className={onde === 'aqui' ? 'on' : ''} onClick={() => { setOnde('aqui'); setFora(''); }}>Aqui no Tempus (para ao fechar)</button>
-          </div>
-          {onde === 'ytmusic' && <span className="small muted">Toque numa fita: ela abre no app do YouTube Music e continua tocando com a tela bloqueada. Os controles ficam na tela bloqueada do iPhone.</span>}
-          {onde === 'ytmusic' && fora && <span className="small ok">● Tocando "{fora}" no YouTube Music</span>}
-        </div>
-      )}
-
-      {!(iphone && onde === 'ytmusic') && (
       <div className="tocafitas">
         <div data-lista="deck" className={`deck ${m.ativo ? 'com-fita' : ''} ${m.tocando ? 'rodando' : ''}`}>
           <div className="deck-janela">
@@ -169,7 +132,6 @@ export function MusicaFoco() {
           </div>
         </div>
       </div>
-      )}
 
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <h3 className="estante-titulo grow">Estante de fitas {lib.itens.length ? <span className="small muted">· {lib.itens.length}</span> : null}</h3>

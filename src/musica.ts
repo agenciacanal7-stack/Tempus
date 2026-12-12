@@ -31,6 +31,28 @@ export function lerLink(txt: string): Playlist | null {
 }
 
 let player: YTPlayer | null = null;
+// Segundo plano (app do iPhone): o iOS pausa o vídeo quando o app fecha ou a tela bloqueia.
+// Se a pessoa queria a música tocando, damos play de novo na hora (o app tem áudio em segundo plano ligado).
+let querTocar = false;
+let pausaMinha = 0;
+let tentativas = 0;
+function retomar() {
+  if (!player || !querTocar || Date.now() - pausaMinha < 1500) return;
+  if (player.getPlayerState?.() === 1) { tentativas = 0; return; }
+  if (tentativas++ > 6) return;
+  try { player.playVideo(); } catch { /* player ainda carregando */ }
+  setTimeout(retomar, 700);
+}
+let escondeuEm = 0;
+const aoEsconder = () => { if (document.hidden) escondeuEm = Date.now(); tentativas = 0; setTimeout(retomar, 250); };
+document.addEventListener('visibilitychange', aoEsconder);
+window.addEventListener('pagehide', aoEsconder);
+// Pausa logo depois de fechar o app = foi o iOS: retoma. Pausa pela tela bloqueada depois disso = foi a pessoa: respeita.
+function aoPausar() {
+  if (!querTocar) return;
+  if (document.hidden && Date.now() - escondeuEm < 4000) { tentativas = 0; setTimeout(retomar, 300); }
+  else if (Date.now() - pausaMinha > 1500) querTocar = false;
+}
 let pronto: Promise<void> | null = null;
 let erro = '';
 function carregarApi() {
@@ -50,6 +72,7 @@ function caixa() {
 
 export async function tocar(p: Playlist) {
   erro = '';
+  querTocar = true;
   await carregarApi();
   const vol = lerMusica().volume;
   const carregar = () => {
@@ -66,17 +89,17 @@ export async function tocar(p: Playlist) {
       events: {
         onReady: () => { carregar(); ok(); },
         onError: (e: { data: number }) => { erro = e.data === 101 || e.data === 150 ? 'Essa música não deixa tocar fora do YouTube. Pulei para a próxima.' : 'Não consegui tocar esse item.'; if (p.list) player?.nextVideo(); avisar(); },
-        onStateChange: () => avisar(),
+        onStateChange: (e: { data: number }) => { if (e.data === 2) aoPausar(); if (e.data === 1) querTocar = true; avisar(); },
       },
     });
   });
 }
 const avisar = () => window.dispatchEvent(new Event('tempus-musica'));
 export const controles = {
-  play: () => player?.playVideo(), pausa: () => player?.pauseVideo(), proxima: () => player?.nextVideo(), anterior: () => player?.previousVideo(),
+  play: () => { querTocar = true; player?.playVideo(); }, pausa: () => { querTocar = false; pausaMinha = Date.now(); player?.pauseVideo(); }, proxima: () => player?.nextVideo(), anterior: () => player?.previousVideo(),
   volume: (v: number) => { player?.setVolume(v); gravarMusica({ volume: v }); }, ir: (s: number) => player?.seekTo(s, true),
   aleatorio: (b: boolean) => player?.setShuffle(b),
-  parar: () => { player?.stopVideo(); document.getElementById('tempus-musica')?.classList.remove('ativo'); avisar(); },
+  parar: () => { querTocar = false; pausaMinha = Date.now(); player?.stopVideo(); document.getElementById('tempus-musica')?.classList.remove('ativo'); avisar(); },
 };
 
 export type EstadoMusica = { ativo: boolean; tocando: boolean; titulo: string; autor: string; tempo: number; duracao: number; volume: number; erro: string };
