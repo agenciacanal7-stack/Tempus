@@ -935,14 +935,20 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
    ou num notebook, tudo encaixa sem precisar rolar à toa.
    Só na tela Agora (pedido do Micael).
    ============================================================ */
-.agora-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
-.agora-topo > .proximo-pill { order: 2; flex-wrap: nowrap; align-items: flex-start; }
-.agora-topo > .proximo-pill > span { min-width: 0; }
+/* Topo numa linha só: o mascote com a frase à esquerda, o "Faltam ... para" à direita */
+.agora-topo { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 16px; }
+.agora-topo > .mascote-fala { flex: 1 1 auto; min-width: 0; }
+.agora-topo > .mascote-fala > svg { flex: none; }
+.agora-topo .balao { text-wrap: pretty; line-height: 1.4; animation: balao-entra .35s ease-out; }
+.agora-topo > .proximo-pill { flex: 0 1 auto; max-width: 46%; flex-wrap: nowrap; align-items: flex-start; border-radius: 18px !important; line-height: 1.35; }
+.agora-topo > .proximo-pill > span { min-width: 0; text-wrap: pretty; }
+.agora-topo > .proximo-pill > svg { flex: none; margin-top: 2px; }
+@keyframes balao-entra { from { opacity: 0; transform: translateY(3px); } }
 .agora-faixa { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: stretch; }
 .agora-faixa > * { min-width: 0; }
 .agora-faixa .dia-destaque { height: 100%; }
 .agora-passo { font-size: 18px; }
-@media (max-width: 760px) { .agora-faixa { grid-template-columns: minmax(0, 1fr); gap: 12px; } .agora-topo { flex-direction: column; align-items: flex-start; } }
+@media (max-width: 760px) { .agora-faixa { grid-template-columns: minmax(0, 1fr); gap: 12px; } .agora-topo { flex-direction: column; align-items: flex-start; gap: 10px; } .agora-topo > .proximo-pill { max-width: 100%; } }
 
 /* Altura curta (janela que não ocupa a tela toda) */
 @media (min-width: 761px) and (max-height: 1020px) {

@@ -20,16 +20,14 @@ import { NextEvent } from '../components/NextEvent';
 import { Travei } from '../components/Travei';
 import { Dump } from '../components/Dump';
 import { toast } from '../components/Toast';
-import { useCare } from '../care';
 import { fmtDuration, greeting, today } from '../dates';
+import { useFraseAgora } from '../fraseAgora';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
-  const { tasks, events, badDay, setBadDay, completeTask, reopenTask, updateTask, logUnplanned, name, addXp } = useTempus();
+  const { tasks, events, badDay, setBadDay, completeTask, reopenTask, updateTask, name, addXp } = useTempus();
   const [adiantar, setAdiantar] = useState(false);
   const [skip, setSkip] = useState<string[]>([]);
   const [travei, setTravei] = useState(false);
-  const [unplanned, setUnplanned] = useState('');
-  const care = useCare();
   const { humor, mudar: mudarHumor, info: humorInfo } = useHumor();
   const [cheia, setCheia] = useState(false);
   const { energia, mudar: mudarEnergia } = useEnergia();
@@ -39,6 +37,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const [saida, setSaida] = useState(false);
   const [ninho, setNinho] = useState(false);
   const { mascote } = useMascote();
+  const fraseIA = useFraseAgora(`${badDay ? 'A pessoa marcou DIA RUIM: tom de pegar leve, acolhedor.' : ''}${humorInfo ? ` Humor de hoje: ${humorInfo.frase}` : ''}`);
 
   const doDia = [...todayTasks(tasks, badDay), ...(badDay ? [] : lateTasks(tasks))];
   const caixa = badDay ? [] : inboxTasks(tasks);
@@ -48,14 +47,11 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const ordenado = energia === 'baixa' ? [...pool].sort((a, b) => peso(a) - peso(b)) : energia === 'alta' ? [...pool].sort((a, b) => peso(b) - peso(a)) : pool;
   const queue = [...ordenado.filter((t) => !skip.includes(t.id)), ...ordenado.filter((t) => skip.includes(t.id))];
   const now = queue[0];
-  const next = queue.slice(1, 3);
-  const done = doneToday(tasks);
 
   const prog = useProgresso(now?.id || '');
   const [estender, setEstender] = useState(false);
   const [continuar, setContinuar] = useState(false);
   const [socorro, setSocorro] = useState(false);
-  const [fora, setFora] = useState(false);
   const status = [humorInfo ? `${humorInfo.icone} ${humorInfo.nome}` : null, energia ? ENERGIAS.find((x) => x.id === energia)?.nome : null].filter(Boolean).join(' · ');
   const SOCORRO: [string, string, () => void][] = [
     ['🫶', 'Estou com ansiedade: me ajuda a desacelerar', () => abrirAnsiedade()],
@@ -71,7 +67,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   return (
     <>
       <div className="agora-topo">
-        {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.'}`; return mascote !== 'nenhum' ? <MascoteFala texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
+        {(() => { const fala = `${greeting()}${name ? `, ${name}` : ''}. ${fraseIA || (badDay ? 'Hoje é dia de pegar leve.' : humorInfo ? humorInfo.frase : 'Uma coisa de cada vez.')}`; return mascote !== 'nenhum' ? <MascoteFala key={fala} texto={fala} /> : <div className="muted" style={{ fontSize: 17 }}>{fala}</div>; })()}
         <NextEvent />
       </div>
 
@@ -129,18 +125,6 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
           {SOCORRO.map(([i, n, f]) => <button key={n} role="menuitem" className="socorro-item" onClick={() => { setSocorro(false); f(); }}><Ic e={i} size={22} />{n}</button>)}
         </div>
       )}
-
-      <div className="linha-discreta">
-        <span><Ic e="⏭️" /> Depois: {next.length ? next.map((t) => t.title).join(' · ') : 'nada na fila'}</span>
-        <button className="btn link" onClick={() => go('hoje')}>Ver o dia ›</button>
-        <span>✓ Feito hoje: <b>{done.length}</b></span>
-        {fora ? (
-          <form className="row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (!unplanned.trim()) return; await logUnplanned(unplanned.trim()); setUnplanned(''); setFora(false); toast('Registrado! +5 XP'); }}>
-            <input autoFocus className="input" style={{ minHeight: 38, padding: '6px 10px', width: 220 }} placeholder="O que você fez?" value={unplanned} onChange={(e) => setUnplanned(e.target.value)} />
-          </form>
-        ) : <button className="btn link" onClick={() => setFora(true)}>+ Fiz algo fora do plano</button>}
-        {care.pending && <span><Ic e="💧" /> {care.pending.text} <button className="btn link" onClick={care.done}>✓ {care.pending.doneLabel}</button></span>}
-      </div>
 
       {estender && now && <EstenderTempo task={now} onClose={() => setEstender(false)} />}
       {continuar && now && <ContinuarDepois task={now} onClose={() => setContinuar(false)} />}
