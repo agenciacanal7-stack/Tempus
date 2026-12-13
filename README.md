@@ -1,35 +1,21 @@
-# Tempus
+# Dito
 
-App pessoal de tarefas, foco e calma. Uma coisa de cada vez.
+**Pensou. Falou. Feito.** — App de tarefas, foco e calma. Uma coisa de cada vez.
 
-Feito para funcionar como site instalável (PWA): no Mac pelo Safari (Arquivo › Adicionar ao Dock) e no iPhone pelo Safari (Compartilhar › Adicionar à Tela de Início). Atualiza sozinho a cada publicação.
+Feito para funcionar na web (PWA), no **Mac** (Tauri) e no **iPhone** (Capacitor): no navegador, atualiza sozinho a cada publicação.
 
-## O que tem na versão 1
+## O que o Dito faz
 
-- **Agora:** uma tarefa por vez, com Feito, Começar foco e Agora não.
-- **Travei:** sugere um passo de 2 minutos.
-- **Dia ruim:** mostra só as tarefas essenciais.
-- **Hoje:** despejo mental, limite de tarefas do dia, remarcar atrasadas sem culpa, horários e feito hoje.
-- **Despejo mental:** entende português simples, como "ligar pro banco amanhã às 15h 10 min". No computador, tecla N.
-- **Foco:** timer visual, som de chuva, alerta de hiperfoco e pausas boas.
-- **Cuidados:** lembretes de água, remédio e comida.
-- **Arcade:** XP, níveis, sequência de dias e conquistas.
-- **Temas:** Calma natural, Noite aconchegante e Arcade suave, cada um claro e escuro.
-- **Notificações** enquanto o app está aberto, e sincronização ao vivo entre aparelhos.
+- **Agora:** uma tarefa por vez, com *Feito*, *Começar foco*, *Travei* e *Modo dia calmo*.
+- **IA Coach e Voz natural:** planeja o dia, destrava em passos de 2 minutos, organiza ditado por voz, conduz pausas para ansiedade e narra o resumo do dia.
+- **Hoje e Agenda:** despejo mental, limite saudável de tarefas do dia, remarcação sem culpa e sincronização nos dois sentidos com o **Google Agenda**.
+- **Foco:** timer visual, música integrada, alerta de hiperfoco e pausas boas.
+- **Cuidados:** lembretes de água, remédios por dia da semana (com repetição gentil até marcar *Tomei*) e alimentação.
+- **Arcade e Oficina dos Sonhos:** XP, níveis, conquistas, metas e mural de sonhos guiado pelo coach.
+- **Integrações:** Siri (Atalhos), ChatGPT e Claude.
 
-## Como rodar
+## Como rodar localmente
 
-1. No Supabase, rode `supabase/schema.sql` em SQL Editor.
-2. Copie `.env.example` para `.env` e preencha com a Project URL e a chave anon public.
-3. `npm install` e `npm run dev`.
-
-Na Vercel, as mesmas duas variáveis vão em Settings › Environment Variables.
-
-## Próximas versões
-
-- 1.1: notificações com o app fechado (enviadas pelo servidor).
-- 2: Google Agenda nos dois sentidos e as portas de IA (Claude, ChatGPT, Gemini).
-- 3: missões, loja de recompensas, chefão da semana e outros extras.
-
-<!-- deploy 2026-12-11T17:03:44Z -->
-
+1. No Supabase, aplique os scripts de `supabase/` no SQL Editor.
+2. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
+3. Rode `npm install` e `npm run dev` (build de produção: `npm run build`).

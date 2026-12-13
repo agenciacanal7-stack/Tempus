@@ -48,6 +48,7 @@
 			<string>app.tempus.micael</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>dito</string>
 				<string>tempus</string>
 			</array>
 		</dict>

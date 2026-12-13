@@ -10,7 +10,7 @@ async function enviarNtfy(endpoint: string, m: { title: string; body: string; ur
   try {
     const r = await fetch('https://ntfy.sh/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic, title: m.title, message: m.body, priority: 4, click: `tempus://abrir${m.url && m.url !== '/' ? m.url : ''}` }),
+      body: JSON.stringify({ topic, title: m.title, message: m.body, priority: 4, click: `dito://abrir${m.url && m.url !== '/' ? m.url : ''}` }),
     });
     return r.ok;
   } catch { return false; }

@@ -163,7 +163,7 @@ export async function agendarIOS(tasks: Task[], settings: Settings, alertas: Ite
 // Avisos do servidor (coach, bom dia, água...) no iPhone, pelo app grátis ntfy.
 export function topicoNtfy(): string {
   let t = localStorage.getItem('tempus.ntfy');
-  if (!t) { t = `tempus-${crypto.randomUUID().replace(/-/g, '')}`; localStorage.setItem('tempus.ntfy', t); }
+  if (!t) { t = `dito-${crypto.randomUUID().replace(/-/g, '')}`; localStorage.setItem('tempus.ntfy', t); }
   return t;
 }
 export const ntfyLigado = () => localStorage.getItem('tempus.ntfy.on') === '1';
