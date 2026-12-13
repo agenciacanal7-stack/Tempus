@@ -24,7 +24,7 @@ export default async function handler(req: { headers: Record<string, string | un
   const db = createClient(url, key, { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(jwt);
   if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
-  webpush.setVapidDetails('mailto:tempus@example.com', process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '', process.env.VAPID_PRIVATE_KEY);
+  webpush.setVapidDetails('mailto:oi@dito.app', process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '', process.env.VAPID_PRIVATE_KEY);
   const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', u.user.id);
   let ok = 0;
   for (const s of subs || []) {

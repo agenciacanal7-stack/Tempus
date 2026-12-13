@@ -52,7 +52,7 @@ async function fraseCoach(contexto: string, reserva: string) {
 export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {
   if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ erro: 'sem permissão' });
   if (!SUPABASE_URL || !SERVICE_KEY || !process.env.VAPID_PRIVATE_KEY) return res.status(500).json({ erro: 'faltam variáveis' });
-  webpush.setVapidDetails('mailto:tempus@example.com', process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '', process.env.VAPID_PRIVATE_KEY);
+  webpush.setVapidDetails('mailto:oi@dito.app', process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '', process.env.VAPID_PRIVATE_KEY);
   const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
   const { data: subs } = await db.from('push_subscriptions').select('*');

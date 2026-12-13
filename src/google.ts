@@ -43,11 +43,13 @@ function localParts(iso: string) {
 }
 
 // Eventos de todas as agendas marcadas no Google, menos a do próprio Dito.
-export async function listEvents(from: Date, days: number, tempusCalendarId: string | null): Promise<GEvent[]> {
+export async function listEvents(from: Date, days: number, ditoCalendarId: string | null): Promise<GEvent[]> {
   const start = new Date(from); start.setHours(0, 0, 0, 0);
   const end = new Date(start); end.setDate(end.getDate() + days);
   const cals = await g('/users/me/calendarList?minAccessRole=reader');
-  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== tempusCalendarId && (c as { summary?: string }).summary !== 'Tempus' && (c as { summary?: string }).summary !== 'Dito');
+  const antiga = (cals.items || []).find((c: { id: string; summary?: string; accessRole?: string }) => c.summary === 'Tempus' && c.accessRole === 'owner');
+  if (antiga) g(`/calendars/${encodeURIComponent(antiga.id)}`, { method: 'PATCH', body: JSON.stringify({ summary: 'Dito' }) }).catch(() => {});
+  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== ditoCalendarId && (c as { summary?: string }).summary !== 'Tempus' && (c as { summary?: string }).summary !== 'Dito');
   const out: GEvent[] = [];
   await Promise.all(items.map(async (c: { id: string; summary: string }) => {
     const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
@@ -70,8 +72,11 @@ export async function ensureCalendar(): Promise<string> {
   if (data?.calendar_id) return data.calendar_id;
   // Se a agenda "Dito" já existe no Google, reaproveita em vez de criar outra.
   const lista = await g('/users/me/calendarList?minAccessRole=owner');
-  const existente = (lista.items || []).find((c: { summary?: string }) => (c.summary === 'Dito' || c.summary === 'Tempus'));
+  const existente = (lista.items || []).find((c: { id: string; summary?: string }) => (c.summary === 'Dito' || c.summary === 'Tempus'));
   if (existente) {
+    if (existente.summary === 'Tempus') {
+      try { await g(`/calendars/${encodeURIComponent(existente.id)}`, { method: 'PATCH', body: JSON.stringify({ summary: 'Dito' }) }); } catch { /* segue com o mesmo id */ }
+    }
     await supabase.from('google_tokens').update({ calendar_id: existente.id }).not('user_id', 'is', null);
     return existente.id;
   }

@@ -186,7 +186,7 @@ async function mcp(db: SupabaseClient, uid: string, msg: { jsonrpc: string; id?:
       return ok({
         protocolVersion: (msg.params?.protocolVersion as string) || '2025-06-18',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'tempus', title: 'Dito', version: '1.0.0' },
+        serverInfo: { name: 'dito', title: 'Dito', version: '1.0.0' },
         instructions: 'Use criar_tarefas sempre que a pessoa pedir para anotar, lembrar, agendar ou organizar tarefas. Responda em português.',
       });
     case 'ping':

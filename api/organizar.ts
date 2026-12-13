@@ -27,7 +27,7 @@ const SCHEMA = {
           duracao_min: { type: 'INTEGER', description: 'Minutos. 0 se não fizer sentido.' },
           repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] },
           prioridade: { type: 'STRING', enum: ['essencial', 'importante', 'normal', 'pode_esperar'], description: 'essencial = urgente ou com prazo curto, ou a pessoa disse prioridade; importante = conta muito mas tem folga; pode_esperar = sem pressa.' },
-          tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1 a 3 tags curtas, minúsculas, sem #: área (trabalho, casa, saúde, finanças, estudo, pessoal) e cliente/projeto se houver (ex.: carisma, tempus).' },
+          tags: { type: 'ARRAY', items: { type: 'STRING' }, description: '1 a 3 tags curtas, minúsculas, sem #: área (trabalho, casa, saúde, finanças, estudo, pessoal) e cliente/projeto se houver (ex.: carisma, dito).' },
           subtarefas: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Passos pequenos e concretos quando a tarefa tem várias partes ou a pessoa listou etapas. Vazio se for simples.' },
           notas: { type: 'STRING', description: 'Detalhe útil que não cabe no título, ou vazio.' },
           sugerido: { type: 'BOOLEAN', description: 'true se o dia/hora foi escolhido por você.' },
