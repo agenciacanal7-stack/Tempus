@@ -3,12 +3,10 @@ import '@fontsource/lexend/400.css';
 import '@fontsource/lexend/700.css';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
-import '@fontsource/opendyslexic/400.css';
-import '@fontsource/opendyslexic/700.css';
 
 // Preferências de leitura deste aparelho: fonte, tamanho, espaçamento, densidade, movimento.
 export type Leitura = {
-  fonte: 'padrao' | 'lexend' | 'atkinson' | 'opendyslexic';
+  fonte: 'padrao' | 'lexend' | 'atkinson';
   tamanho: 'p' | 'm' | 'g' | 'gg';
   espaco: 'normal' | 'amplo';
   densidade: 'arejado' | 'normal' | 'compacto';
@@ -25,13 +23,16 @@ export const FONTES: { id: Leitura['fonte']; nome: string; desc: string; css: st
   { id: 'padrao', nome: 'Nunito', desc: 'Arredondada, a padrão do Dito', css: 'Nunito, system-ui, sans-serif' },
   { id: 'lexend', nome: 'Lexend', desc: 'Feita para ler com menos esforço', css: 'Lexend, system-ui, sans-serif' },
   { id: 'atkinson', nome: 'Atkinson', desc: 'Letras bem diferentes entre si', css: '"Atkinson Hyperlegible", system-ui, sans-serif' },
-  { id: 'opendyslexic', nome: 'OpenDyslexic', desc: 'Pensada para dislexia', css: 'OpenDyslexic, system-ui, sans-serif' },
 ];
 
 const TAMANHO = { p: '15px', m: '16px', g: '18px', gg: '20px' };
 
 export function lerLeitura(): Leitura {
-  try { return { ...LEITURA_PADRAO, ...JSON.parse(localStorage.getItem('tempus.leitura') || '{}') }; } catch { return LEITURA_PADRAO; }
+  try {
+    const l = { ...LEITURA_PADRAO, ...JSON.parse(localStorage.getItem('tempus.leitura') || '{}') };
+    if (!FONTES.some((f) => f.id === l.fonte)) l.fonte = 'padrao';
+    return l;
+  } catch { return LEITURA_PADRAO; }
 }
 
 export function aplicarLeitura(l: Leitura) {

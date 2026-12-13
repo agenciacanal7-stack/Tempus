@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-
-// Mascotes do Dito. Simples, calmos, sem piscar. Escolha em Ajustes › Personalizar.
+// Mascote do Dito: plantinha Brota.
 export type MascoteId = 'tico' | 'brota' | 'lume' | 'polvo' | 'nenhum';
 export const MASCOTES: { id: MascoteId; nome: string; desc: string }[] = [
   { id: 'tico', nome: 'Tico', desc: 'Uma ampulheta tranquila' },
@@ -9,12 +7,9 @@ export const MASCOTES: { id: MascoteId; nome: string; desc: string }[] = [
   { id: 'polvo', nome: 'Polvo Pó', desc: 'Faz várias coisas, uma de cada vez' },
   { id: 'nenhum', nome: 'Sem mascote', desc: 'Tela mais limpa' },
 ];
-export const lerMascote = (): MascoteId => (localStorage.getItem('tempus.mascote') as MascoteId) || 'brota';
+export const lerMascote = (): MascoteId => 'brota';
 export function useMascote() {
-  const [m, setM] = useState<MascoteId>(lerMascote);
-  useEffect(() => { const on = () => setM(lerMascote()); window.addEventListener('tempus-mascote', on); return () => window.removeEventListener('tempus-mascote', on); }, []);
-  const mudar = (n: MascoteId) => { localStorage.setItem('tempus.mascote', n); window.dispatchEvent(new Event('tempus-mascote')); };
-  return { mascote: m, mudar };
+  return { mascote: 'brota' as MascoteId, mudar: (_n: MascoteId) => {} };
 }
 
 const olhos = (y: number) => <><circle cx="26" cy={y} r="2.4" fill="#2C3430" /><circle cx="38" cy={y} r="2.4" fill="#2C3430" /><path d={`M28 ${y + 6}q4 3 8 0`} stroke="#2C3430" strokeWidth="2" fill="none" strokeLinecap="round" /></>;

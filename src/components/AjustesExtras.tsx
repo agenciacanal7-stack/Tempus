@@ -10,8 +10,24 @@ import { HoraPicker } from './HoraPicker';
 import { Help } from './Help';
 import { toast } from './Toast';
 
+export function Bloco({ id, aberto, abrir, titulo, resumo, children }: { id: string; aberto: string | null; abrir: (id: string | null) => void; titulo: ReactNode; resumo?: ReactNode; children: ReactNode }) {
+  const on = aberto === id;
+  return (
+    <section className="ajuste-bloco">
+      <button type="button" className="ajuste-cabeca" aria-expanded={on} onClick={() => abrir(on ? null : id)}>
+        <span className="grow col" style={{ gap: 2 }}>
+          <span className="ajuste-titulo">{titulo}</span>
+          {resumo && <span className="ajuste-resumo">{resumo}</span>}
+        </span>
+        <span className="ajuste-seta" aria-hidden="true">{on ? '▾' : '▸'}</span>
+      </button>
+      {on && <div className="ajuste-corpo">{children}</div>}
+    </section>
+  );
+}
+
 // Ajustes › Rotina › Água: recipiente, meta e meta calculada.
-export function AjustesAgua() {
+export function AjustesAgua({ aberto, abrir }: { aberto?: string | null; abrir?: (id: string | null) => void }) {
   const { settings, saveSettings } = useTempus();
   const { prefs, salvarAgua } = usePrefs();
   const [peso, setPeso] = useState(prefs.agua.peso ? String(prefs.agua.peso) : '');
@@ -19,16 +35,20 @@ export function AjustesAgua() {
   const copo = settings.agua_copo_ml;
   const salvarMeta = (m: number) => saveSettings({ agua_meta_ml: m, water_every_min: m ? intervaloAgua(m, Math.min(copo, 250)) : 0 });
   const sugerida = metaSugerida({ ...prefs.agua, peso: Number(peso) || 0 });
-  return (
-    <section className="card col">
-      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">Escolha onde você bebe (copo ou garrafa) e a meta do dia. O Dito avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
-      <b>Onde você bebe</b>
-      <div className="segmentos recipientes">
-        {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => saveSettings({ agua_copo_ml: x.ml })}><Ic e={x.icone} /> {x.nome}</button>)}
+  const conteudo = (
+    <>
+      <div className="row" style={{ gap: 8 }}><span className="small muted grow">Escolha onde você bebe e a meta do dia.</span><Help label="Como funciona a meta de água?">O Dito avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
+      <div className="ajuste-item">
+        <b>Onde você bebe</b>
+        <div className="segmentos recipientes">
+          {RECIPIENTES.map((x) => <button key={x.ml} type="button" className={copo === x.ml ? 'on' : ''} onClick={() => saveSettings({ agua_copo_ml: x.ml })}><Ic e={x.icone} /> {x.nome}</button>)}
+        </div>
       </div>
-      <b>Meta do dia</b>
-      <div className="segmentos">
-        {[0, 1500, 2000, 2500, 3000, 3500, 4000].map((m) => <button key={m} type="button" className={meta === m ? 'on' : ''} onClick={() => salvarMeta(m)}>{m ? litros(m) : 'Desligada'}</button>)}
+      <div className="ajuste-item">
+        <b>Meta do dia</b>
+        <div className="segmentos">
+          {[0, 1500, 2000, 2500, 3000, 3500, 4000].map((m) => <button key={m} type="button" className={meta === m ? 'on' : ''} onClick={() => salvarMeta(m)}>{m ? litros(m) : 'Desligada'}</button>)}
+        </div>
       </div>
       <div className="col soft" style={{ gap: 8, borderRadius: 14, padding: '12px 14px' }}>
         <b><Ic e="✨" /> Meta calculada para você</b>
@@ -41,8 +61,12 @@ export function AjustesAgua() {
         {sugerida > 0 && <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { salvarAgua({ peso: Number(peso) || 0 }); salvarMeta(sugerida); toast(`Meta ajustada para ${litros(sugerida)}`); }}>Usar {litros(sugerida)} como meta</button>}
       </div>
       <div className="small muted">{meta ? `Aviso a cada ${settings.water_every_min} min, das 8h às 22h, dizendo se você está no ritmo.` : 'Lembretes de água desligados.'}</div>
-    </section>
+    </>
   );
+  if (abrir && aberto !== undefined) {
+    return <Bloco id="agua" aberto={aberto} abrir={abrir} titulo={<span className="row" style={{ gap: 8 }}><Ic e="💧" /> Água</span>} resumo={meta ? `Meta ${litros(meta)} · a cada ${settings.water_every_min} min` : 'Desligada'}>{conteudo}</Bloco>;
+  }
+  return <section className="card col"><h2 className="h2"><Ic e="💧" /> Água</h2>{conteudo}</section>;
 }
 
 type Grupo = { titulo: string; cor: string; itens: { k: keyof NotifPrefs; nome: string; desc: string; hora?: keyof NotifPrefs }[] };
@@ -90,9 +114,10 @@ function Interruptor({ on, mudar, nome, desc, children }: { on: boolean; mudar: 
   );
 }
 
-// Ajustes › Notificações: como os avisos aparecem e o que você quer receber.
+// Ajustes › Avisos: como os avisos aparecem e o que você quer receber.
 export function AjustesAvisos() {
   const { prefs, salvarNotif } = usePrefs();
+  const [aberto, setAberto] = useState<string | null>(null);
   const n = prefs.notif;
   const mac = isDesktop();
   const salvar = (p: Partial<NotifPrefs>) => { salvarNotif(p); if (mac) sincronizarAlerta(p.som ?? n.som, p.pular ?? n.pular); };
@@ -100,16 +125,18 @@ export function AjustesAvisos() {
   return (
     <>
       <section className="card col notif-destaque">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Como os avisos chamam sua atenção</h2><Help label="Onde vale cada opção?">Os sons exclusivos do Dito tocam sempre que o app estiver aberto (site, Mac ou iPhone) e ao testar aqui. Com o app fechado, o aparelho usa o som padrão do sistema. "Ficar na tela" vale no Mac e no navegador.</Help></div>
-        <b className="small">Som do aviso</b>
-        <div className="notif-sons" role="radiogroup" aria-label="Som do aviso">
-          {SONS.map(([id, nome]) => (
-            <button key={id} type="button" role="radio" aria-checked={n.som === id} className={n.som === id ? 'on' : ''} onClick={() => { salvar({ som: id }); ouvir(id); }}>
-              <Ic e={id === 'nenhum' ? '🔇' : '🔈'} /> {nome}
-            </button>
-          ))}
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Som e destaque do aviso</h2><Help label="Onde vale cada opção?">Os sons exclusivos do Dito tocam sempre que o app estiver aberto (site, Mac ou iPhone) e ao testar aqui. Com o app fechado, o aparelho usa o som padrão do sistema. "Ficar na tela" vale no Mac e no navegador.</Help></div>
+        <div className="ajuste-item">
+          <b className="small">Som do aviso</b>
+          <div className="notif-sons" role="radiogroup" aria-label="Som do aviso">
+            {SONS.map(([id, nome]) => (
+              <button key={id} type="button" role="radio" aria-checked={n.som === id} className={n.som === id ? 'on' : ''} onClick={() => { salvar({ som: id }); ouvir(id); }}>
+                <Ic e={id === 'nenhum' ? '🔇' : '🔈'} /> {nome}
+              </button>
+            ))}
+          </div>
+          <span className="small muted">Toque para ouvir e escolher.</span>
         </div>
-        <span className="small muted">Toque para ouvir e escolher. São sons suaves, mas que chamam atenção.</span>
         <Interruptor on={n.fixa} mudar={(v) => salvar({ fixa: v })} nome="Ficar na tela até eu tocar" desc="O aviso não some sozinho do canto da tela." />
         <Interruptor on={n.pular} mudar={(v) => salvar({ pular: v })} nome="Ícone do Dito pulando no Mac" desc="O ícone no Dock pula até você abrir o aviso." />
         <details className="notif-guia">
@@ -122,14 +149,12 @@ export function AjustesAvisos() {
         </details>
       </section>
 
-      <div className="notif-grupos">
+      <div className="col" style={{ gap: 10 }}>
         {GRUPOS.map((g) => {
           const ligados = g.itens.filter((it) => n[it.k]).length;
           return (
-            <section key={g.titulo} className="card col notif-grupo" style={{ '--gc': g.cor } as React.CSSProperties}>
-              <div className="row notif-grupo-topo">
-                <b className="grow">{comIcone(g.titulo)}</b>
-                <span className="small muted">{ligados} de {g.itens.length}</span>
+            <Bloco key={g.titulo} id={g.titulo} aberto={aberto} abrir={setAberto} titulo={comIcone(g.titulo)} resumo={`${ligados} de ${g.itens.length} ligados`}>
+              <div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button type="button" className="btn link" onClick={() => salvar(Object.fromEntries(g.itens.map((it) => [it.k, ligados < g.itens.length])) as Partial<NotifPrefs>)}>{ligados < g.itens.length ? 'Ligar todos' : 'Desligar todos'}</button>
               </div>
               {g.itens.map((it) => (
@@ -138,15 +163,14 @@ export function AjustesAvisos() {
                   {it.hora && n[it.k] && <HoraPicker value={String(n[it.hora])} limpar={false} onChange={(v) => salvar({ [it.hora as string]: v } as Partial<NotifPrefs>)} />}
                 </Interruptor>
               ))}
-            </section>
+            </Bloco>
           );
         })}
-        <section className="card col notif-grupo" style={{ '--gc': '#8A93A6' } as React.CSSProperties}>
-          <div className="row notif-grupo-topo"><b className="grow"><Ic e="🌙" /> Horário de silêncio</b></div>
+        <Bloco id="silencio" aberto={aberto} abrir={setAberto} titulo={<span className="row" style={{ gap: 8 }}><Ic e="🌙" /> Horário de silêncio</span>} resumo={n.silencio ? `Das ${n.silencio_de} às ${n.silencio_ate}` : 'Desligado'}>
           <Interruptor on={n.silencio} mudar={(v) => salvar({ silencio: v })} nome="Não me avisar à noite" desc="Só remédio passa.">
             {n.silencio && <span className="row" style={{ gap: 6 }}>das <HoraPicker value={n.silencio_de} limpar={false} onChange={(v) => salvar({ silencio_de: v })} /> às <HoraPicker value={n.silencio_ate} limpar={false} onChange={(v) => salvar({ silencio_ate: v })} /></span>}
           </Interruptor>
-        </section>
+        </Bloco>
       </div>
     </>
   );

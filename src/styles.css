@@ -1160,3 +1160,18 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
 .mini-contagem.urgente, .mini-contagem.agora { border-color: #C8664C; }
 .mini-contagem.urgente .mini-relogio, .mini-contagem.agora .mini-relogio { color: #C8664C; }
 .mini-contagem.urgente .contagem-barra > span, .mini-contagem.agora .contagem-barra > span { background: #C8664C; }
+
+/* Ajustes organizados (blocos recolhíveis, 1 aberto por vez, respiro entre itens) */
+.ajuste-bloco { background: var(--card); border-radius: 20px; overflow: hidden; }
+.ajuste-cabeca { width: 100%; background: none; border: 0; padding: 18px 22px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ajuste-cabeca:hover { background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.ajuste-titulo { font-size: 17px; font-weight: 800; line-height: 1.3; }
+.ajuste-resumo { font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.ajuste-seta { font-size: 15px; color: var(--muted); flex-shrink: 0; }
+.ajuste-corpo { padding: 4px 22px 22px; display: flex; flex-direction: column; gap: 16px; border-top: 1px solid var(--line); padding-top: 18px; }
+.ajuste-item { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ajuste-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.leitura-previa { background: var(--soft); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); }
+.modo-calmo-card { background: var(--soft); border-radius: 20px; padding: 16px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid var(--line); }
+.conta-rodape { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+
