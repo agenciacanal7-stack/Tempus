@@ -19,9 +19,24 @@ export function faltam(dia: string): number {
 export const doDia = (lista: Aniversario[], data: string) => lista.filter((a) => a.dia === data.slice(5));
 export const diaDeData = (data: string) => data.slice(5, 10);
 
-export async function salvarAniversario(nome: string, dia: string): Promise<void> {
+export async function salvarAniversario(nome: string, dia: string, extra?: Record<string, unknown>): Promise<void> {
   let gcal: string | null = null;
   try { gcal = await criarAniversarioGoogle(nome, ymd(proximo(dia))); } catch { /* sem Google: fica só no Dito */ }
-  const { error } = await supabase.from('itens').insert({ tipo: 'aniversario', dados: { nome, dia, gcal } });
+  const { error } = await supabase.from('itens').insert({ tipo: 'aniversario', dados: { nome, dia, gcal, ...extra } });
   if (error) throw error;
+}
+
+export async function sincronizarMeuAniversario(nome: string, nascimento: string): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nascimento)) return;
+  const dia = diaDeData(nascimento);
+  const titulo = nome ? `Meu aniversário (${nome})` : 'Meu aniversário';
+  const { data } = await supabase.from('itens').select('id,dados').eq('tipo', 'aniversario');
+  const meu = (data || []).find((x) => (x.dados as { meu?: boolean })?.meu);
+  if (!meu) {
+    await salvarAniversario(titulo, dia, { meu: true });
+    return;
+  }
+  const atual = meu.dados as Aniversario & { meu?: boolean };
+  if (atual.dia === dia && atual.nome === titulo) return;
+  await supabase.from('itens').update({ dados: { ...atual, nome: titulo, dia, meu: true } }).eq('id', meu.id);
 }

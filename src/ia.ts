@@ -63,7 +63,9 @@ export function useAssistente() {
     const passou = events.filter((e) => e.date === d0 && (!e.time || e.time <= agoraHM)).map((e) => `${e.time || 'dia todo'} ${e.title}`);
     const vem = events.filter((e) => e.date === d0 && e.time && e.time > agoraHM).map((e) => `${e.time} ${e.title}`);
     const pts = xpEvents.filter((e) => new Date(e.created_at).toDateString() === new Date().toDateString()).map((e) => `${new Date(e.created_at).toTimeString().slice(0, 5)} ${e.reason} (+${e.points})`);
-    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}`;
+    const nasc = (settings.prefs as { perfil?: { nascimento?: string } } | null)?.perfil?.nascimento;
+    const niverTxt = nasc && /^\d{4}-\d{2}-\d{2}$/.test(nasc) ? `\nANIVERSÁRIO DA PESSOA: ${nasc.slice(8, 10)}/${nasc.slice(5, 7)} (nascimento: ${nasc}).` : '';
+    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}${niverTxt}`;
   };
   return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
     const r = await fetch('/api/assistente', {

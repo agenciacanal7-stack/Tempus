@@ -9,6 +9,7 @@ import { useTempus } from '../store';
 import { PALETTES, THEME_NAMES, TEMAS_LOJA, type Mode, type ThemeId } from '../themes';
 import { useItens } from '../itens';
 import { DIAS_SEMANA, nomeDias } from '../cuidados';
+import { sincronizarMeuAniversario } from '../aniversarios';
 import { litros } from '../agua';
 import { usePrefs } from '../prefs';
 import { Help } from '../components/Help';
@@ -155,9 +156,11 @@ export function Ajustes() {
               </label>
             </div>
             <button type="button" className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => {
-              setName(nm.trim());
+              const apelido = nm.trim();
+              setName(apelido);
               salvarPerfil({ nomeCompleto: nomeCompleto.trim(), nascimento });
-              toast('Dados salvos');
+              if (nascimento) sincronizarMeuAniversario(apelido, nascimento).catch(() => {});
+              toast(nascimento ? 'Dados salvos e aniversário na Agenda' : 'Dados salvos');
             }}>Salvar dados</button>
           </section>
 
