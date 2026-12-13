@@ -27,8 +27,7 @@ html .slogan-loop .slogan-palavra.slogan-longo { animation-name: ditoSloganLongo
 @keyframes ditoSloganLongo {
   0% { opacity: 0; transform: translateY(4px); }
   2% { opacity: 1; transform: translateY(0); }
-  98% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 .nav { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; font-weight: 600; color: var(--muted); background: none; border: 0; text-align: left; width: 100%; font-size: 16px; }
 .nav.on { background: var(--soft); color: var(--text); font-weight: 800; }
