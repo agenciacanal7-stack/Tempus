@@ -187,9 +187,41 @@ export function Ajustes() {
           </div>
 
           <div className="ajuste-grade">
-            <CardGrade icone="🎨" titulo="Aparência" resumo={`${THEME_NAMES[settings.theme].split(' (')[0]} · ${settings.auto_mode ? 'Automático' : modoAtual === 'claro' ? 'Claro' : 'Escuro'}`} onClick={() => setSub('aparencia')} />
-            <CardGrade icone="📖" titulo="Leitura" resumo={`${fonteAtual.nome} · ${tamNome}`} onClick={() => setSub('leitura')} />
-            <CardGrade icone="✨" titulo="Ícones e botões" resumo={`Ícone ${corNome} · ${sloganAnimado ? 'Slogan animado' : 'Slogan fixo'}`} onClick={() => setSub('icones')} />
+            <CardGrade
+              icone="🎨"
+              titulo="Aparência"
+              resumo={`${THEME_NAMES[settings.theme].split(' (')[0]} · ${settings.auto_mode ? 'Automático' : modoAtual === 'claro' ? 'Claro' : 'Escuro'}`}
+              previa={(() => {
+                const p = PALETTES[settings.theme][modoAtual];
+                return (
+                  <span style={{ display: 'flex', gap: 5, marginTop: 4 }}>
+                    {[p.primary, p.accent, p.soft, p.card].map((c, i) => (
+                      <i key={i} style={{ width: 14, height: 14, borderRadius: 99, background: c, border: `1px solid ${p.line}` }} />
+                    ))}
+                  </span>
+                );
+              })()}
+              onClick={() => setSub('aparencia')}
+            />
+            <CardGrade
+              icone="📖"
+              titulo="Leitura"
+              resumo={`${fonteAtual.nome} · ${tamNome}`}
+              resumoStyle={{ fontFamily: fonteAtual.css }}
+              onClick={() => setSub('leitura')}
+            />
+            <CardGrade
+              icone="✨"
+              titulo="Ícones e botões"
+              resumo={`Ícone ${corNome} · ${sloganAnimado ? 'Slogan animado' : 'Slogan fixo'}`}
+              previa={
+                <span className="row" style={{ gap: 6, marginTop: 4 }}>
+                  <img src={`/icones/${corIcone}.png`} alt="" width={20} height={20} style={{ borderRadius: 5, border: '1px solid var(--line)' }} />
+                  <span className="small muted">{ESTILOS_ICONE.find(([id]) => id === icones)?.[1]}</span>
+                </span>
+              }
+              onClick={() => setSub('icones')}
+            />
             <CardGrade icone="🔔" titulo="Sons ao concluir" resumo={settings.sounds ? somNome : 'Desligado'} onClick={() => setSub('sons')} />
             <CardGrade icone="🧭" titulo="Menu e início" resumo={`${nav.favoritos.length} telas no menu principal`} onClick={() => setSub('menu')} />
           </div>

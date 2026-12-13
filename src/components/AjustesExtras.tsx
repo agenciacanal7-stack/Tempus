@@ -10,13 +10,14 @@ import { HoraPicker } from './HoraPicker';
 import { Help } from './Help';
 import { toast } from './Toast';
 
-export function CardGrade({ icone, titulo, resumo, onClick }: { icone: string; titulo: string; resumo: string; onClick: () => void }) {
+export function CardGrade({ icone, titulo, resumo, resumoStyle, previa, onClick }: { icone: string; titulo: string; resumo: string; resumoStyle?: React.CSSProperties; previa?: ReactNode; onClick: () => void }) {
   return (
     <button type="button" className="ajuste-card" onClick={onClick}>
       <span className="ajuste-card-ic"><Ic e={icone} size={20} /></span>
       <span className="grow col" style={{ gap: 2 }}>
         <span className="ajuste-titulo">{titulo}</span>
-        <span className="ajuste-resumo">{resumo}</span>
+        <span className="ajuste-resumo" style={resumoStyle}>{resumo}</span>
+        {previa}
       </span>
       <span className="ajuste-seta" aria-hidden="true">▸</span>
     </button>
