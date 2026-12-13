@@ -18,7 +18,7 @@ export function IntroDito() {
     const t3 = setTimeout(() => setPalavras(2), 2700);
     const t4 = setTimeout(() => setPalavras(3), 3500);
     const t5 = setTimeout(() => setFase('saindo'), 5400);
-    const t6 = setTimeout(() => setFase('fim'), 6000);
+    const t6 = setTimeout(() => setFase('fim'), 6100);
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4); clearTimeout(t5); clearTimeout(t6); };
   }, []);
 

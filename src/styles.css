@@ -1182,8 +1182,8 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
 .ajuste-voltar:hover { opacity: .88; }
 
 /* Introdução animada ao abrir o Dito */
-.intro-dito { position: fixed; inset: 0; z-index: 9999; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; transition: opacity .6s ease; }
-.intro-dito.saindo { opacity: 0; pointer-events: none; }
+.intro-dito { position: fixed; inset: 0; z-index: 9999; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; transition: transform .65s cubic-bezier(0.22, 1, 0.36, 1) !important; }
+.intro-dito.saindo { transform: translateY(-100%); pointer-events: none; }
 .intro-frase { font-size: clamp(28px, 6vw, 42px); font-weight: 800; letter-spacing: -0.02em; color: var(--text); animation: introFrase 1.3s ease both !important; }
 @keyframes introFrase {
   0% { opacity: 0; transform: translateY(10px) scale(0.98); }
