@@ -10,7 +10,8 @@ export type NotifPrefs = {
   som: string; fixa: boolean; pular: boolean;
 };
 export type AguaPrefs = { peso: number; treino: boolean; calor: boolean };
-export type Prefs = { notif: NotifPrefs; agua: AguaPrefs };
+export type PerfilPrefs = { nomeCompleto: string; nascimento: string };
+export type Prefs = { notif: NotifPrefs; agua: AguaPrefs; perfil: PerfilPrefs };
 
 export const NOTIF_PADRAO: NotifPrefs = {
   tarefa_antes: true, antecedencia: 10, tarefa_agora: true,
@@ -21,10 +22,11 @@ export const NOTIF_PADRAO: NotifPrefs = {
   som: 'dito-01', fixa: true, pular: true,
 };
 export const AGUA_PADRAO: AguaPrefs = { peso: 0, treino: false, calor: false };
+export const PERFIL_PADRAO: PerfilPrefs = { nomeCompleto: '', nascimento: '' };
 
 export function lerPrefs(p: unknown): Prefs {
   const x = (p && typeof p === 'object' ? p : {}) as Partial<Prefs>;
-  return { notif: { ...NOTIF_PADRAO, ...(x.notif || {}) }, agua: { ...AGUA_PADRAO, ...(x.agua || {}) } };
+  return { notif: { ...NOTIF_PADRAO, ...(x.notif || {}) }, agua: { ...AGUA_PADRAO, ...(x.agua || {}) }, perfil: { ...PERFIL_PADRAO, ...(x.perfil || {}) } };
 }
 
 export function usePrefs() {
@@ -32,7 +34,8 @@ export function usePrefs() {
   const prefs = lerPrefs(settings.prefs);
   const salvarNotif = (patch: Partial<NotifPrefs>) => saveSettings({ prefs: { ...prefs, notif: { ...prefs.notif, ...patch } } });
   const salvarAgua = (patch: Partial<AguaPrefs>) => saveSettings({ prefs: { ...prefs, agua: { ...prefs.agua, ...patch } } });
-  return { prefs, salvarNotif, salvarAgua };
+  const salvarPerfil = (patch: Partial<PerfilPrefs>) => saveSettings({ prefs: { ...prefs, perfil: { ...prefs.perfil, ...patch } } });
+  return { prefs, salvarNotif, salvarAgua, salvarPerfil };
 }
 
 // Para quem não tem o contexto (ex.: notify): lê do cache local.

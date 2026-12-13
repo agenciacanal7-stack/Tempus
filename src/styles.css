@@ -1173,4 +1173,11 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
 .leitura-previa { background: var(--soft); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); }
 .modo-calmo-card { background: var(--soft); border-radius: 20px; padding: 16px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid var(--line); }
 .conta-rodape { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.ajuste-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 600px) { .ajuste-grade { grid-template-columns: 1fr; } }
+.ajuste-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; align-items: center; gap: 14px; text-align: left; transition: transform .12s ease, border-color .15s ease; }
+.ajuste-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+.ajuste-card-ic { width: 42px; height: 42px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--soft); color: var(--primary); }
+.ajuste-voltar { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; background: var(--soft); color: var(--text); border: 0; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 700; }
+.ajuste-voltar:hover { opacity: .88; }
 
