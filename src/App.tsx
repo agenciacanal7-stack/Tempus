@@ -7,6 +7,7 @@ import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
 import { useEffect, useState } from 'react';
 import { SloganAnimado } from './components/SloganAnimado';
+import { IntroDito } from './components/IntroDito';
 import { useTempus, openTasks } from './store';
 import { Icon } from './components/Icon';
 import { Dump } from './components/Dump';
@@ -271,6 +272,7 @@ export function App() {
       <Confetti />
       <NovoNivel />
       <Toaster />
+      <IntroDito />
     </div>
   );
 }

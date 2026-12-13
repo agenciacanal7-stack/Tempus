@@ -1181,3 +1181,24 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
 .ajuste-voltar { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; background: var(--soft); color: var(--text); border: 0; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 700; }
 .ajuste-voltar:hover { opacity: .88; }
 
+/* Introdução animada ao abrir o Dito */
+.intro-dito { position: fixed; inset: 0; z-index: 9999; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; transition: opacity .45s ease; }
+.intro-dito.saindo { opacity: 0; pointer-events: none; }
+.intro-frase { font-size: clamp(28px, 6vw, 42px); font-weight: 800; letter-spacing: -0.02em; color: var(--text); animation: introFrase 1.25s ease both !important; }
+@keyframes introFrase {
+  0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+  22% { opacity: 1; transform: translateY(0) scale(1); }
+  78% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-6px) scale(0.99); }
+}
+.intro-marca { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: introMarca .45s ease both !important; }
+@keyframes introMarca {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.intro-logo { height: 52px; width: auto; }
+.intro-palavras { display: flex; gap: 8px; font-size: 17px; font-weight: 700; color: var(--muted); }
+.intro-palavras span { opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .35s ease !important; }
+.intro-palavras span.on { opacity: 1; transform: translateY(0); }
+.intro-pular { position: fixed; bottom: 28px; right: 24px; background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; }
+
