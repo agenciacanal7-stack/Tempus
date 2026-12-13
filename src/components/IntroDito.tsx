@@ -13,12 +13,12 @@ export function IntroDito() {
 
   useEffect(() => {
     if (fase === 'fim') return;
-    const t1 = setTimeout(() => setFase('logo'), 1250);
-    const t2 = setTimeout(() => setPalavras(1), 1550);
-    const t3 = setTimeout(() => setPalavras(2), 2050);
-    const t4 = setTimeout(() => setPalavras(3), 2550);
-    const t5 = setTimeout(() => setFase('saindo'), 3350);
-    const t6 = setTimeout(() => setFase('fim'), 3800);
+    const t1 = setTimeout(() => setFase('logo'), 1300);
+    const t2 = setTimeout(() => setPalavras(1), 1900);
+    const t3 = setTimeout(() => setPalavras(2), 2700);
+    const t4 = setTimeout(() => setPalavras(3), 3500);
+    const t5 = setTimeout(() => setFase('saindo'), 5400);
+    const t6 = setTimeout(() => setFase('fim'), 6000);
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4); clearTimeout(t5); clearTimeout(t6); };
   }, []);
 
