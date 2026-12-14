@@ -29,6 +29,7 @@ import { abrirTour } from '../components/Tour';
 import { HorariosPicker } from '../components/HoraPicker';
 import { AjustesAgua, AjustesAvisosPainel, CardGrade, GRUPOS_AVISOS } from '../components/AjustesExtras';
 import { abrirCheckIn } from '../components/CheckIn';
+import { PainelAtualizacaoApp } from '../components/AtualizacaoApp';
 
 const ABAS = [
   ['perfil', 'Meu perfil', 'Seus dados pessoais no Dito.'],
@@ -520,6 +521,8 @@ export function Ajustes() {
           {sub === 'outras-ias' && <IAs />}
         </div>
       )}
+
+      <PainelAtualizacaoApp />
 
       <div className="conta-rodape">
         <div className="row" style={{ justifyContent: 'space-between' }}>

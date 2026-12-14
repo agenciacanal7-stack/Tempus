@@ -141,3 +141,58 @@ export function janelaContagem(c: Destaque | null) {
   if (!c || localStorage.getItem('tempus.mini.fechada') === chave) { fecharJanelaContagem(); return; }
   call('janela_contagem', { abrir: true }).catch(() => {});
 }
+
+// ===== Atualização automática do app de Mac (nativo na 1.3.0+; fallback de download na <= 1.2.8) =====
+export type InfoAtualizacao = { atual: string; nova: string | null; instalando: boolean; dmgUrl?: string | null };
+
+async function checarMacLegado(): Promise<InfoAtualizacao | null> {
+  const cmp = (a: string, b: string) => {
+    const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    return 0;
+  };
+  try {
+    const r = await fetch('https://api.github.com/repos/agenciacanal7-stack/Tempus/releases?per_page=15', { cache: 'no-store' });
+    if (!r.ok) return { atual: '1.2.8', nova: null, instalando: false };
+    const lista = (await r.json()) as { tag_name?: string; draft?: boolean; assets?: { name?: string; browser_download_url?: string }[] }[];
+    for (const rel of lista) {
+      if (rel.draft || !rel.tag_name?.startsWith('mac-v')) continue;
+      const v = rel.tag_name.slice(5);
+      const dmg = (rel.assets || []).find((a) => a.name?.endsWith('.dmg') && a.browser_download_url);
+      if (dmg?.browser_download_url && cmp(v, '1.2.8') > 0) {
+        return { atual: '1.2.8', nova: v, instalando: false, dmgUrl: dmg.browser_download_url };
+      }
+    }
+  } catch { /* sem rede */ }
+  return { atual: '1.2.8', nova: null, instalando: false };
+}
+
+export async function lerInfoAtualizacao(): Promise<InfoAtualizacao | null> {
+  if (!isDesktop()) return null;
+  try {
+    const r = await call<InfoAtualizacao>('info_atualizacao');
+    if (r?.atual) return r;
+  } catch { /* Mac <= 1.2.8 */ }
+  return checarMacLegado();
+}
+
+export async function checarAtualizacao(): Promise<InfoAtualizacao | null> {
+  if (!isDesktop()) return null;
+  try {
+    return await call<InfoAtualizacao>('checar_atualizacao');
+  } catch {
+    return checarMacLegado();
+  }
+}
+
+export function instalarAtualizacao(): Promise<unknown> { return call('instalar_atualizacao'); }
+
+export function ouvirDesktop<P>(evento: string, cb: (p: P) => void) {
+  const t = T();
+  if (!t) return () => {};
+  let off: (() => void) | null = null;
+  let vivo = true;
+  t.event.listen(evento, (e) => cb(e.payload as P)).then((f) => { if (vivo) off = f; else f(); });
+  return () => { vivo = false; if (off) off(); };
+}

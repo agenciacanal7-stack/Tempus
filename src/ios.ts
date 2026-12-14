@@ -205,3 +205,82 @@ export function contagemAoVivoIOS(tasks: Task[], alertas: ItemSalvo<AlertaTarefa
   if (!melhor) { P('parar').catch(() => {}); return; }
   P('iniciar', { taskId: melhor.t.id, titulo: melhor.t.title, hora: (melhor.t.due_time || '09:00').slice(0, 5), inicio: melhor.inicio, fim: melhor.fim }).catch(() => { ultimaAoVivo = ''; });
 }
+
+// ===== Verificador de atualizações do app de iPhone (GitHub Releases + AltStore) =====
+export type InfoAtualizacaoIOS = { atual: string; nova: string | null; url: string | null };
+
+export function compararVersao(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const da = pa[i] || 0, db = pb[i] || 0;
+    if (da !== db) return da - db;
+  }
+  return 0;
+}
+
+export async function versaoIOS(): Promise<string> {
+  if (!isIOSApp()) return '';
+  try {
+    const r = await C()!.nativePromise<{ versao?: string }>('ContagemAoVivo', 'versao');
+    return r?.versao || '1.0.7';
+  } catch {
+    return '1.0.7';
+  }
+}
+
+type ReleaseGH = { tag_name?: string; draft?: boolean; assets?: { name?: string; browser_download_url?: string }[] };
+
+export async function checarAtualizacaoIOS(notificar = false): Promise<InfoAtualizacaoIOS | null> {
+  if (!isIOSApp()) return null;
+  const atual = await versaoIOS();
+  const r = await fetch('https://api.github.com/repos/agenciacanal7-stack/Tempus/releases?per_page=15', { cache: 'no-store' });
+  if (!r.ok) throw new Error('Sem conexão com o servidor de atualizações.');
+  const lista = (await r.json()) as ReleaseGH[];
+  let melhorV: string | null = null;
+  let melhorUrl: string | null = null;
+  for (const rel of lista) {
+    if (rel.draft || !rel.tag_name?.startsWith('ios-v')) continue;
+    const v = rel.tag_name.slice(5);
+    const ipa = (rel.assets || []).find((a) => a.name?.endsWith('.ipa') && a.browser_download_url);
+    if (!ipa?.browser_download_url) continue;
+    if (!melhorV || compararVersao(v, melhorV) > 0) {
+      melhorV = v;
+      melhorUrl = ipa.browser_download_url;
+    }
+  }
+  if (melhorV && compararVersao(melhorV, atual) > 0) {
+    if (notificar && localStorage.getItem('tempus.ios.upd.avisado') !== melhorV) {
+      localStorage.setItem('tempus.ios.upd.avisado', melhorV);
+      iosNotify('Atualização disponível', `Dito ${melhorV} está pronto para instalar no iPhone.`);
+    }
+    return { atual, nova: melhorV, url: melhorUrl };
+  }
+  return { atual, nova: null, url: null };
+}
+
+export async function abrirUrlExternaIOS(url: string): Promise<boolean> {
+  if (isIOSApp()) {
+    try {
+      const r = await C()!.nativePromise<{ ok?: boolean }>('ContagemAoVivo', 'abrirExterno', { url });
+      if (r?.ok) return true;
+    } catch { /* fallback abaixo */ }
+  }
+  window.open(url, '_blank');
+  return true;
+}
+
+export async function instalarPeloAltStore(ipaUrl: string): Promise<'altstore' | 'download'> {
+  const altUrl = `altstore://install?url=${encodeURIComponent(ipaUrl)}`;
+  if (isIOSApp()) {
+    try {
+      const r = await C()!.nativePromise<{ ok?: boolean }>('ContagemAoVivo', 'abrirExterno', { url: altUrl });
+      if (r?.ok) return 'altstore';
+    } catch {
+      window.location.href = altUrl;
+      return 'altstore';
+    }
+  }
+  await abrirUrlExternaIOS(ipaUrl);
+  return 'download';
+}

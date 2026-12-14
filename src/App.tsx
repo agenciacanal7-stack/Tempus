@@ -43,6 +43,7 @@ import { isIOSApp, agendarIOS, permissaoIOS, contagemAoVivoIOS } from './ios';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 import { ContagemTarefa } from './components/ContagemTarefa';
+import { AtualizacaoApp } from './components/AtualizacaoApp';
 import { RemedioFaixa } from './components/Cuidados';
 import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes, destaque } from './alertas';
 
@@ -269,6 +270,7 @@ export function App() {
         <Ansiedade />
         <Tour go={go} />
       </Protecao>
+      <AtualizacaoApp />
       <Confetti />
       <NovoNivel />
       <Toaster />

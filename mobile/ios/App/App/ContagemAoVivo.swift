@@ -15,7 +15,25 @@ public class ContagemAoVivoPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "parar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disponivel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "trocarIcone", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "versao", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "abrirExterno", returnType: CAPPluginReturnPromise),
     ]
+
+    @objc func versao(_ call: CAPPluginCall) {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        call.resolve(["versao": v, "build": b])
+    }
+
+    @objc func abrirExterno(_ call: CAPPluginCall) {
+        let s = call.getString("url") ?? ""
+        DispatchQueue.main.async {
+            guard let u = URL(string: s) else { call.resolve(["ok": false]); return }
+            UIApplication.shared.open(u, options: [:]) { ok in
+                call.resolve(["ok": ok])
+            }
+        }
+    }
 
     @objc func trocarIcone(_ call: CAPPluginCall) {
         let nome = call.getString("nome")

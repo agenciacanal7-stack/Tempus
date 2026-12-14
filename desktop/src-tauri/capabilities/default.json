@@ -27,6 +27,9 @@
     "allow-save-session",
     "allow-load-session",
     "allow-janela-contagem",
+    "allow-info-atualizacao",
+    "allow-checar-atualizacao",
+    "allow-instalar-atualizacao",
     "core:window:allow-start-dragging"
   ]
 }

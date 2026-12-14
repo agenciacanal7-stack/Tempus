@@ -9,6 +9,7 @@ use tauri::{
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_updater::UpdaterExt;
 use std::{fs, path::PathBuf, sync::Mutex, thread, time::Duration};
 
 const SITE: &str = "https://tempus-mu-three.vercel.app";
@@ -208,6 +209,154 @@ fn janela_contagem(app: AppHandle, abrir: bool) {
     let _ = b.build();
 }
 
+// ===== Atualização automática do app de Mac =====
+// O site já se atualiza sozinho; isto cuida do pacote nativo (Dito.app).
+// Procura versão nova no GitHub, avisa no site e no menu da barra e instala com 1 clique.
+#[derive(Default)]
+struct Atualizacao {
+    versao: Option<String>,
+    instalando: bool,
+    reiniciando: bool,
+    item: Option<MenuItem<tauri::Wry>>,
+}
+struct Atualiza(Mutex<Atualizacao>);
+
+#[derive(Clone, serde::Serialize)]
+struct InfoAtualizacao {
+    atual: String,
+    nova: Option<String>,
+    instalando: bool,
+}
+
+fn info(app: &AppHandle) -> InfoAtualizacao {
+    let st = app.state::<Atualiza>();
+    let a = st.0.lock().unwrap();
+    InfoAtualizacao {
+        atual: app.package_info().version.to_string(),
+        nova: a.versao.clone(),
+        instalando: a.instalando,
+    }
+}
+
+fn texto_menu(app: &AppHandle, texto: &str) {
+    let item = app.state::<Atualiza>().0.lock().unwrap().item.clone();
+    if let Some(i) = item {
+        let _ = i.set_text(texto);
+    }
+}
+
+async fn procurar(app: &AppHandle) -> Result<Option<String>, String> {
+    let achou = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    let nova = achou.map(|u| u.version);
+    let antes = {
+        let st = app.state::<Atualiza>();
+        let mut a = st.0.lock().unwrap();
+        std::mem::replace(&mut a.versao, nova.clone())
+    };
+    match &nova {
+        Some(v) => {
+            texto_menu(app, &format!("⬇︎ Instalar atualização (v{v})"));
+            let _ = app.emit("atualizacao", info(app));
+            if antes.as_deref() != Some(v.as_str()) {
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title("Atualização disponível")
+                    .body(&format!("Dito {v} está pronto. Clique em Atualizar no app ou no menu da barra."))
+                    .show();
+            }
+        }
+        None => {
+            texto_menu(app, "Buscar atualizações");
+            let _ = app.emit("atualizacao", info(app));
+        }
+    }
+    Ok(nova)
+}
+
+async fn instalar(app: AppHandle) -> Result<(), String> {
+    {
+        let st = app.state::<Atualiza>();
+        let mut a = st.0.lock().unwrap();
+        if a.instalando {
+            return Ok(());
+        }
+        a.instalando = true;
+    }
+    texto_menu(&app, "Baixando atualização");
+    let _ = app.emit("atualizacao", info(&app));
+    let resultado = async {
+        let update = app
+            .updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Você já está na versão mais nova.".to_string())?;
+        let mut baixado: u64 = 0;
+        let app2 = app.clone();
+        update
+            .download_and_install(
+                move |pedaco, total| {
+                    baixado += pedaco as u64;
+                    if let Some(t) = total.filter(|t| *t > 0) {
+                        let pct = (baixado * 100 / t).min(100);
+                        let _ = app2.emit("atualizacao-progresso", pct);
+                    }
+                },
+                || {},
+            )
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
+    match resultado {
+        Ok(()) => {
+            texto_menu(&app, "Reiniciando o Dito");
+            app.state::<Atualiza>().0.lock().unwrap().reiniciando = true;
+            app.restart();
+        }
+        Err(e) => {
+            app.state::<Atualiza>().0.lock().unwrap().instalando = false;
+            let _ = procurar(&app).await;
+            let _ = app.emit("atualizacao", info(&app));
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command]
+fn info_atualizacao(app: AppHandle) -> InfoAtualizacao {
+    info(&app)
+}
+
+#[tauri::command]
+async fn checar_atualizacao(app: AppHandle) -> Result<InfoAtualizacao, String> {
+    procurar(&app).await?;
+    Ok(info(&app))
+}
+
+#[tauri::command]
+async fn instalar_atualizacao(app: AppHandle) -> Result<(), String> {
+    instalar(app).await
+}
+
+// Procura sozinho 20 s depois de abrir e depois a cada 3 horas.
+fn vigia_atualizacao(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            let _ = procurar(&app).await;
+            tokio::time::sleep(Duration::from_secs(3 * 60 * 60)).await;
+        }
+    });
+}
+
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -226,6 +375,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -236,10 +386,11 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session, janela_contagem])
+        .invoke_handler(tauri::generate_handler![info_atualizacao, checar_atualizacao, instalar_atualizacao, alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session, janela_contagem])
         .setup(|app| {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));
+            app.manage(Atualiza(Mutex::new(Atualizacao::default())));
             vigia(app.handle().clone());
             let abrir = MenuItem::with_id(app, "abrir", "Abrir Dito", true, None::<&str>)?;
             let nova = MenuItem::with_id(app, "nova", "Anotar algo  (⌘⇧Espaço)", true, None::<&str>)?;
@@ -248,8 +399,10 @@ pub fn run() {
             let travei = MenuItem::with_id(app, "agora", "Travei: me ajuda a começar", true, None::<&str>)?;
             let ansiedade = MenuItem::with_id(app, "ansiedade", "Estou com ansiedade", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
+            let atualizar = MenuItem::with_id(app, "atualizar", "Buscar atualizações", true, None::<&str>)?;
+            app.state::<Atualiza>().0.lock().unwrap().item = Some(atualizar.clone());
             let sair = MenuItem::with_id(app, "sair", "Sair do Dito", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&abrir, &nova, &foco, &hoje, &travei, &ansiedade, &sep, &sair])?;
+            let menu = Menu::with_items(app, &[&abrir, &nova, &foco, &hoje, &travei, &ansiedade, &sep, &atualizar, &sair])?;
 
             TrayIconBuilder::with_id("main")
                 .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
@@ -260,9 +413,29 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "sair" => app.exit(0),
                     "abrir" => show(app),
+                    "atualizar" => {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let tem = app.state::<Atualiza>().0.lock().unwrap().versao.is_some();
+                            if tem {
+                                let _ = instalar(app).await;
+                            } else {
+                                match procurar(&app).await {
+                                    Ok(None) => {
+                                        let v = app.package_info().version.to_string();
+                                        let _ = app.notification().builder().title("Dito está em dia").body(&format!("Você já está na versão mais nova ({v}).")).show();
+                                    }
+                                    Err(_) => texto_menu(&app, "Buscar atualizações (sem conexão)"),
+                                    _ => {}
+                                }
+                            }
+                        });
+                    }
                     other => action(app, other),
                 })
                 .build(app)?;
+
+            vigia_atualizacao(app.handle().clone());
 
             // Atalho global: ⌘⇧Espaço abre "Anotar algo" de qualquer lugar.
             let _ = app
@@ -291,8 +464,10 @@ pub fn run() {
 
     app.run(|app, event| {
         // ⌘Q só esconde: o Dito continua cuidando dos avisos. Para sair de vez, use "Sair do Dito" no menu.
+        // Exceção: quando o atualizador reinicia o app após instalar versão nova.
         if let tauri::RunEvent::ExitRequested { code, api, .. } = &event {
-            if code.is_none() {
+            let reiniciando = app.state::<Atualiza>().0.lock().unwrap().reiniciando;
+            if code.is_none() && !reiniciando {
                 api.prevent_exit();
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
