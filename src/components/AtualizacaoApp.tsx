@@ -310,8 +310,16 @@ export function PainelAtualizacaoApp() {
       if (desk) {
         const res = await checarAtualizacao();
         if (res) publicarMac(res);
-        if (res?.nova) toast(`Nova versão ${res.nova} disponível para instalar!`);
-        else toast(`Dito para Mac já está na versão mais nova${res?.atual ? ` (${res.atual})` : ''}.`);
+        if (res?.nova) {
+          if (!res.dmgUrl) {
+            setBuscando(false);
+            iniciarAtualizacaoMac(res, setPct);
+            return;
+          }
+          toast(`Nova versão ${res.nova} disponível para instalar!`);
+        } else {
+          toast(`Dito para Mac já está na versão mais nova${res?.atual ? ` (${res.atual})` : ''}.`);
+        }
         return;
       }
       if (ios) {

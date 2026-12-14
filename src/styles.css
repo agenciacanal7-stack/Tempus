@@ -1216,15 +1216,20 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
 .audio-dia.tarde { background: linear-gradient(120deg, #3D7FA6, #5EA59B); }
 
 /* Água rápida na tela Agora */
-.agua-agora { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-radius: 20px; }
-.agua-agora-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.agua-agora-titulo { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+.agua-agora { padding: 14px 16px; border-radius: 20px; }
+.agua-agora-corpo { display: flex; align-items: center; gap: 14px; }
+.agua-agora-garrafa-btn { all: unset; cursor: pointer; flex: none; display: grid; place-items: center; }
+.agua-agora-svg { width: 34px; height: 68px; display: block; }
+.agua-agora-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.agua-agora-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.agua-agora-titulo { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
 .agua-agora-titulo:hover b { text-decoration: underline; }
 .agua-agora-qtd { color: var(--muted); font-weight: 700; font-size: 14px; }
+.agua-agora-pct { font-size: 13px; font-weight: 800; color: #4A90C2; }
 .agua-agora-barra { height: 7px; }
 .agua-agora-barra i { background: #5CA4D6; }
-.agua-agora-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.agua-agora-btn { padding: 6px 12px; min-height: 34px; font-size: 13.5px; border-radius: 12px; }
+.agua-agora-acoes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.agua-agora-btn { padding: 5px 12px; min-height: 32px; font-size: 13px; border-radius: 999px; }
 
 /* 3 gradezinhas minimalistas de próxima agenda */
 .agora-proximas-bloco { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
