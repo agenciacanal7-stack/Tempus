@@ -87,9 +87,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
       </div>
 
-      <AguaAgora irCuidados={() => go('cuidados')} />
-
-      <section className="card col agora-heroi" aria-label={tx.agora}>
+      <div className="agora-principal-grid">
+        <section className="card col agora-heroi" aria-label={tx.agora}>
         <div className="row" style={{ gap: 8 }}>
           <div className="label grow">{tx.agora}</div>
           <button type="button" className="status-dia" onClick={abrirCheckIn} title={tx.fazerCheckin}>{comIcone(status || `☀️ ${tx.fazerCheckin}`)}</button>
@@ -128,7 +127,10 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
           fimDoDia ? <FimDoDia extra={caixa.length > 0 ? <button className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdiantar(true)}>Se quiser, adiantar algo da caixa de entrada ({caixa.length})</button> : null} />
           : <Vazio desenho="xicara" titulo={tx.nadaPendente} texto={tx.nadaPendenteSub} />
         )}
-      </section>
+        </section>
+
+        <AguaAgora irCuidados={() => go('cuidados')} />
+      </div>
 
       <div className="row" style={{ gap: 8 }}>
         <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}><Ic e="🆘" /> {tx.precisoAjuda} {socorro ? '▴' : '▾'}</button>
