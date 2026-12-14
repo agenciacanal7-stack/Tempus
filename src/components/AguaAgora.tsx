@@ -2,11 +2,13 @@ import { Ic } from './Ic';
 import { useCuidados } from '../cuidados';
 import { ehGarrafa, litros, recipiente, ritmoAgua } from '../agua';
 import { toast } from './Toast';
+import { useTx } from '../i18n';
 
 const NIVEIS = [[0.75, '¾'], [0.5, 'Metade'], [0.25, '¼'], [0, 'Acabou']] as const;
 
 // Lembrete rápido e marcação de água direto na tela Agora.
 export function AguaAgora({ irCuidados }: { irCuidados: () => void }) {
+  const { tx } = useTx();
   const { agua, meta, copo, beber, desbeber } = useCuidados();
   const r = recipiente(copo);
   const garrafa = ehGarrafa(copo);
@@ -33,16 +35,16 @@ export function AguaAgora({ irCuidados }: { irCuidados: () => void }) {
   };
 
   return (
-    <section className="card agua-agora" aria-label="Água de hoje">
+    <section className="card agua-agora" aria-label={tx.agua}>
       <div className="agua-agora-topo">
         <button type="button" className="agua-agora-titulo" onClick={irCuidados} title="Abrir detalhes de água e cuidados">
           <Ic e="💧" />
-          <b>Água</b>
-          <span className="agua-agora-qtd">{litros(agua)} de {litros(meta)}</span>
+          <b>{tx.agua}</b>
+          <span className="agua-agora-qtd">{litros(agua)} / {litros(meta)}</span>
         </button>
         <span className={`small ${metaBatida || ritmo.noRitmo ? 'ok' : 'muted'}`}>
           {metaBatida
-            ? 'Meta batida hoje!'
+            ? tx.metaBatida
             : ritmo.noRitmo
               ? `No ritmo · ${r.nome}`
               : `Hora de beber · ideal agora: ${litros(ritmo.esperado)}`}

@@ -33,8 +33,8 @@ export function canNotify() { return isDesktop() || isIOSApp() || 'Notification'
 
 export async function notify(title: string, body: string, tag?: string) {
   if (!permitido(tag)) return;
-  tocarSomAviso(prefsLocais().notif.som);
   if (isDesktop()) { desktopNotify(title, body); return; }
+  tocarSomAviso(prefsLocais().notif.som);
   if (isIOSApp()) { if (!agendadoNoIOS(tag)) iosNotify(title, body); return; }
   if (!canNotify()) return;
   try {

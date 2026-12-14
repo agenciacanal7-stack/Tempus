@@ -101,9 +101,16 @@ fn alertar_interno(app: &AppHandle, titulo: &str, corpo: &str) {
         let e = app.state::<Guardado>().0.lock().unwrap().clone();
         (e.som.unwrap_or_else(|| "Glass".into()), e.pular.unwrap_or(true))
     };
-    // A notificação vai sem som próprio (como na 1.2.1, que aparecia no canto);
-    // o som escolhido toca à parte, pelo afplay.
-    let _ = app.notification().builder().title(titulo).body(corpo).show();
+    let perm_ok = matches!(app.notification().permission_state(), Ok(s) if format!("{:?}", s).contains("Granted"));
+    let mut mostrou = false;
+    if perm_ok {
+        mostrou = app.notification().builder().title(titulo).body(corpo).show().is_ok();
+    }
+    if !mostrou {
+        let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("display notification \"{}\" with title \"{}\"", esc(corpo), esc(titulo));
+        let _ = std::process::Command::new("osascript").args(["-e", &script]).spawn();
+    }
     extras(app, &som, pular);
 }
 

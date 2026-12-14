@@ -5,7 +5,7 @@ import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { SloganAnimado } from './components/SloganAnimado';
 import { IntroDito } from './components/IntroDito';
 import { useTempus, openTasks } from './store';
@@ -16,28 +16,30 @@ import { NovoNivel } from './components/NovoNivel';
 import { Toaster } from './components/Toast';
 import { Login } from './screens/Login';
 import { Agora } from './screens/Agora';
-import { Hoje } from './screens/Hoje';
-import { Tarefas } from './screens/Tarefas';
-import { Agenda } from './screens/Agenda';
-import { Foco } from './screens/Foco';
-import { Arcade } from './screens/Arcade';
-import { Ajustes } from './screens/Ajustes';
-import { CuidadosTela } from './screens/Cuidados';
 import { levelInfo } from './store';
 import { minutesUntil, today } from './dates';
 import { notify, once } from './notify';
 import { pushOn } from './push';
 import { toast } from './components/Toast';
 import { TELAS, GRUPO_INFO, useNav, type Grupo } from './navegacao';
+import { descTela, nomeGrupo, nomeTela, useTx } from './i18n';
 import { Busca } from './components/Busca';
 import { Tour } from './components/Tour';
 import { CheckIn } from './components/CheckIn';
-import { Assistente } from './screens/Assistente';
-import { Habitos } from './screens/Habitos';
-import { Gaveta } from './screens/Gaveta';
-import { Sonhos } from './screens/Sonhos';
-import { Visoes } from './screens/Visoes';
-import { Rotinas } from './screens/Rotinas';
+
+const Hoje = lazy(() => import('./screens/Hoje').then((m) => ({ default: m.Hoje })));
+const Tarefas = lazy(() => import('./screens/Tarefas').then((m) => ({ default: m.Tarefas })));
+const Agenda = lazy(() => import('./screens/Agenda').then((m) => ({ default: m.Agenda })));
+const Foco = lazy(() => import('./screens/Foco').then((m) => ({ default: m.Foco })));
+const Arcade = lazy(() => import('./screens/Arcade').then((m) => ({ default: m.Arcade })));
+const Ajustes = lazy(() => import('./screens/Ajustes').then((m) => ({ default: m.Ajustes })));
+const CuidadosTela = lazy(() => import('./screens/Cuidados').then((m) => ({ default: m.CuidadosTela })));
+const Assistente = lazy(() => import('./screens/Assistente').then((m) => ({ default: m.Assistente })));
+const Habitos = lazy(() => import('./screens/Habitos').then((m) => ({ default: m.Habitos })));
+const Gaveta = lazy(() => import('./screens/Gaveta').then((m) => ({ default: m.Gaveta })));
+const Sonhos = lazy(() => import('./screens/Sonhos').then((m) => ({ default: m.Sonhos })));
+const Visoes = lazy(() => import('./screens/Visoes').then((m) => ({ default: m.Visoes })));
+const Rotinas = lazy(() => import('./screens/Rotinas').then((m) => ({ default: m.Rotinas })));
 import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta, janelaContagem } from './desktop';
 import { isIOSApp, agendarIOS, permissaoIOS, contagemAoVivoIOS } from './ios';
 import { lerPrefs } from './prefs';
@@ -57,6 +59,7 @@ function readHash() {
 }
 
 export function App() {
+  const { idioma, tx } = useTx();
   const { session, loading, tasks, xp, settings } = useTempus();
   // App de Mac: leva o som e o destaque escolhidos em Ajustes.
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
@@ -157,30 +160,30 @@ export function App() {
     <div className="app">
       <nav className="side" aria-label="Menu">
         <button type="button" className="brand" onClick={() => go('agora')} title="Ir para Agora" aria-label="Dito — ir para Agora"><img className="brand-logo logo-claro" src="/logo-claro.png" alt="Dito" /><img className="brand-logo logo-escuro" src="/logo-escuro.png" alt="Dito" /><SloganAnimado tamanho={12} /></button>
-        <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />Buscar<kbd>⌘K</kbd></button>
+        <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />{tx.buscar}<kbd>⌘K</kbd></button>
         <div className="side-scroll">
           <div className="nav-grupo">
             {nav.favoritos.map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return (
               <button key={id} className={`nav ${s === id ? 'on' : ''}`} onClick={() => go(id)} aria-current={s === id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
-                <span className="nav-icone"><Icon name={id} /></span>{t.name}
+                <span className="nav-icone"><Icon name={id} /></span>{nomeTela(t.id, idioma, t.name)}
               </button>
             ); })}
           </div>
           {outras.length > 0 && (
             <div className="nav-grupo">
-              <button className="nav-titulo nav-mais" aria-expanded={maisAberto} onClick={() => { setMaisAberto(!maisAberto); localStorage.setItem('tempus.mais', maisAberto ? '0' : '1'); }}>{maisAberto ? '▾' : '▸'} Mais telas</button>
+              <button className="nav-titulo nav-mais" aria-expanded={maisAberto} onClick={() => { setMaisAberto(!maisAberto); localStorage.setItem('tempus.mais', maisAberto ? '0' : '1'); }}>{maisAberto ? '▾' : '▸'} {tx.maisTelas}</button>
               {maisAberto && (Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
                 const xs = outras.filter((t) => t.grupo === g);
                 if (!xs.length) return null;
                 return (
                   <div key={g}>
-                    <div className="nav-subtitulo" style={{ color: GRUPO_INFO[g].cor }}>{GRUPO_INFO[g].nome}</div>
+                    <div className="nav-subtitulo" style={{ color: GRUPO_INFO[g].cor }}>{nomeGrupo(g, idioma, GRUPO_INFO[g].nome)}</div>
                     {xs.map((t) => (
                       <div key={t.id} className="nav-linha">
                         <button className={`nav ${s === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={s === t.id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
-                          <span className="nav-icone"><Icon name={t.id} /></span>{t.name}
+                          <span className="nav-icone"><Icon name={t.id} /></span>{nomeTela(t.id, idioma, t.name)}
                         </button>
-                        <button type="button" className="nav-fixar" title="Pôr no menu principal" aria-label={`Pôr ${t.name} no menu principal`} onClick={() => { alternarFavorito(t.id); toast(`${t.name} foi para o menu principal`); }}>☆</button>
+                        <button type="button" className="nav-fixar" title="Pôr no menu principal" aria-label={`Pôr ${nomeTela(t.id, idioma, t.name)} no menu principal`} onClick={() => { alternarFavorito(t.id); toast(`${nomeTela(t.id, idioma, t.name)} foi para o menu principal`); }}>☆</button>
                       </div>
                     ))}
                   </div>
@@ -189,11 +192,11 @@ export function App() {
             </div>
           )}
           <button className={`nav ${s === 'ajustes' ? 'on' : ''}`} onClick={() => go('ajustes')} aria-current={s === 'ajustes' ? 'page' : undefined} style={{ marginTop: 8 }}>
-            <span className="nav-icone"><Icon name="ajustes" /></span>Ajustes
+            <span className="nav-icone"><Icon name="ajustes" /></span>{tx.ajustes}
           </button>
         </div>
         <button className="card col" onClick={() => go('arcade')} style={{ border: 0, textAlign: 'left', gap: 8, padding: 14, borderRadius: 16 }}>
-          <span className="row small" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>Nível {level}</span><span className="muted">{inLevel} / {need} XP</span></span>
+          <span className="row small" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>{tx.nivel} {level}</span><span className="muted">{inLevel} / {need} XP</span></span>
           <span className="bar" style={{ display: 'block' }}><span style={{ display: 'block', width: `${(inLevel / need) * 100}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} /></span>
         </button>
       </nav>
@@ -202,6 +205,7 @@ export function App() {
         {PUXAR.includes(s) && <PuxarAtualizar key={`puxar-${s}`} />}
         <div className="faixas-topo"><RemedioFaixa /><ContagemTarefa /></div>
         <Protecao key={s} nome={s}>
+        <Suspense fallback={<div className="card muted" style={{ padding: 24 }}>{tx.carregandoTela}</div>}>
         {s === 'agora' && <Agora go={go} />}
         {s === 'hoje' && <Hoje />}
         {s === 'tarefas' && <Tarefas />}
@@ -218,20 +222,20 @@ export function App() {
         {s === 'rotinas' && <Rotinas />}
         {s === 'mais' && (
           <>
-            <div className="row" style={{ gap: 10 }}><h1 className="title grow">Tudo do Dito</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> Buscar</button></div>
+            <div className="row" style={{ gap: 10 }}><h1 className="title grow">{tx.tudoDoDito}</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> {tx.buscar}</button></div>
             {(Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
               const xs = TELAS.filter((t) => t.grupo === g);
               if (!xs.length) return null;
               return (
                 <section key={g} className="col" style={{ gap: 8 }}>
-                  <div className="nav-titulo" style={{ color: GRUPO_INFO[g].cor }}>{comIcone(`${GRUPO_INFO[g].icone} ${GRUPO_INFO[g].nome}`)}</div>
+                  <div className="nav-titulo" style={{ color: GRUPO_INFO[g].cor }}>{comIcone(`${GRUPO_INFO[g].icone} ${nomeGrupo(g, idioma, GRUPO_INFO[g].nome)}`)}</div>
                   {xs.map((x) => (
                     <div key={x.id} className="mais-linha">
                     <button className="card row mais-item" onClick={() => go(x.id)}>
                       <span className="mais-icone" style={{ background: GRUPO_INFO[g].cor }}><Icon name={x.id} size={22} color="#fff" /></span>
-                      <span className="grow col" style={{ gap: 2 }}><strong>{x.name}</strong><span className="small muted">{x.desc}</span></span>
+                      <span className="grow col" style={{ gap: 2 }}><strong>{nomeTela(x.id, idioma, x.name)}</strong><span className="small muted">{descTela(x.id, idioma, x.desc)}</span></span>
                     </button>
-                    {x.id !== 'ajustes' && <button type="button" className="mais-fixar" aria-pressed={nav.favoritos.includes(x.id)} aria-label={nav.favoritos.includes(x.id) ? `Tirar ${x.name} do menu principal` : `Pôr ${x.name} no menu principal`} onClick={() => alternarFavorito(x.id)}>{nav.favoritos.includes(x.id) ? '★' : '☆'}</button>}
+                    {x.id !== 'ajustes' && <button type="button" className="mais-fixar" aria-pressed={nav.favoritos.includes(x.id)} aria-label={nav.favoritos.includes(x.id) ? `Tirar ${nomeTela(x.id, idioma, x.name)} do menu principal` : `Pôr ${nomeTela(x.id, idioma, x.name)} no menu principal`} onClick={() => alternarFavorito(x.id)}>{nav.favoritos.includes(x.id) ? '★' : '☆'}</button>}
                     </div>
                   ))}
                 </section>
@@ -240,17 +244,18 @@ export function App() {
             {nav.modo === 'simples' && <div className="small muted">Modo simples: algumas telas estão escondidas. Mostre todas em Ajustes › Personalizar › Menu.</div>}
           </>
         )}
+        </Suspense>
         </Protecao>
       </main>
 
       <nav className="tabbar" aria-label="Menu">
-        {nav.favoritos.slice(0, 4).map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return <button key={id} className={`tab ${s === id ? 'on' : ''}`} onClick={() => go(id)}><Icon name={id} size={22} />{t.name}</button>; })}
-        <button className={`tab ${s === 'mais' || !nav.favoritos.slice(0, 4).includes(s) ? 'on' : ''}`} onClick={() => go('mais')}><Icon name="mais" size={22} />Mais</button>
+        {nav.favoritos.slice(0, 4).map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return <button key={id} className={`tab ${s === id ? 'on' : ''}`} onClick={() => go(id)}><Icon name={id} size={22} />{nomeTela(t.id, idioma, t.name)}</button>; })}
+        <button className={`tab ${s === 'mais' || !nav.favoritos.slice(0, 4).includes(s) ? 'on' : ''}`} onClick={() => go('mais')}><Icon name="mais" size={22} />{tx.mais}</button>
       </nav>
 
-      <div className="fab" role="group" aria-label="Anotar">
+      <div className="fab" role="group" aria-label={tx.anotar}>
         <button className="fab-mic" aria-label="Anotar falando" onClick={() => setQuick('voz')}><Icon name="mic" size={22} /></button>
-        <button className="fab-mais" aria-label="Anotar (tecla N)" onClick={() => setQuick('texto')}><Icon name="plus" size={24} width={2.6} /><span>Anotar</span></button>
+        <button className="fab-mais" aria-label="Anotar (tecla N)" onClick={() => setQuick('texto')}><Icon name="plus" size={24} width={2.6} /><span>{tx.anotar}</span></button>
       </div>
 
       {quick && (

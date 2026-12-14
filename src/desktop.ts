@@ -76,9 +76,12 @@ export function sincronizarAlerta(som: string, pular: boolean) { call('set_alert
 export function tocarSomMac(som: string) { call('tocar_som', { som }).catch(() => {}); }
 
 export function desktopNotify(title: string, body: string) {
-  // Notificação do macOS no canto (do jeito que já funcionava) e, à parte, o som e o Dock pulando.
-  T()?.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
-  T()?.core.invoke('alertar_extras').catch(() => {});
+  const t = T();
+  if (!t) return;
+  t.core.invoke('alertar', { title, body }).catch(() => {
+    t.core.invoke('plugin:notification|notify', { options: { title, body } }).catch(() => {});
+    t.core.invoke('alertar_extras').catch(() => {});
+  });
 }
 
 let last = '';

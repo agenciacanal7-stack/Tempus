@@ -26,8 +26,10 @@ import { Dump } from '../components/Dump';
 import { toast } from '../components/Toast';
 import { fmtDuration, greeting, shortDate, today, tomorrow } from '../dates';
 import { useFraseAgora } from '../fraseAgora';
+import { useTx } from '../i18n';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
+  const { tx } = useTx();
   const { tasks, events, badDay, setBadDay, completeTask, reopenTask, updateTask, name, addXp } = useTempus();
   const [adiantar, setAdiantar] = useState(false);
   const [skip, setSkip] = useState<string[]>([]);
@@ -87,10 +89,10 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
       <AguaAgora irCuidados={() => go('cuidados')} />
 
-      <section className="card col agora-heroi" aria-label="Tarefa de agora">
+      <section className="card col agora-heroi" aria-label={tx.agora}>
         <div className="row" style={{ gap: 8 }}>
-          <div className="label grow">Agora</div>
-          <button type="button" className="status-dia" onClick={abrirCheckIn} title="Refazer o check-in">{comIcone(status || '☀️ Fazer check-in')}</button>
+          <div className="label grow">{tx.agora}</div>
+          <button type="button" className="status-dia" onClick={abrirCheckIn} title={tx.fazerCheckin}>{comIcone(status || `☀️ ${tx.fazerCheckin}`)}</button>
         </div>
         {now ? (
           <>
@@ -110,26 +112,26 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               if (subs[i].done) { await addXp(2, 'Passinho da tarefa'); toast('Passinho feito! +2 XP'); } else await addXp(-2, 'Passinho desmarcado');
             }} />
             <div className="agora-acoes">
-              <button className="btn big primary principal agora-feito" onClick={async () => { if (antecipadaId === now.id) setAntecipadaId(null); const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
+              <button className="btn big primary principal agora-feito" onClick={async () => { if (antecipadaId === now.id) setAntecipadaId(null); const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: tx.desfazer, run: () => reopenTask(now) }); }}>✓ {tx.feito}</button>
               <div className="agora-acoes-2">
-                <button className="btn big" onClick={() => setContinuar(true)}>◐ Continuar depois</button>
-                <button className="btn big" onClick={() => { if (antecipadaId === now.id) setAntecipadaId(null); setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
+                <button className="btn big" onClick={() => setContinuar(true)}>◐ {tx.continuarDepois}</button>
+                <button className="btn big" onClick={() => { if (antecipadaId === now.id) setAntecipadaId(null); setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ {tx.agoraNao}</button>
               </div>
               <div className="agora-ferramentas" role="group" aria-label="Ferramentas da tarefa">
-                <button onClick={() => go('foco', now.id)}><span aria-hidden="true">▶</span>Começar foco</button>
-                <button onClick={() => setEstender(true)}><span aria-hidden="true"><Ic e="⏱️" /></span>Estender o tempo</button>
-                <button onClick={() => setCheia(true)}><span aria-hidden="true">⛶</span>Tela cheia</button>
+                <button onClick={() => go('foco', now.id)}><span aria-hidden="true">▶</span>{tx.comecarFoco}</button>
+                <button onClick={() => setEstender(true)}><span aria-hidden="true"><Ic e="⏱️" /></span>{tx.estenderTempo}</button>
+                <button onClick={() => setCheia(true)}><span aria-hidden="true">⛶</span>{tx.telaCheia}</button>
               </div>
             </div>
           </>
         ) : (
           fimDoDia ? <FimDoDia extra={caixa.length > 0 ? <button className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdiantar(true)}>Se quiser, adiantar algo da caixa de entrada ({caixa.length})</button> : null} />
-          : <Vazio desenho="xicara" titulo="Nada pendente agora." texto="Respira. Se lembrar de algo, toque em + Anotar." />
+          : <Vazio desenho="xicara" titulo={tx.nadaPendente} texto={tx.nadaPendenteSub} />
         )}
       </section>
 
       <div className="row" style={{ gap: 8 }}>
-        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}><Ic e="🆘" /> Preciso de ajuda {socorro ? '▴' : '▾'}</button>
+        <button className={`btn preciso ${socorro ? 'aberto' : ''}`} aria-expanded={socorro} onClick={() => setSocorro(!socorro)}><Ic e="🆘" /> {tx.precisoAjuda} {socorro ? '▴' : '▾'}</button>
         {badDay && <span className="chip"><Ic e="🌧️" /> Dia ruim ativo</span>}
       </div>
       {socorro && (
@@ -139,8 +141,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
       )}
 
       {proximas.length > 0 && (
-        <section className="agora-proximas-bloco" aria-label="Próximas agendas">
-          <div className="label">Próxima agenda</div>
+        <section className="agora-proximas-bloco" aria-label={tx.proximaAgenda}>
+          <div className="label">{tx.proximaAgenda}</div>
           <div className="agora-proximas">
             {proximas.map((t) => {
               const dia = t.due_date ? (t.due_date === today() ? 'Hoje' : t.due_date === tomorrow() ? 'Amanhã' : shortDate(t.due_date)) : 'Sem data';
@@ -159,7 +161,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
                     className="agora-proxima-antecipar"
                     onClick={() => { setAntecipadaId(t.id); setSkip((s) => s.filter((x) => x !== t.id)); toast(`"${t.title}" veio para Agora.`); }}
                   >
-                    Antecipar
+                    {tx.antecipar}
                   </button>
                 </div>
               );

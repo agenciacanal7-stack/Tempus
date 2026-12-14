@@ -30,6 +30,7 @@ import { HorariosPicker } from '../components/HoraPicker';
 import { AjustesAgua, AjustesAvisosPainel, CardGrade, GRUPOS_AVISOS } from '../components/AjustesExtras';
 import { abrirCheckIn } from '../components/CheckIn';
 import { PainelAtualizacaoApp } from '../components/AtualizacaoApp';
+import { IDIOMAS, useTx } from '../i18n';
 
 const ABAS = [
   ['perfil', 'Meu perfil', 'Seus dados pessoais no Dito.'],
@@ -164,6 +165,7 @@ export function Ajustes() {
               toast(nascimento ? 'Dados salvos e aniversário na Agenda' : 'Dados salvos');
             }}>Salvar dados</button>
           </section>
+          <IdiomaCard />
 
           <section className="card row">
             <div className="grow col" style={{ gap: 2 }}>
@@ -542,5 +544,29 @@ export function Ajustes() {
         )}
       </div>
     </>
+  );
+}
+
+function IdiomaCard() {
+  const { idioma, mudarIdioma, tx } = useTx();
+  return (
+    <section className="card col">
+      <h2 className="h2">{tx.idiomaTitulo}</h2>
+      <div className="small muted">{tx.idiomaDesc}</div>
+      <div className="segmentos" role="radiogroup" aria-label={tx.idiomaTitulo}>
+        {IDIOMAS.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="radio"
+            aria-checked={idioma === x.id}
+            className={idioma === x.id ? 'on' : ''}
+            onClick={() => { mudarIdioma(x.id); toast(`${x.nome}`); }}
+          >
+            {x.nome}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
