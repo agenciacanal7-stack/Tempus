@@ -125,6 +125,9 @@ export const TX = {
     idiomaTitulo: 'Idioma do aplicativo',
     idiomaDesc: 'Escolha o idioma da interface do Dito.',
     carregandoTela: 'Carregando tela…',
+    sloganPalavras: ['Pensou.', 'Falou.', 'Feito.'] as [string, string, string],
+    introFrase: 'Dito e feito.',
+    pular: 'Pular',
   },
   en: {
     buscar: 'Search',
@@ -153,6 +156,9 @@ export const TX = {
     idiomaTitulo: 'App language',
     idiomaDesc: 'Choose the language for Dito.',
     carregandoTela: 'Loading screen…',
+    sloganPalavras: ['Thought.', 'Said.', 'Done.'] as [string, string, string],
+    introFrase: 'Said and done.',
+    pular: 'Skip',
   },
   es: {
     buscar: 'Buscar',
@@ -181,6 +187,9 @@ export const TX = {
     idiomaTitulo: 'Idioma de la aplicación',
     idiomaDesc: 'Elige el idioma de la interfaz de Dito.',
     carregandoTela: 'Cargando pantalla…',
+    sloganPalavras: ['Pensó.', 'Dijo.', 'Hecho.'] as [string, string, string],
+    introFrase: 'Dicho y hecho.',
+    pular: 'Saltar',
   },
 } as const;
 

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { lerLeitura } from '../leitura';
+import { useTx } from '../i18n';
 
-// Introdução suave ao abrir o Dito: "Dito e feito." -> logo + "Pensou. Falou. Feito." -> entra no app.
+// Introdução suave ao abrir o Dito: frase inicial -> logo Dito + slogan -> entra no app.
 export function IntroDito() {
+  const { tx } = useTx();
   const [fase, setFase] = useState<'frase' | 'logo' | 'saindo' | 'fim'>(() => {
     if (typeof window === 'undefined') return 'fim';
     if (lerLeitura().movimento === 'reduzido') return 'fim';
@@ -27,20 +29,20 @@ export function IntroDito() {
   return (
     <div className={`intro-dito ${fase === 'saindo' ? 'saindo' : ''}`} role="presentation" aria-hidden="true">
       {fase === 'frase' && (
-        <div className="intro-frase">Dito e feito.</div>
+        <div className="intro-frase">{tx.introFrase}</div>
       )}
       {fase !== 'frase' && (
         <div className="intro-marca">
           <img className="logo-claro intro-logo" src="/logo-claro.png" alt="Dito" />
           <img className="logo-escuro intro-logo" src="/logo-escuro.png" alt="Dito" />
           <div className="intro-palavras">
-            <span className={palavras >= 1 ? 'on' : ''}>Pensou.</span>
-            <span className={palavras >= 2 ? 'on' : ''}>Falou.</span>
-            <span className={palavras >= 3 ? 'on' : ''}>Feito.</span>
+            <span className={palavras >= 1 ? 'on' : ''}>{tx.sloganPalavras[0]}</span>
+            <span className={palavras >= 2 ? 'on' : ''}>{tx.sloganPalavras[1]}</span>
+            <span className={palavras >= 3 ? 'on' : ''}>{tx.sloganPalavras[2]}</span>
           </div>
         </div>
       )}
-      <button type="button" className="intro-pular" onClick={() => setFase('fim')}>Pular</button>
+      <button type="button" className="intro-pular" onClick={() => setFase('fim')}>{tx.pular}</button>
     </div>
   );
 }
