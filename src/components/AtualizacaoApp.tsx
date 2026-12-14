@@ -21,13 +21,22 @@ import {
 import { Ic } from './Ic';
 import { toast } from './Toast';
 
+type ProgressoModal = {
+  versao: string;
+  pct: number | null;
+  etapa: 'baixando' | 'instalando' | 'pronto_dmg';
+};
+
 type ListenerMac = (i: InfoAtualizacao | null) => void;
 type ListenerIOS = (i: InfoAtualizacaoIOS | null) => void;
+type ListenerModal = (m: ProgressoModal | null) => void;
 
 let estadoMac: InfoAtualizacao | null = null;
 let estadoIOS: InfoAtualizacaoIOS | null = null;
+let estadoModal: ProgressoModal | null = null;
 const ouvintesMac = new Set<ListenerMac>();
 const ouvintesIOS = new Set<ListenerIOS>();
+const ouvintesModal = new Set<ListenerModal>();
 
 function publicarMac(i: InfoAtualizacao | null) {
   estadoMac = i;
@@ -39,24 +48,98 @@ function publicarIOS(i: InfoAtualizacaoIOS | null) {
   ouvintesIOS.forEach((fn) => fn(i));
 }
 
+function publicarModal(m: ProgressoModal | null) {
+  estadoModal = m;
+  ouvintesModal.forEach((fn) => fn(m));
+}
+
+async function iniciarAtualizacaoMac(mac: InfoAtualizacao, setPctLocal: (p: number | null) => void) {
+  const versao = mac.nova || '';
+  if (mac.dmgUrl) {
+    publicarModal({ versao, pct: 0, etapa: 'baixando' });
+    try {
+      const resp = await fetch(mac.dmgUrl);
+      if (!resp.ok || !resp.body) throw new Error('fallback');
+      const total = Number(resp.headers.get('content-length') || 0);
+      const reader = resp.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let baixado = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          baixado += value.byteLength;
+          if (total > 0) {
+            const p = Math.min(100, Math.round((baixado * 100) / total));
+            setPctLocal(p);
+            publicarModal({ versao, pct: p, etapa: 'baixando' });
+          } else {
+            publicarModal({ versao, pct: null, etapa: 'baixando' });
+          }
+        }
+      }
+      const blob = new Blob(chunks as BlobPart[], { type: 'application/x-apple-diskimage' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Dito_${versao}_universal.dmg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setPctLocal(100);
+      publicarModal({ versao, pct: 100, etapa: 'pronto_dmg' });
+    } catch {
+      window.open(mac.dmgUrl, '_blank');
+      publicarModal({ versao, pct: 100, etapa: 'pronto_dmg' });
+    }
+    return;
+  }
+
+  publicarModal({ versao, pct: 0, etapa: 'baixando' });
+  try {
+    await instalarAtualizacao();
+  } catch (e) {
+    publicarModal(null);
+    setPctLocal(null);
+    toast(`Não foi possível atualizar agora: ${String(e)}`);
+  }
+}
+
 function usarEstadoAtualizacao() {
   const desk = isDesktop();
   const ios = isIOSApp();
   const [mac, setMac] = useState<InfoAtualizacao | null>(estadoMac);
   const [iphone, setIphone] = useState<InfoAtualizacaoIOS | null>(estadoIOS);
+  const [modal, setModal] = useState<ProgressoModal | null>(estadoModal);
   const [pct, setPct] = useState<number | null>(null);
 
   useEffect(() => {
+    const fnModal: ListenerModal = (m) => setModal(m);
+    ouvintesModal.add(fnModal);
     if (desk) {
       const fn: ListenerMac = (i) => setMac(i);
       ouvintesMac.add(fn);
       if (!estadoMac) lerInfoAtualizacao().then((i) => i && publicarMac(i));
       const offA = ouvirDesktop<InfoAtualizacao>('atualizacao', (i) => {
         publicarMac(i);
-        if (!i.instalando) setPct(null);
+        if (!i.instalando) {
+          setPct(null);
+          if (estadoModal?.etapa !== 'pronto_dmg') publicarModal(null);
+        }
       });
-      const offB = ouvirDesktop<number>('atualizacao-progresso', (p) => setPct(p));
-      return () => { ouvintesMac.delete(fn); offA(); offB(); };
+      const offB = ouvirDesktop<number>('atualizacao-progresso', (p) => {
+        setPct(p);
+        if (estadoModal) {
+          publicarModal({
+            versao: estadoModal.versao,
+            pct: p,
+            etapa: p >= 100 ? 'instalando' : 'baixando',
+          });
+        }
+      });
+      return () => { ouvintesModal.delete(fnModal); ouvintesMac.delete(fn); offA(); offB(); };
     }
     if (ios) {
       const fn: ListenerIOS = (i) => setIphone(i);
@@ -66,17 +149,17 @@ function usarEstadoAtualizacao() {
           if (!estadoIOS && atual) publicarIOS({ atual, nova: null, url: null });
         });
       }
-      return () => { ouvintesIOS.delete(fn); };
+      return () => { ouvintesModal.delete(fnModal); ouvintesIOS.delete(fn); };
     }
+    return () => { ouvintesModal.delete(fnModal); };
   }, [desk, ios]);
 
-  return { desk, ios, mac, iphone, pct, setPct };
+  return { desk, ios, mac, iphone, pct, setPct, modal };
 }
 
 // Aviso flutuante global (fica montado em App.tsx) + vigia automático no iPhone.
 export function AtualizacaoApp() {
-  const { desk, ios, mac, iphone, pct, setPct } = usarEstadoAtualizacao();
-  const [baixando, setBaixando] = useState(false);
+  const { desk, ios, mac, iphone, pct, setPct, modal } = usarEstadoAtualizacao();
   const [fechado, setFechado] = useState('');
 
   useEffect(() => {
@@ -94,8 +177,58 @@ export function AtualizacaoApp() {
     }
   }, [desk, ios]);
 
+  const modalProgresso = modal ? (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label="Atualizando o Dito">
+      <div className="modal atualizacao-modal">
+        <div className="row" style={{ gap: 10 }}>
+          <Ic e="🚀" size={24} />
+          <div className="col" style={{ gap: 2 }}>
+            <h2 className="h2" style={{ margin: 0 }}>
+              {modal.etapa === 'pronto_dmg'
+                ? 'Instalador baixado'
+                : modal.etapa === 'instalando'
+                  ? 'Instalando o Dito'
+                  : 'Baixando atualização'}
+            </h2>
+            {modal.versao && <span className="small muted">Versão {modal.versao} para Mac</span>}
+          </div>
+        </div>
+
+        <div className="atualizacao-barra-wrap">
+          <div className="atualizacao-barra" role="progressbar" aria-valuenow={modal.pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
+            <i className={modal.pct === null ? 'indet' : ''} style={{ width: `${modal.pct ?? 35}%` }} />
+          </div>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <strong className="atualizacao-pct">{modal.pct !== null ? `${modal.pct}%` : 'Baixando…'}</strong>
+            <span className="small muted">
+              {modal.etapa === 'pronto_dmg'
+                ? 'Download concluído'
+                : modal.etapa === 'instalando'
+                  ? 'Iniciando instalação e reiniciando…'
+                  : modal.pct !== null
+                    ? `Faltam ${Math.max(0, 100 - modal.pct)}% para começar a instalação`
+                    : 'Preparando arquivos…'}
+            </span>
+          </div>
+        </div>
+
+        {modal.etapa === 'pronto_dmg' && (
+          <div className="col" style={{ gap: 10 }}>
+            <div className="small muted" style={{ lineHeight: 1.5 }}>
+              1. Abra o arquivo <b>Dito_{modal.versao}_universal.dmg</b> que acabou de baixar.<br />
+              2. Arraste o ícone do <b>Dito</b> para <b>Aplicativos</b> e substitua.
+            </div>
+            <button type="button" className="btn primary" style={{ alignSelf: 'flex-end' }} onClick={() => publicarModal(null)}>
+              Entendi
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   if (desk && mac?.nova && fechado !== mac.nova) {
-    const ocupado = baixando || mac.instalando;
+    const ocupado = !!modal || mac.instalando;
     const titulo = !ocupado
       ? 'Atualização disponível'
       : pct === null
@@ -104,42 +237,33 @@ export function AtualizacaoApp() {
           ? 'Instalando e reiniciando'
           : `Baixando atualização (${pct}%)`;
     return (
-      <div className="atualizacao-flutuante">
-        <button
-          type="button"
-          className="atualizacao-botao"
-          disabled={ocupado}
-          onClick={() => {
-            if (mac.dmgUrl) {
-              window.open(mac.dmgUrl, '_blank');
-              toast('Baixando o instalador novo do Dito para Mac.');
-              return;
-            }
-            setBaixando(true);
-            instalarAtualizacao().catch((e) => {
-              setBaixando(false);
-              setPct(null);
-              toast(`Não foi possível atualizar agora: ${String(e)}`);
-            });
-          }}
-        >
-          <span className="atualizacao-ponto" aria-hidden />
-          <span>
-            <strong>{titulo}</strong>
-            {!ocupado && <span className="atualizacao-sub">Versão {mac.nova} pronta · clique para instalar</span>}
-          </span>
-        </button>
-        {!ocupado && (
+      <>
+        <div className="atualizacao-flutuante">
           <button
             type="button"
-            className="atualizacao-fechar"
-            aria-label="Esconder aviso por agora"
-            onClick={() => setFechado(mac.nova || '')}
+            className="atualizacao-botao"
+            disabled={ocupado}
+            onClick={() => iniciarAtualizacaoMac(mac, setPct)}
           >
-            ✕
+            <span className="atualizacao-ponto" aria-hidden />
+            <span>
+              <strong>{titulo}</strong>
+              {!ocupado && <span className="atualizacao-sub">Versão {mac.nova} pronta · clique para instalar</span>}
+            </span>
           </button>
-        )}
-      </div>
+          {!ocupado && (
+            <button
+              type="button"
+              className="atualizacao-fechar"
+              aria-label="Esconder aviso por agora"
+              onClick={() => setFechado(mac.nova || '')}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+        {modalProgresso}
+      </>
     );
   }
 
@@ -172,14 +296,13 @@ export function AtualizacaoApp() {
     );
   }
 
-  return null;
+  return modalProgresso;
 }
 
 // Cartão fixo dentro de Ajustes para procurar e instalar atualizações a qualquer momento.
 export function PainelAtualizacaoApp() {
-  const { desk, ios, mac, iphone, pct, setPct } = usarEstadoAtualizacao();
+  const { desk, ios, mac, iphone, pct, setPct, modal } = usarEstadoAtualizacao();
   const [buscando, setBuscando] = useState(false);
-  const [baixando, setBaixando] = useState(false);
 
   const buscar = async () => {
     setBuscando(true);
@@ -211,7 +334,7 @@ export function PainelAtualizacaoApp() {
   };
 
   if (desk) {
-    const ocupado = baixando || !!mac?.instalando;
+    const ocupado = !!modal || !!mac?.instalando;
     const rotuloInstalar = !ocupado
       ? `Instalar versão ${mac?.nova}`
       : pct === null
@@ -237,19 +360,7 @@ export function PainelAtualizacaoApp() {
               type="button"
               className="btn"
               disabled={ocupado}
-              onClick={() => {
-                if (mac.dmgUrl) {
-                  window.open(mac.dmgUrl, '_blank');
-                  toast('Baixando o instalador novo do Dito para Mac.');
-                  return;
-                }
-                setBaixando(true);
-                instalarAtualizacao().catch((e) => {
-                  setBaixando(false);
-                  setPct(null);
-                  toast(`Não foi possível atualizar agora: ${String(e)}`);
-                });
-              }}
+              onClick={() => iniciarAtualizacaoMac(mac, setPct)}
             >
               <Ic e="🚀" /> {rotuloInstalar}
             </button>
