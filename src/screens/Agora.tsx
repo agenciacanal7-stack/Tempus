@@ -4,6 +4,8 @@ import { BotaoMural } from '../components/BotaoMural';
 import { Vazio } from '../components/Vazio';
 import { FimDoDia } from '../components/FimDoDia';
 import { AudioDoDia } from '../components/AudioDoDia';
+import { AguaAgora } from '../components/AguaAgora';
+import { TaskView } from '../components/TaskView';
 import { abrirAnsiedade } from '../components/Ansiedade';
 import type { Task } from '../store';
 import { useState } from 'react';
@@ -22,13 +24,15 @@ import { NextEvent } from '../components/NextEvent';
 import { Travei } from '../components/Travei';
 import { Dump } from '../components/Dump';
 import { toast } from '../components/Toast';
-import { fmtDuration, greeting, today } from '../dates';
+import { fmtDuration, greeting, shortDate, today, tomorrow } from '../dates';
 import { useFraseAgora } from '../fraseAgora';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const { tasks, events, badDay, setBadDay, completeTask, reopenTask, updateTask, name, addXp } = useTempus();
   const [adiantar, setAdiantar] = useState(false);
   const [skip, setSkip] = useState<string[]>([]);
+  const [antecipadaId, setAntecipadaId] = useState<string | null>(null);
+  const [verProxima, setVerProxima] = useState<Task | null>(null);
   const [travei, setTravei] = useState(false);
   const { humor, mudar: mudarHumor, info: humorInfo } = useHumor();
   const [cheia, setCheia] = useState(false);
@@ -47,8 +51,11 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const pool = fimDoDia && !adiantar ? [] : [...doDia, ...caixa];
   const peso = (t: { minutes: number | null; priority?: string | null }) => (t.minutes || 30) + (t.priority === 'essencial' ? 30 : 0);
   const ordenado = energia === 'baixa' ? [...pool].sort((a, b) => peso(a) - peso(b)) : energia === 'alta' ? [...pool].sort((a, b) => peso(b) - peso(a)) : pool;
-  const queue = [...ordenado.filter((t) => !skip.includes(t.id)), ...ordenado.filter((t) => skip.includes(t.id))];
+  const filaBase = [...ordenado.filter((t) => !skip.includes(t.id)), ...ordenado.filter((t) => skip.includes(t.id))];
+  const antecipada = antecipadaId ? filaBase.find((t) => t.id === antecipadaId) : null;
+  const queue = antecipada ? [antecipada, ...filaBase.filter((t) => t.id !== antecipada.id)] : filaBase;
   const now = queue[0];
+  const proximas = queue.slice(1, 4);
 
   const prog = useProgresso(now?.id || '');
   const [estender, setEstender] = useState(false);
@@ -78,6 +85,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
       </div>
 
+      <AguaAgora irCuidados={() => go('cuidados')} />
+
       <section className="card col agora-heroi" aria-label="Tarefa de agora">
         <div className="row" style={{ gap: 8 }}>
           <div className="label grow">Agora</div>
@@ -101,10 +110,10 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               if (subs[i].done) { await addXp(2, 'Passinho da tarefa'); toast('Passinho feito! +2 XP'); } else await addXp(-2, 'Passinho desmarcado');
             }} />
             <div className="agora-acoes">
-              <button className="btn big primary principal agora-feito" onClick={async () => { const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
+              <button className="btn big primary principal agora-feito" onClick={async () => { if (antecipadaId === now.id) setAntecipadaId(null); const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: 'Desfazer', run: () => reopenTask(now) }); }}>✓ Feito</button>
               <div className="agora-acoes-2">
                 <button className="btn big" onClick={() => setContinuar(true)}>◐ Continuar depois</button>
-                <button className="btn big" onClick={() => { setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
+                <button className="btn big" onClick={() => { if (antecipadaId === now.id) setAntecipadaId(null); setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ Agora não</button>
               </div>
               <div className="agora-ferramentas" role="group" aria-label="Ferramentas da tarefa">
                 <button onClick={() => go('foco', now.id)}><span aria-hidden="true">▶</span>Começar foco</button>
@@ -129,6 +138,37 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
         </div>
       )}
 
+      {proximas.length > 0 && (
+        <section className="agora-proximas-bloco" aria-label="Próximas agendas">
+          <div className="label">Próxima agenda</div>
+          <div className="agora-proximas">
+            {proximas.map((t) => {
+              const dia = t.due_date ? (t.due_date === today() ? 'Hoje' : t.due_date === tomorrow() ? 'Amanhã' : shortDate(t.due_date)) : 'Sem data';
+              const hora = t.due_time ? t.due_time.slice(0, 5) : '';
+              return (
+                <div key={t.id} className="agora-proxima-card">
+                  <button type="button" className="agora-proxima-abrir" onClick={() => setVerProxima(t)}>
+                    <span className="agora-proxima-quando">
+                      <Ic e="📅" size={14} /> {dia}{hora ? ` · ${hora}` : ''}{t.minutes ? ` · ${fmtDuration(t.minutes)}` : ''}
+                    </span>
+                    <strong className="agora-proxima-titulo">{t.title}</strong>
+                    {t.list && t.list !== 'Geral' && <span className="agora-proxima-lista">{t.list}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="agora-proxima-antecipar"
+                    onClick={() => { setAntecipadaId(t.id); setSkip((s) => s.filter((x) => x !== t.id)); toast(`"${t.title}" veio para Agora.`); }}
+                  >
+                    Antecipar
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {verProxima && <TaskView task={verProxima} onClose={() => setVerProxima(null)} />}
       {estender && now && <EstenderTempo task={now} onClose={() => setEstender(false)} />}
       {continuar && now && <ContinuarDepois task={now} onClose={() => setContinuar(false)} />}
       {cheia && <UmaPorVez fila={queue} onFechar={() => setCheia(false)} />}

@@ -29,7 +29,7 @@ export const config = { maxDuration: 60 };
 const ehTextoCru = (lista: NovaTarefa[]) => lista.length === 1 && !!(lista[0].titulo || lista[0].title) &&
   !lista[0].data && !lista[0].hora && !lista[0].prioridade && !lista[0].tipo && !lista[0].subtarefas && !lista[0].tags;
 
-async function entenderTexto(texto: string): Promise<{ itens: NovaTarefa[] | null; erro?: string }> {
+async function entenderTexto(texto: string, agenda = ''): Promise<{ itens: NovaTarefa[] | null; erro?: string }> {
   const gkey = process.env.GEMINI_API_KEY || '';
   if (!gkey) return { itens: null, erro: 'sem GEMINI_API_KEY' };
   const agora = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date());
@@ -47,11 +47,14 @@ Ele ditou pela Siri (reconhecimento de voz, pode vir sem pontuação e com erros
 Entenda e transforme em itens do Dito:
 1) Descubra o ASSUNTO. Se for um assunto só (mesmo que a fala seja longa), crie UM item: título curto que resume o assunto (não copie a frase inteira), "notas" com um resumo de 1 a 2 frases do que ele falou, e "subtarefas" com os passos/partes que ele citou (até 6, curtas, começando com verbo). Só crie mais de um item se ele falou de assuntos realmente diferentes.
 2) data: AAAA-MM-DD se ele falou um dia (hoje, amanhã, depois de amanhã, sexta, dia 20, semana que vem = próxima segunda). Dia da semana = a próxima ocorrência. Se não falou dia mas falou hora, use hoje (ou amanhã se a hora já passou). Se não falou nada, vazio.
-3) hora: HH:MM 24h se falou ("3 da tarde" = 15:00, "8 da noite" = 20:00, "meio-dia" = 12:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). Senão vazio. Nunca invente.
-4) prioridade, analisando o conteúdo: essencial = urgente, prazo hoje/amanhã, dinheiro/saúde/cliente esperando, ou ele disse que é prioridade; importante = conta muito mas tem folga; normal = rotina; pode_esperar = sem pressa, "quando der", ideia.
-5) tipo: compromisso = hora marcada com alguém ou num lugar (reunião, consulta); nota = ideia ou informação sem ação; senão tarefa.
-6) "todo dia" = diario; "dias úteis" = dias_uteis; "toda semana" = semanal; senão nao. duracao_min se ele falou, senão 0. 1 ou 2 tags curtas minúsculas (trabalho, casa, saúde, finanças, estudo, pessoal, nome do cliente/projeto).
-7) Corrija palavras mal reconhecidas ("tempos" = Dito). Tire muletas ("tá", "né", "aí").`;
+3) hora: HH:MM 24h se falou ("3 da tarde" = 15:00, "8 da noite" = 20:00, "meio-dia" = 12:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). IMPORTANTE: se ele informou uma DATA (ex.: hoje, amanhã, dia 20) para uma tarefa ou compromisso, mas NÃO falou um horário, analise a grade já ocupada daquele dia abaixo e escolha um horário livre específico (entre 07:00 e 21:30, com folga de 15 a 30 min do que já existe; se for hoje, escolha após o horário atual). Para notas sem data, deixe data e hora vazias.
+4) duracao_min: analise o que é a atividade para estimar quantos minutos faz sentido levar (ex.: 15 min para checklist rápido/ligação, 30-45 min para tarefa média, 60-90 min para trabalho focado/reunião). Para nota, use 0.
+5) prioridade, analisando o conteúdo: essencial = urgente, prazo hoje/amanhã, dinheiro/saúde/cliente esperando, ou ele disse que é prioridade; importante = conta muito mas tem folga; normal = rotina; pode_esperar = sem pressa, "quando der", ideia.
+6) tipo: compromisso = hora marcada com alguém ou num lugar (reunião, consulta); nota = ideia ou informação sem ação; senão tarefa.
+7) "todo dia" = diario; "dias úteis" = dias_uteis; "toda semana" = semanal; senão nao. 1 ou 2 tags curtas minúsculas (trabalho, casa, saúde, finanças, estudo, pessoal, nome do cliente/projeto).
+8) Corrija palavras mal reconhecidas ("tempos" = Dito). Tire muletas ("tá", "né", "aí").
+Agenda já ocupada nos próximos dias:
+${agenda || '(nada marcado)'}`;
   const chamar = (extra: Record<string, unknown>) => fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema, ...extra } }),
@@ -264,7 +267,12 @@ export default async function handler(req: Req, res: Res) {
     if (req.method === 'POST') {
       let lista: NovaTarefa[] = Array.isArray(body?.tarefas) ? body.tarefas : [body || {}];
       let ia: string | undefined;
-      if (ehTextoCru(lista)) { const r = await entenderTexto(String(lista[0].titulo || lista[0].title)); if (r.itens) { lista = r.itens; ia = 'ok'; } else ia = r.erro; }
+      if (ehTextoCru(lista)) {
+        const sem = await listar(db, uid, 'semana').catch(() => []);
+        const ag = sem.map((t: { due_date: string | null; due_time: string | null; minutes?: number | null; title: string }) => `${t.due_date || ''} ${t.due_time ? String(t.due_time).slice(0, 5) : 'sem hora'}${t.minutes ? ` (${t.minutes}min)` : ''} - ${t.title}`).join('\n');
+        const r = await entenderTexto(String(lista[0].titulo || lista[0].title), ag);
+        if (r.itens) { lista = r.itens; ia = 'ok'; } else ia = r.erro;
+      }
       const feitas = await criar(db, uid, lista);
       return res.status(200).json({ criadas: feitas.length, tarefas: feitas, ia, mensagem: `Anotado no Dito: ${feitas.map(resumo).join('; ')}` });
     }

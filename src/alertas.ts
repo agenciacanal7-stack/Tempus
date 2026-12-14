@@ -58,21 +58,40 @@ export function textoAviso(t: Pick<Task, 'title' | 'due_date' | 'due_time'>, m: 
   return { title: `🔔 Falta${/^1 /.test(n) ? '' : 'm'} ${n}`, body: `${t.title}, ${quando}${hora ? ` às ${hora}` : ''}.` };
 }
 
-// A contagem ativa mais próxima: tarefa aberta, com contagem ligada, já dentro da janela escolhida.
-export type Contagem = { task: Task; fim: number; inicio: number; falta: number };
-export function contagemAtiva(tasks: Task[], alertas: Item<AlertaTarefa>[], agora = Date.now()): Contagem | null {
+// A contagem ativa mais próxima: tarefa aberta ou compromisso da agenda,
+// usando o tempo escolhido no alerta ou os 60 min padrão antes do horário.
+export type Contagem = { task: Pick<Task, 'id' | 'title' | 'due_date' | 'due_time'>; fim: number; inicio: number; falta: number };
+export function contagemAtiva(
+  tasks: Task[],
+  alertas: Item<AlertaTarefa>[],
+  agora = Date.now(),
+  events: { id?: string; title: string; date: string; time: string | null }[] = [],
+): Contagem | null {
   let melhor: Contagem | null = null;
+  const considerados = new Set<string>();
+  const testar = (task: Pick<Task, 'id' | 'title' | 'due_date' | 'due_time'>, janelaMin: number) => {
+    const q = quandoTarefa(task);
+    if (!q) return;
+    const fim = q.getTime();
+    const inicio = fim - janelaMin * 60000;
+    // Mostra até 5 minutos depois do horário ("começou há 2 min").
+    if (agora < inicio || agora > fim + 5 * 60000) return;
+    if (!melhor || fim < melhor.fim) melhor = { task, fim, inicio, falta: fim - agora };
+  };
   for (const a of alertas) {
     if (!a.dados.contagem) continue;
     const t = tasks.find((x) => x.id === a.dados.task_id);
     if (!t || t.done_at || t.status) continue;
-    const q = quandoTarefa(t);
-    if (!q) continue;
-    const fim = q.getTime();
-    const inicio = fim - a.dados.contagem * 60000;
-    // Mostra até 5 minutos depois do horário ("começou há 2 min").
-    if (agora < inicio || agora > fim + 5 * 60000) continue;
-    if (!melhor || fim < melhor.fim) melhor = { task: t, fim, inicio, falta: fim - agora };
+    considerados.add(t.id);
+    testar(t, a.dados.contagem);
+  }
+  for (const t of tasks) {
+    if (considerados.has(t.id) || t.done_at || t.status || !t.due_date || !t.due_time) continue;
+    testar(t, CONTAGEM_PADRAO);
+  }
+  for (const e of events) {
+    if (!e.date || !e.time) continue;
+    testar({ id: e.id || `ev:${e.date}:${e.time}:${e.title}`, title: e.title, due_date: e.date, due_time: e.time }, CONTAGEM_PADRAO);
   }
   return melhor;
 }
