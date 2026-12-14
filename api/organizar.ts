@@ -50,7 +50,7 @@ ${textoExtra}
 4) Prioridade: essencial (urgente, prazo curto ou "é prioridade"), importante, normal ou pode_esperar. Dê 1 a 3 tags.
 5) Se a tarefa tiver partes ou etapas, crie subtarefas curtas (até 6). Tarefa simples fica sem subtarefas.
 6) Títulos com até ~8 palavras, primeira letra maiúscula, sem ponto final.
-7) Encaixe na agenda as tarefas sem dia/hora (sugerido=true); notas ficam sem data. Regras: respeite o que já está ocupado; nada entre 22:00 e 07:00; essenciais primeiro (hoje/amanhã), o resto na semana, coisas grandes podem ir para o mês; no máximo ${limite} por dia; tarefas difíceis de manhã; folgas de 15 a 30 min; duração padrão 30 min.
+7) Para TODA tarefa ou compromisso sem horário definido (inclusive quando a pessoa informou apenas a data, como "amanhã", "sexta" ou "dia 20"), analise a grade daquele dia na agenda já ocupada, escolha um horário livre específico (HH:MM entre 07:00 e 21:30, com folga de 15 a 30 min do que já existe) e marque sugerido=true. Analise também o que é a atividade para estimar duracao_min realista (ex.: 15 min para checklist/ligação, 30-45 min para tarefa média, 60-90 min para trabalho focado/reunião). Se não houver data nem hora, encaixe na agenda (essenciais hoje/amanhã, o resto na semana, até ${limite} por dia, difíceis de manhã); notas ficam sem data e duracao_min=0.
 Agenda já ocupada:
 ${agenda || '(nada marcado)'}`;
 }

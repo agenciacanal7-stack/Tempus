@@ -1211,3 +1211,31 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
 .atualizacao-ponto { width: 10px; height: 10px; border-radius: 99px; background: var(--primary); box-shadow: 0 0 0 4px var(--soft); flex-shrink: 0; }
 .atualizacao-fechar { border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); padding: 0 12px; cursor: pointer; font-size: 14px; }
 .atualizacao-fechar:hover { color: var(--text); background: var(--soft); }
+
+/* Áudio metade do dia */
+.audio-dia.tarde { background: linear-gradient(120deg, #3D7FA6, #5EA59B); }
+
+/* Água rápida na tela Agora */
+.agua-agora { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-radius: 20px; }
+.agua-agora-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.agua-agora-titulo { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+.agua-agora-titulo:hover b { text-decoration: underline; }
+.agua-agora-qtd { color: var(--muted); font-weight: 700; font-size: 14px; }
+.agua-agora-barra { height: 7px; }
+.agua-agora-barra i { background: #5CA4D6; }
+.agua-agora-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.agua-agora-btn { padding: 6px 12px; min-height: 34px; font-size: 13.5px; border-radius: 12px; }
+
+/* 3 gradezinhas minimalistas de próxima agenda */
+.agora-proximas-bloco { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.agora-proximas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.agora-proxima-card { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 12px 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); transition: border-color .2s; }
+.agora-proxima-card:hover { border-color: var(--primary); }
+.agora-proxima-abrir { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 4px; text-align: left; min-width: 0; }
+.agora-proxima-quando { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.agora-proxima-titulo { font-size: 15px; line-height: 1.3; color: var(--text); }
+.agora-proxima-lista { font-size: 12px; color: var(--muted); }
+.agora-proxima-antecipar { align-self: flex-start; border: 1px solid var(--line); background: transparent; color: var(--primary); font: inherit; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.agora-proxima-antecipar:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); border-color: var(--primary); }
+@media (max-width: 760px) { .agora-proximas { grid-template-columns: minmax(0, 1fr); } }
+
