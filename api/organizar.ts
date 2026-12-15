@@ -1,6 +1,7 @@
 // Ditado inteligente: recebe o áudio (ou texto) e devolve a transcrição com pontuação
 // e as tarefas separadas, com dia e hora. Usa o Gemini (plano gratuito).
 import { createClient } from '@supabase/supabase-js';
+import { verificarUsoIA } from './_controle';
 
 export const config = { maxDuration: 120 };
 
@@ -66,6 +67,9 @@ export default async function handler(req: Req, res: Res) {
   const db = createClient(url, sk, { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(auth);
   if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
+
+  const perm = await verificarUsoIA(db, u.user, 'ia');
+  if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
 
   const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; audio?: string; arquivo?: string; mime?: string; agenda?: string; limite?: number; glossario?: string };
   const glos = body?.glossario ? `\nJeito de falar da pessoa (use para entender expressões dela):\n${String(body.glossario).slice(0, 2000)}\n` : '';

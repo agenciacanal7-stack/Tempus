@@ -1,9 +1,7 @@
 // API exclusiva do painel administrativo (/admin) do Micael.
 import * as webpush from 'web-push';
 import { createClient } from '@supabase/supabase-js';
-
-const DONO_EMAIL = 'agenciacanal7@gmail.com';
-const DONO_ID = '3bbf9411-45dc-47b2-af2a-185206033a52';
+import { DONO_EMAIL, DONO_ID, diaHoje } from './_controle';
 
 type Req = { method?: string; headers: Record<string, string | undefined>; body?: unknown };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
@@ -55,18 +53,24 @@ export default async function handler(req: Req, res: Res) {
   }
 
   if (req.method === 'GET') {
-    const [convRes, subRes, errRes, aviRes, usersRes] = await Promise.all([
+    const [convRes, subRes, errRes, aviRes, usersRes, cfgRes, usoRes, tasksRes, fbRes] = await Promise.all([
       db.from('convites').select('*').order('created_at', { ascending: false }),
       db.from('push_subscriptions').select('id, user_id, endpoint, tz, created_at').order('created_at', { ascending: false }),
       db.from('erros_aparelho').select('*').order('created_at', { ascending: false }).limit(50),
       db.from('avisos_globais').select('*').order('created_at', { ascending: false }).limit(30),
       db.auth.admin.listUsers({ perPage: 100 }),
+      db.from('admin_config').select('*').eq('id', 1).maybeSingle(),
+      db.from('uso_diario').select('user_id, dia, aberturas, minutos_uso, voz_usos, ia_usos, telas').order('dia', { ascending: false }).limit(400),
+      db.from('tasks').select('user_id, done_at'),
+      db.from('feedbacks').select('*').order('created_at', { ascending: false }).limit(50),
     ]);
 
     const mapaEmail: Record<string, string> = {};
+    const mapaIdPorEmail: Record<string, string> = {};
     const usuarios = (usersRes.data?.users || []).map((x) => {
       const em = (x.email || '').toLowerCase();
       mapaEmail[x.id] = em;
+      mapaIdPorEmail[em] = x.id;
       return {
         id: x.id,
         email: em,
@@ -92,18 +96,100 @@ export default async function handler(req: Req, res: Res) {
       };
     });
 
+    // Contagem agregada de tarefas por usuário (sem nenhum título ou dado privado).
+    const tarefasPorEmail: Record<string, { criadas: number; concluidas: number }> = {};
+    for (const t of tasksRes.data || []) {
+      const em = mapaEmail[t.user_id];
+      if (!em) continue;
+      if (!tarefasPorEmail[em]) tarefasPorEmail[em] = { criadas: 0, concluidas: 0 };
+      tarefasPorEmail[em].criadas += 1;
+      if (t.done_at) tarefasPorEmail[em].concluidas += 1;
+    }
+
+    // Termômetro de uso por usuário, totais de hoje e ranking de telas.
+    const hojeStr = diaHoje();
+    let vozHojeTotal = 0;
+    let iaHojeTotal = 0;
+    const rankingTelas: Record<string, number> = {};
+    const usoPorEmail: Record<string, {
+      aberturas: number;
+      minutos: number;
+      vozHoje: number;
+      iaHoje: number;
+      vozTotal: number;
+      iaTotal: number;
+    }> = {};
+
+    for (const r of usoRes.data || []) {
+      const em = mapaEmail[r.user_id];
+      if (r.dia === hojeStr) {
+        vozHojeTotal += r.voz_usos || 0;
+        iaHojeTotal += r.ia_usos || 0;
+      }
+      const telas = (r.telas as Record<string, number>) || {};
+      for (const [k, v] of Object.entries(telas)) {
+        rankingTelas[k] = (rankingTelas[k] || 0) + (Number(v) || 0);
+      }
+      if (!em) continue;
+      if (!usoPorEmail[em]) {
+        usoPorEmail[em] = { aberturas: 0, minutos: 0, vozHoje: 0, iaHoje: 0, vozTotal: 0, iaTotal: 0 };
+      }
+      usoPorEmail[em].aberturas += r.aberturas || 0;
+      usoPorEmail[em].minutos += r.minutos_uso || 0;
+      usoPorEmail[em].vozTotal += r.voz_usos || 0;
+      usoPorEmail[em].iaTotal += r.ia_usos || 0;
+      if (r.dia === hojeStr) {
+        usoPorEmail[em].vozHoje += r.voz_usos || 0;
+        usoPorEmail[em].iaHoje += r.ia_usos || 0;
+      }
+    }
+
+    const telasOrdenadas = Object.entries(rankingTelas)
+      .map(([tela, acessos]) => ({ tela, acessos }))
+      .sort((a, b) => b.acessos - a.acessos);
+
     return res.status(200).json({
       convites: convRes.data || [],
       aparelhos,
       erros: errRes.data || [],
       avisos: aviRes.data || [],
       usuarios,
+      config: cfgRes.data || {
+        ia_pausada: false,
+        limite_vagas: 5,
+        limite_voz_dia: 5,
+        limite_ia_dia: 40,
+        feedback_ativo: true,
+        link_convite: 'https://tempus-mu-three.vercel.app',
+      },
+      uso: {
+        vozHojeTotal,
+        iaHojeTotal,
+        usoPorEmail,
+        tarefasPorEmail,
+        telas: telasOrdenadas,
+      },
+      feedbacks: fbRes.data || [],
     });
   }
 
   if (req.method === 'POST') {
     const b = lerBody(req);
     const acao = String(b.acao || '');
+
+    if (acao === 'salvar_config') {
+      const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (typeof b.ia_pausada === 'boolean') patch.ia_pausada = b.ia_pausada;
+      if (typeof b.feedback_ativo === 'boolean') patch.feedback_ativo = b.feedback_ativo;
+      if (b.limite_vagas !== undefined) patch.limite_vagas = Math.max(1, Math.min(500, Number(b.limite_vagas) || 5));
+      if (b.limite_voz_dia !== undefined) patch.limite_voz_dia = Math.max(0, Math.min(200, Number(b.limite_voz_dia) ?? 5));
+      if (b.limite_ia_dia !== undefined) patch.limite_ia_dia = Math.max(0, Math.min(500, Number(b.limite_ia_dia) ?? 40));
+      if (typeof b.link_convite === 'string') patch.link_convite = b.link_convite.trim().slice(0, 300);
+
+      const { error } = await db.from('admin_config').update(patch).eq('id', 1);
+      if (error) return res.status(500).json({ erro: 'Não foi possível salvar a configuração.' });
+      return res.status(200).json({ ok: true });
+    }
 
     if (acao === 'criar_convite') {
       const nome = String(b.nome || '').trim().slice(0, 120);
@@ -144,10 +230,21 @@ export default async function handler(req: Req, res: Res) {
       const id = String(b.id || '');
       const observacao = String(b.observacao || '').slice(0, 400);
       const flags = typeof b.flags === 'object' && b.flags !== null ? b.flags : {};
+      const plano = ['teste', 'basico', 'completo'].includes(String(b.plano)) ? String(b.plano) : 'teste';
+      const limiteVoz = b.limite_voz_dia === '' || b.limite_voz_dia === null || b.limite_voz_dia === undefined
+        ? null
+        : Math.max(0, Math.min(200, Number(b.limite_voz_dia)));
+      const limiteIA = b.limite_ia_dia === '' || b.limite_ia_dia === null || b.limite_ia_dia === undefined
+        ? null
+        : Math.max(0, Math.min(500, Number(b.limite_ia_dia)));
+
       if (!id) return res.status(400).json({ erro: 'ID ausente.' });
       await db.from('convites').update({
         observacao,
         flags,
+        plano,
+        limite_voz_dia: limiteVoz,
+        limite_ia_dia: limiteIA,
         updated_at: new Date().toISOString(),
       }).eq('id', id);
       return res.status(200).json({ ok: true });
@@ -165,6 +262,13 @@ export default async function handler(req: Req, res: Res) {
       const id = String(b.id || '');
       const resolvido = Boolean(b.resolvido);
       await db.from('erros_aparelho').update({ resolvido }).eq('id', id);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (acao === 'ler_feedback') {
+      const id = String(b.id || '');
+      const lido = Boolean(b.lido);
+      await db.from('feedbacks').update({ lido }).eq('id', id);
       return res.status(200).json({ ok: true });
     }
 

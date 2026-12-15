@@ -2,6 +2,7 @@
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
 import { createClient } from '@supabase/supabase-js';
+import { verificarUsoIA } from './_controle';
 
 export const config = { maxDuration: 60 };
 
@@ -93,6 +94,9 @@ export default async function handler(req: Req, res: Res) {
   const db = createClient(url, sk, { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
   if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
+
+  const perm = await verificarUsoIA(db, u.user, 'ia');
+  if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
 
   const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string; glossario?: string; limite?: number };
   if (b?.acao === 'desenhar') return desenhar(gkey, String(b.entrada || '').slice(0, 1500), res);
