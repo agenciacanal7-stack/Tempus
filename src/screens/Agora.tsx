@@ -52,7 +52,32 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const fimDoDia = doDia.length === 0;
   const pool = fimDoDia && !adiantar ? [] : [...doDia, ...caixa];
   const peso = (t: { minutes: number | null; priority?: string | null }) => (t.minutes || 30) + (t.priority === 'essencial' ? 30 : 0);
-  const ordenado = energia === 'baixa' ? [...pool].sort((a, b) => peso(a) - peso(b)) : energia === 'alta' ? [...pool].sort((a, b) => peso(b) - peso(a)) : pool;
+  const hojeStr = today();
+  const corteMs = Date.now() - 15 * 60 * 1000;
+  const corteD = new Date(corteMs);
+  const horaCorte = `${String(corteD.getHours()).padStart(2, '0')}:${String(corteD.getMinutes()).padStart(2, '0')}`;
+  const grupoTempo = (t: Task) => {
+    if (t.due_date === hojeStr && t.due_time) {
+      const hm = t.due_time.slice(0, 5);
+      return hm >= horaCorte ? 0 : 1; // 0 = próximo horário de agora em diante, 1 = mais cedo hoje
+    }
+    if (t.due_date === hojeStr) return 2; // hoje sem horário
+    if (t.due_date && t.due_date < hojeStr) return 3; // atrasadas
+    return 4; // caixa de entrada
+  };
+  const ordenado = [...pool].sort((a, b) => {
+    const ga = grupoTempo(a);
+    const gb = grupoTempo(b);
+    if (ga !== gb) return ga - gb;
+    if (ga <= 1) {
+      const cmp = (a.due_time || '').slice(0, 5).localeCompare((b.due_time || '').slice(0, 5));
+      if (cmp !== 0) return cmp;
+    }
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    return energia === 'baixa' ? peso(a) - peso(b) : energia === 'alta' ? peso(b) - peso(a) : 0;
+  });
   const filaBase = [...ordenado.filter((t) => !skip.includes(t.id)), ...ordenado.filter((t) => skip.includes(t.id))];
   const antecipada = antecipadaId ? filaBase.find((t) => t.id === antecipadaId) : null;
   const queue = antecipada ? [antecipada, ...filaBase.filter((t) => t.id !== antecipada.id)] : filaBase;
@@ -98,6 +123,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
             <h1 className="agora-titulo">{now.title}</h1>
             <div className="muted agora-passo">{now.first_step ? (now.first_step.startsWith('Continuar de:') ? `▸ ${now.first_step}` : `Primeiro passo: ${now.first_step}`) : 'Qual o primeiro passo? Se travar, toque em "Preciso de ajuda".'}</div>
             <div className="row" style={{ gap: 8 }}>
+              {now.due_time && <span className="chip">{now.due_time.slice(0, 5)}</span>}
               {prog && <span className="chip">◐ {prog.dados.pct}% feito</span>}
               {now.minutes ? <span className="chip">{fmtDuration(now.minutes)}</span> : null}
               <span className="chip">+{10 + (now.postponed > 0 ? 5 : 0)} XP</span>
