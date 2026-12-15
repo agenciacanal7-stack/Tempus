@@ -29,6 +29,8 @@ import { Tour } from './components/Tour';
 import { CheckIn } from './components/CheckIn';
 import { AcessoRestrito } from './components/AcessoRestrito';
 import { CaixaFeedback } from './components/CaixaFeedback';
+import { atualizarBadge } from './badge';
+import { useCuidados } from './cuidados';
 
 const Hoje = lazy(() => import('./screens/Hoje').then((m) => ({ default: m.Hoje })));
 const Tarefas = lazy(() => import('./screens/Tarefas').then((m) => ({ default: m.Tarefas })));
@@ -63,9 +65,20 @@ function readHash() {
 
 export function App() {
   const { idioma, tx } = useTx();
-  const { session, loading, tasks, xp, settings } = useTempus();
+  const { session, loading, tasks, xp, settings, badDay } = useTempus();
+  const { doses } = useCuidados();
   // App de Mac: leva o som e o destaque escolhidos em Ajustes.
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
+  // Atualiza o contador no ícone do app (Mac Dock, iPhone e Web/PWA).
+  useEffect(() => {
+    if (!session) { atualizarBadge(0); return; }
+    const modo = lerPrefs(settings?.prefs).notif.badge_icone || 'atividades';
+    if (modo === 'nao') { atualizarBadge(0); return; }
+    if (modo === 'atividades') { atualizarBadge(todayTasks(tasks, badDay).length); return; }
+    const d = new Date();
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    atualizarBadge(doses.filter((x) => !x.tomado && x.hora <= hm).length);
+  }, [session, tasks, badDay, doses, settings?.prefs]);
   // App de iPhone: o próprio aparelho agenda os lembretes, para chegarem com o app fechado.
   useEffect(() => { if (isIOSApp()) permissaoIOS(); }, []);
   const alertas = useAlertas();
@@ -138,7 +151,6 @@ export function App() {
   }, [tasks, alertas]);
 
   // App de desktop: texto ao lado do ícone na barra de menus + ações do menu.
-  const { badDay } = useTempus();
   useEffect(() => {
     if (!isDesktop()) return;
     const upd = () => { const list = todayTasks(tasks, badDay); const c = contagemAtiva(tasks, alertas); const r = trayText(tasks, list[0] || null, c); setTray(r.title, r.tooltip); janelaContagem(destaque(tasks, alertas)); };
