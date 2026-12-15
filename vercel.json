@@ -27,6 +27,10 @@
     {
       "source": "/api/tarefas",
       "destination": "/api/ia?modo=api"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
     }
   ]
 }

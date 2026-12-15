@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TempusProvider } from './store';
 import { App } from './App';
@@ -8,19 +8,28 @@ import { aplicarLeitura, lerLeitura } from './leitura';
 import { aplicarHumor, lerHumor } from './humor';
 import { aplicarFavicon, lerCorIcone } from './iconeApp';
 
+const Admin = lazy(() => import('./screens/Admin').then((m) => ({ default: m.Admin })));
+const ehAdmin = window.location.pathname.startsWith('/admin');
+
 aplicarLeitura(lerLeitura());
 aplicarHumor(lerHumor());
 aplicarFavicon(lerCorIcone());
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <TempusProvider>
-      {window.location.hash.startsWith('#contagem-mini') ? <ContagemMini /> : <App />}
-    </TempusProvider>
+    {ehAdmin ? (
+      <Suspense fallback={null}>
+        <Admin />
+      </Suspense>
+    ) : (
+      <TempusProvider>
+        {window.location.hash.startsWith('#contagem-mini') ? <ContagemMini /> : <App />}
+      </TempusProvider>
+    )}
   </StrictMode>
 );
 
 // Liga o modo offline e as notificações. A cada abertura, o navegador busca a versão nova.
-if ('serviceWorker' in navigator && !window.location.hash.startsWith('#contagem-mini')) {
+if ('serviceWorker' in navigator && !window.location.hash.startsWith('#contagem-mini') && !ehAdmin) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

@@ -1,6 +1,7 @@
 // Voz natural: transforma um texto curto em áudio com a voz do Gemini (sem som robótico).
 // Devolve um WAV em base64. Se nenhum modelo de voz responder, o app usa a voz do aparelho.
 import { createClient } from '@supabase/supabase-js';
+import { chavesGemini, verificarUsoIA } from './_controle';
 
 export const config = { maxDuration: 60 };
 
@@ -20,7 +21,7 @@ function wav(pcm: Buffer, rate = 24000) {
 
 export default async function handler(req: Req, res: Res) {
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST.' });
-  const chaves = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3].map((x) => (x || '').trim()).filter(Boolean);
+  const chaves = chavesGemini();
   if (!chaves.length) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY.' });
   const db = createClient(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '', process.env.SUPABASE_SERVICE_ROLE_KEY || '', { auth: { persistSession: false } });
   const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
@@ -29,6 +30,9 @@ export default async function handler(req: Req, res: Res) {
   const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; voz?: string; estilo?: string };
   const texto = String(b?.texto || '').slice(0, 2500);
   if (!texto) return res.status(400).json({ erro: 'Sem texto.' });
+
+  const perm = await verificarUsoIA(db, u.user, 'voz');
+  if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
   const voz = VOZES.includes(String(b.voz)) ? String(b.voz) : 'Sulafat';
   const estilo = String(b.estilo || 'calorosa, calma e natural, como uma amiga brasileira conversando, com emoção e pausas naturais');
   const erros: string[] = [];

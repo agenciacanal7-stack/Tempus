@@ -27,6 +27,8 @@ import { descTela, nomeGrupo, nomeTela, useTx } from './i18n';
 import { Busca } from './components/Busca';
 import { Tour } from './components/Tour';
 import { CheckIn } from './components/CheckIn';
+import { AcessoRestrito } from './components/AcessoRestrito';
+import { CaixaFeedback } from './components/CaixaFeedback';
 
 const Hoje = lazy(() => import('./screens/Hoje').then((m) => ({ default: m.Hoje })));
 const Tarefas = lazy(() => import('./screens/Tarefas').then((m) => ({ default: m.Tarefas })));
@@ -152,8 +154,102 @@ export function App() {
     else if (a === 'ansiedade') window.dispatchEvent(new Event('tempus-ansiedade'));
   }), []);
 
+  const [acesso, setAcesso] = useState<{ verificado: boolean; aprovado: boolean; status: string; feedbackAtivo: boolean }>({
+    verificado: false,
+    aprovado: true,
+    status: 'aprovado',
+    feedbackAtivo: false,
+  });
+  const [feedbackAberto, setFeedbackAberto] = useState(false);
+
+  const aparelhoAtual = () => (isDesktop() ? 'Mac · App' : isIOSApp() ? 'iPhone · App' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Navegador');
+
+  const enviarUso = (dados: { abertura?: boolean; minutos?: number; tela?: string }) => {
+    if (!session?.access_token) return;
+    fetch('/api/acesso', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ acao: 'uso', ...dados }),
+    }).catch(() => {});
+  };
+
+  const checarAcesso = async () => {
+    if (!session?.access_token) return;
+    try {
+      const r = await fetch(`/api/acesso?aparelho=${encodeURIComponent(aparelhoAtual())}`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!r.ok) {
+        setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false });
+        return;
+      }
+      const j = await r.json();
+      const aprovado = Boolean(j.aprovado);
+      setAcesso({
+        verificado: true,
+        aprovado,
+        status: String(j.status || 'sem_convite'),
+        feedbackAtivo: Boolean(j.feedback_ativo),
+      });
+      if (aprovado) {
+        enviarUso({ abertura: true, tela: route.screen });
+        if (j.aviso?.id && localStorage.getItem('tempus.aviso_visto') !== j.aviso.id) {
+          localStorage.setItem('tempus.aviso_visto', j.aviso.id);
+          toast(`${j.aviso.titulo}: ${j.aviso.mensagem}`);
+        }
+      }
+    } catch {
+      setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false });
+    }
+  };
+
+  useEffect(() => {
+    if (!session?.access_token) {
+      setAcesso({ verificado: false, aprovado: true, status: 'aprovado', feedbackAtivo: false });
+      return;
+    }
+    checarAcesso();
+  }, [session?.access_token]);
+
+  useEffect(() => {
+    if (!session?.access_token || !acesso.aprovado) return;
+    enviarUso({ tela: route.screen });
+  }, [route.screen, acesso.aprovado]);
+
+  useEffect(() => {
+    if (!session?.access_token || !acesso.aprovado) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') enviarUso({ minutos: 1 });
+    }, 60000);
+    return () => clearInterval(id);
+  }, [session?.access_token, acesso.aprovado]);
+
+  useEffect(() => {
+    if (!session?.access_token) return;
+    let enviados = 0;
+    const onErr = (ev: ErrorEvent) => {
+      if (enviados >= 2 || !ev.message) return;
+      enviados += 1;
+      fetch('/api/acesso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({
+          acao: 'erro',
+          aparelho: aparelhoAtual(),
+          tela: window.location.hash || 'agora',
+          mensagem: ev.message,
+        }),
+      }).catch(() => {});
+    };
+    window.addEventListener('error', onErr);
+    return () => window.removeEventListener('error', onErr);
+  }, [session?.access_token]);
+
   if (loading) return null;
   if (!session) return <Login />;
+  if (acesso.verificado && !acesso.aprovado) {
+    return <AcessoRestrito email={session.user.email || ''} status={acesso.status} aoVerificar={checarAcesso} />;
+  }
 
   const { level, inLevel, need } = levelInfo(xp);
   const s = route.screen;
@@ -195,6 +291,11 @@ export function App() {
           <button className={`nav ${s === 'ajustes' ? 'on' : ''}`} onClick={() => go('ajustes')} aria-current={s === 'ajustes' ? 'page' : undefined} style={{ marginTop: 8 }}>
             <span className="nav-icone"><Icon name="ajustes" /></span>{tx.ajustes}
           </button>
+          {acesso.feedbackAtivo && (
+            <button type="button" className="nav" onClick={() => setFeedbackAberto(true)}>
+              <span className="nav-icone">{comIcone('💬')}</span>Enviar opinião
+            </button>
+          )}
         </div>
         <button className="card col" onClick={() => go('arcade')} style={{ border: 0, textAlign: 'left', gap: 8, padding: 14, borderRadius: 16 }}>
           <span className="row small" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>{tx.nivel} {level}</span><span className="muted">{inLevel} / {need} XP</span></span>
@@ -269,6 +370,9 @@ export function App() {
         </div>
       )}
       {busca && <Busca onClose={() => setBusca(false)} go={go} />}
+      {feedbackAberto && session?.access_token && (
+        <CaixaFeedback token={session.access_token} aoFechar={() => setFeedbackAberto(false)} />
+      )}
       <Protecao nome="extras" silencioso>
         <CheckIn />
         <CentralIA />
