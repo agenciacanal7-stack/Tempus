@@ -124,7 +124,7 @@ export function Sonhos({ param }: { param?: string }) {
 
   return (
     <>
-      <Titulo id="sonhos" acoes={<Help label="Como funciona o mural?">Escreva sonhos para 1 mês, 3 meses, 6 meses, 1 ano e 5 anos. Toque num sonho para pôr uma imagem e pedir à IA o mapa até ele. O coach provoca você todo dia e sugere tarefas com data: você escolhe quais entram na sua lista.</Help>} />
+      <Titulo id="sonhos" acoes={<Help label="Como funciona o mural?">Guarde seus sonhos por prazo. A IA ajuda a transformar em passos.</Help>} />
 
       <section className="coach" aria-label="Seu coach">
         <div className="coach-mascote">{mascote !== 'nenhum' ? <MascoteSVG id={mascote} size={64} /> : <Ic e="🚀" size={40} />}</div>

@@ -48,7 +48,7 @@ export function IAs() {
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow">Conectar IAs</h2>
         <Help label="Como as IAs entram no Dito?">
-          Você fala com o Claude ou o ChatGPT do seu jeito ("anota pra mim: ligar pro banco sexta às 10h e pagar a luz amanhã") e eles criam as tarefas aqui. Elas aparecem no site, no Mac e no iPhone, com a marca "✦ pela IA". As que têm horário também vão para o Google Agenda. A chave é só sua: não mostre para ninguém.
+          Fale com o Claude, ChatGPT ou Siri para criar tarefas direto no Dito. A chave é só sua.
         </Help>
       </div>
       {!loaded ? <div className="small muted">Carregando…</div> : !key ? (

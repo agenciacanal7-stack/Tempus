@@ -53,8 +53,10 @@ html .slogan-loop .slogan-palavra.slogan-longo { animation-name: ditoSloganLongo
 .btn.ghost { background: transparent; border: 1px solid var(--line); }
 .btn.link { background: transparent; color: var(--muted); padding: 10px 12px; }
 .btn:disabled { opacity: .5; cursor: default; }
+.help-wrap { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
 .help { width: 30px; height: 30px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-weight: 800; flex-shrink: 0; }
-.helpbox { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 15px; line-height: 1.45; max-width: 480px; }
+.helpbox { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14.5px; line-height: 1.45; max-width: 480px; }
+.help-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(280px, 78vw); box-shadow: 0 12px 30px rgba(0,0,0,.16); }
 
 .input { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; min-height: 46px; }
 .dump { position: relative; display: flex; align-items: center; gap: 12px; background: var(--card); border: 2px dashed var(--line); border-radius: 18px; padding: 10px 16px; }

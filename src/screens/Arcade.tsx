@@ -39,7 +39,7 @@ export function Arcade() {
       <section className="arcade-tela" aria-label="Placar">
         <div className="arcade-topo">
           <span className="pixel">PLAYER 1 · {(name || 'Você').toUpperCase()}</span>
-          <Help label="Como ganho XP?">Tarefa feita: +10. Tarefa que você vinha adiando: +5 de bônus. Tarefa chata (tesouro): +15. Entregar antes do prazo: +2 (15 min antes) até +12 (3 dias antes), no máximo +30 por dia. Passinho da tarefa: +2. Cada 5 min de foco: +2. Pausa boa: +5. Cuidar de você: +2. Fazer algo fora do plano: +5.</Help>
+          <Help label="Como ganho XP?">Tarefas (+10), passinhos (+2), foco (+2 a cada 5 min), pausas (+5) e bônus por adiantar.</Help>
         </div>
         <div className="arcade-nivel">
           <span className="pixel arcade-lv">LV {level}</span>
@@ -76,7 +76,7 @@ export function Arcade() {
       )}
       {aba === 'tesouro' && (
         <section className="card col tesouro">
-          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caça ao tesouro</h2><Help label="Como funciona a caça ao tesouro?">Marque uma tarefa chata pelo menu ⋯ dela ("É chata"). Cada tarefa chata vencida abre um baú: +15 XP de bônus.</Help></div>
+          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caça ao tesouro</h2><Help label="Como funciona a caça ao tesouro?">Marque tarefas chatas no menu ⋯ e ganhe +15 XP ao concluir.</Help></div>
           <div className="row" style={{ gap: 10 }}>
             <span className="row" style={{ gap: 4 }}>{baus ? Array.from({ length: Math.min(8, baus) }, (_, i) => <Ic key={i} e="🧰" size={28} />) : <Ic e="🔒" size={28} />}</span>
             <span className="small muted grow">{baus} {baus === 1 ? 'baú aberto' : 'baús abertos'}</span>

@@ -50,7 +50,7 @@ export function Tarefas() {
       <Titulo id="tarefas" />
       <div className="pills" style={{ alignItems: 'center' }}>
         {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}><Ic e={listaVisual(l).icone} /> {l}</button>)}
-        <Help label="Como funcionam as listas?">Para pôr uma tarefa numa lista, toque nela e escreva o nome da lista. Ex.: Trabalho, Casa, Saúde.</Help>
+        <Help label="Como funcionam as listas?">Toque na tarefa e dê um nome de lista (ex.: Trabalho, Casa).</Help>
       </div>
       <details className="filtros" open={!!filtro}>
         <summary className="small" style={{ cursor: 'pointer', fontWeight: 700 }}><Ic e="🔎" /> Filtros{filtro ? `: ${FILTROS.find(([id]) => id === filtro)?.[1] || filtro}` : ''}</summary>
@@ -60,7 +60,7 @@ export function Tarefas() {
         </div>
       </details>
       <section className="card col">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caixa de entrada</h2><Help label="O que é a caixa de entrada?">Tudo o que você anotou sem data cai aqui. Toque numa tarefa para dar um dia.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Caixa de entrada</h2><Help label="O que é a caixa de entrada?">Tarefas sem data ficam aqui até você escolher um dia.</Help></div>
         <ListaArrastavel chave="tarefas:inbox" tarefas={inbox} entrar={(t) => updateTask(t.id, { due_date: null, due_time: null })} vazio={<Vazio desenho="folha" titulo="Caixa vazia. Que paz." texto="Quando algo vier à cabeça, anote. Para tirar a data de uma tarefa, arraste ela para cá." />} />
       </section>
       {chaves.filter(visivel).map((k) => { const ts = groups[k]; return (
@@ -89,7 +89,7 @@ export function Tarefas() {
       )}
       {notas.length > 0 && (
         <section className="card col">
-          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="📝" /> Anotações</h2><Help label="O que são anotações?">Ideias e informações que você falou ou escreveu e que não são tarefas. Ficam guardadas aqui, sem data e sem cobrança.</Help></div>
+          <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="📝" /> Anotações</h2><Help label="O que são anotações?">Ideias e lembretes soltos, sem prazo e sem cobrança.</Help></div>
           <div>{notas.map((t) => <TaskRow key={t.id} task={t} />)}</div>
         </section>
       )}

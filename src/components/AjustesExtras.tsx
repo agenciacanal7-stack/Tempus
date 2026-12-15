@@ -35,7 +35,7 @@ export function AjustesAgua() {
   const sugerida = metaSugerida({ ...prefs.agua, peso: Number(peso) || 0 });
   return (
     <section className="card col">
-      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">O Dito avisa entre 8h e 22h, olha se você está no ritmo e para de avisar quando bate a meta.</Help></div>
+      <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="💧" /> Água</h2><Help label="Como funciona a meta de água?">Lembra entre 8h e 22h e para quando você bate a meta.</Help></div>
       <div className="ajuste-item">
         <b>Onde você bebe</b>
         <div className="segmentos recipientes">
@@ -119,7 +119,7 @@ export function AjustesAvisosPainel({ sub }: { sub: string }) {
   if (sub === 'som') {
     return (
       <section className="card col notif-destaque">
-        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Som e destaque do aviso</h2><Help label="Onde vale cada opção?">Os sons exclusivos do Dito tocam sempre que o app estiver aberto (site, Mac ou iPhone) e ao testar aqui. Com o app fechado, o aparelho usa o som padrão do sistema. "Ficar na tela" vale no Mac e no navegador.</Help></div>
+        <div className="row" style={{ gap: 8 }}><h2 className="h2 grow"><Ic e="🔔" /> Som e destaque do aviso</h2><Help label="Onde vale cada opção?">Com o app aberto, toca o som do Dito. Fechado, usa o som do aparelho.</Help></div>
         <div className="ajuste-item">
           <b className="small">Som do aviso</b>
           <div className="notif-sons" role="radiogroup" aria-label="Som do aviso">

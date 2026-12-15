@@ -472,7 +472,7 @@ export function Ajustes() {
           {sub === 'agua' && <AjustesAgua />}
           {sub === 'remedios' && (
             <section className="card col">
-              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Remédios</h2><Help label="Como funcionam os remédios?">Cadastre cada remédio com a dose e os horários. O Dito avisa na hora e pode repetir até você marcar Tomei.</Help></div>
+              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Remédios</h2><Help label="Como funcionam os remédios?">Cadastre dose e horários. O Dito avisa na hora até você marcar Tomei.</Help></div>
               {(settings.remedios || []).map((r, i) => (
                 <div key={i} className="remedio-ed">
                   <input className="input" value={r.nome} placeholder="Nome do remédio" aria-label="Nome do remédio" onChange={(e) => saveSettings({ remedios: settings.remedios.map((x, k) => (k === i ? { ...x, nome: e.target.value } : x)) })} />
@@ -510,7 +510,7 @@ export function Ajustes() {
       {aba === 'avisos' && !sub && (
         <div className="col" style={{ gap: 12 }}>
           <section className="card col">
-            <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">No Mac: no Safari, use Arquivo e depois Adicionar ao Dock. No iPhone: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra o Dito por esse ícone e ative aqui.</Help></div>
+            <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Notificações</h2><Help label="Como recebo notificações?">Ative aqui para receber avisos mesmo com o Dito fechado.</Help></div>
             <div>{ios ? (perm ? <span className="ok">● Ativas pelo app de iPhone: tarefas com horário, remédios e comida chegam mesmo com o Dito fechado</span> : <span className="warn">Desligadas. Toque em Ativar e depois em Permitir.</span>) : push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Dito fechado</span> : perm ? <span className="warn">Só com o Dito aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
             {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Dito na Tela de Início.</div>}
             <div className="row">
@@ -522,7 +522,7 @@ export function Ajustes() {
           <section className="card col">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">Contador no ícone</h2>
-              <Help label="O que aparece no ícone do Dito?">Mostra uma bolinha com o número no ícone do Dito (no Dock do Mac e na tela inicial do celular). Funciona na Web/PWA na hora; no app de Mac e iPhone, após atualizar o aplicativo.</Help>
+              <Help label="O que aparece no ícone do Dito?">Mostra o número de pendências direto no ícone do Dito.</Help>
             </div>
             <div className="segmentos" role="radiogroup" aria-label="Contador no ícone">
               {([
@@ -561,7 +561,7 @@ export function Ajustes() {
           <Voltar />
           {sub === 'ntfy' && ios ? (
             <section className="card col">
-              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Coach e resumos no iPhone</h2><Help label="Por que outro app?">Sem a conta paga da Apple, o servidor não consegue mandar avisos direto para o Dito. O app grátis ntfy faz essa ponte: coach, bom dia, fim do dia, água e revisão chegam por ele, mesmo com tudo fechado. Tocar no aviso abre o Dito.</Help></div>
+              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Coach e resumos no iPhone</h2><Help label="Por que outro app?">O app grátis ntfy entrega os avisos do coach no iPhone mesmo fechado.</Help></div>
               <div>{ntfyLigado() ? <span className="ok">● Ligado. Os avisos do servidor chegam pelo app ntfy.</span> : <span className="muted">Desligado: coach e resumos chegam só no Mac.</span>}</div>
               <ol className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
                 <li><a href="https://apps.apple.com/app/id1625396347" target="_blank" rel="noreferrer">Instale o app ntfy</a> (grátis) e permita notificações.</li>
@@ -629,7 +629,7 @@ export function Ajustes() {
           )}
           {sub === 'agenda' && (
             <section className="card col">
-              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Tarefas com horário vão para uma agenda chamada Dito no seu Google. Assim, o que o Gemini marcar no Google também aparece aqui.</Help></div>
+              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Suas tarefas com hora vão para o Google Agenda e eventos de lá aparecem aqui.</Help></div>
               {google.connected ? (
                 <>
                   <div>{google.error ? <span className="warn">Conectado, mas com problema: {google.error}</span> : <span className="ok">● Conectado{google.email ? ` como ${google.email}` : ''}</span>}</div>
@@ -658,7 +658,7 @@ export function Ajustes() {
         </div>
         {verDiag && (
           <section className="card col">
-            <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Um raio-x do Dito neste aparelho. Se algo tiver um ponto de exclamação, a linha diz o que fazer.</Help></div>
+            <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Mostra se tudo está conectado neste aparelho.</Help></div>
             <Line ok={dbOk} label="Banco de dados" detail={dbOk ? `Conectado. ${tasks.length} tarefas salvas.` : 'Sem conexão com o banco. Confira a internet.'} />
             <Line ok={realtime === 'ativo'} label="Sincronização ao vivo" detail={realtime === 'ativo' ? 'O que muda aqui aparece nos outros aparelhos na hora.' : `Estado: ${realtime}. Atualiza quando você volta ao app.`} />
             <Line ok={push} label="Notificações com o app fechado" detail={push ? (desk ? 'Ativas pelo app de Mac.' : 'Ativas neste aparelho.') : pushSupported() ? 'Toque em Ativar notificações na aba Avisos.' : 'Este navegador não aceita.'} />

@@ -100,7 +100,7 @@ export function MusicaFoco() {
     <section className="card col musica" aria-label="Música do foco">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow"><Ic e="📼" /> Toca-fitas</h2>
-        <Help label="Como funciona?">Cada playlist vira uma fita na estante. Toque numa fita para colocar no toca-fitas. Para guardar uma nova, cole o link do YouTube Music (ou YouTube) uma vez só: a IA dá nome, capa, estilo e para que serve. A estante aparece em todos os seus aparelhos.</Help>
+        <Help label="Como funciona?">Cole um link do YouTube ou YouTube Music para guardar sua playlist aqui.</Help>
       </div>
 
       <div className="tocafitas">
