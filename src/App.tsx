@@ -154,11 +154,12 @@ export function App() {
     else if (a === 'ansiedade') window.dispatchEvent(new Event('tempus-ansiedade'));
   }), []);
 
-  const [acesso, setAcesso] = useState<{ verificado: boolean; aprovado: boolean; status: string; feedbackAtivo: boolean }>({
+  const [acesso, setAcesso] = useState<{ verificado: boolean; aprovado: boolean; status: string; feedbackAtivo: boolean; flags: Record<string, boolean> }>({
     verificado: false,
     aprovado: true,
     status: 'aprovado',
     feedbackAtivo: false,
+    flags: {},
   });
   const [feedbackAberto, setFeedbackAberto] = useState(false);
 
@@ -180,7 +181,7 @@ export function App() {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!r.ok) {
-        setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false });
+        setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} });
         return;
       }
       const j = await r.json();
@@ -190,6 +191,7 @@ export function App() {
         aprovado,
         status: String(j.status || 'sem_convite'),
         feedbackAtivo: Boolean(j.feedback_ativo),
+        flags: (j.flags as Record<string, boolean>) || {},
       });
       if (aprovado) {
         enviarUso({ abertura: true, tela: route.screen });
@@ -199,13 +201,13 @@ export function App() {
         }
       }
     } catch {
-      setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false });
+      setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} });
     }
   };
 
   useEffect(() => {
     if (!session?.access_token) {
-      setAcesso({ verificado: false, aprovado: true, status: 'aprovado', feedbackAtivo: false });
+      setAcesso({ verificado: false, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} });
       return;
     }
     checarAcesso();
@@ -253,6 +255,7 @@ export function App() {
 
   const { level, inLevel, need } = levelInfo(xp);
   const s = route.screen;
+  const telaLiberada = (id: string) => acesso.flags[id] !== false;
   return (
     <div className="app">
       <nav className="side" aria-label="Menu">
@@ -260,17 +263,17 @@ export function App() {
         <button className="busca-botao" onClick={() => setBusca(true)}><Icon name="busca" size={18} />{tx.buscar}<kbd>⌘K</kbd></button>
         <div className="side-scroll">
           <div className="nav-grupo">
-            {nav.favoritos.map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return (
+            {nav.favoritos.filter(telaLiberada).map((id) => { const t = TELAS.find((x) => x.id === id); if (!t) return null; return (
               <button key={id} className={`nav ${s === id ? 'on' : ''}`} onClick={() => go(id)} aria-current={s === id ? 'page' : undefined} style={{ ['--cor' as string]: GRUPO_INFO[t.grupo].cor }}>
                 <span className="nav-icone"><Icon name={id} /></span>{nomeTela(t.id, idioma, t.name)}
               </button>
             ); })}
           </div>
-          {outras.length > 0 && (
+          {outras.filter((t) => telaLiberada(t.id)).length > 0 && (
             <div className="nav-grupo">
               <button className="nav-titulo nav-mais" aria-expanded={maisAberto} onClick={() => { setMaisAberto(!maisAberto); localStorage.setItem('tempus.mais', maisAberto ? '0' : '1'); }}>{maisAberto ? '▾' : '▸'} {tx.maisTelas}</button>
               {maisAberto && (Object.keys(GRUPO_INFO) as Grupo[]).map((g) => {
-                const xs = outras.filter((t) => t.grupo === g);
+                const xs = outras.filter((t) => t.grupo === g && telaLiberada(t.id));
                 if (!xs.length) return null;
                 return (
                   <div key={g}>
@@ -293,7 +296,7 @@ export function App() {
           </button>
           {acesso.feedbackAtivo && (
             <button type="button" className="nav" onClick={() => setFeedbackAberto(true)}>
-              <span className="nav-icone">{comIcone('💬')}</span>Enviar opinião
+              <span className="nav-icone">{comIcone('💬')}</span>Feedbacks
             </button>
           )}
         </div>
@@ -308,20 +311,30 @@ export function App() {
         <div className="faixas-topo"><RemedioFaixa /><ContagemTarefa /></div>
         <Protecao key={s} nome={s}>
         <Suspense fallback={<div className="card muted" style={{ padding: 24 }}>{tx.carregandoTela}</div>}>
-        {s === 'agora' && <Agora go={go} />}
-        {s === 'hoje' && <Hoje />}
-        {s === 'tarefas' && <Tarefas />}
-        {s === 'agenda' && <Agenda />}
-        {s === 'foco' && <Foco taskParam={route.param} />}
-        {s === 'arcade' && <Arcade />}
-        {s === 'ajustes' && <Ajustes />}
-        {s === 'cuidados' && <CuidadosTela />}
-        {s === 'ia' && <Assistente go={go} />}
-        {s === 'habitos' && <Habitos />}
-        {s === 'gaveta' && <Gaveta />}
-        {s === 'sonhos' && <Sonhos param={route.param} />}
-        {s === 'visoes' && <Visoes />}
-        {s === 'rotinas' && <Rotinas />}
+        {!telaLiberada(s) ? (
+          <div className="card col" style={{ gap: 10 }}>
+            <h2 className="h2">Recurso não liberado</h2>
+            <p className="muted">Esta área não está habilitada para a sua conta no momento.</p>
+            <div><button type="button" className="btn primary" onClick={() => go('agora')}>Voltar para Agora</button></div>
+          </div>
+        ) : (
+          <>
+            {s === 'agora' && <Agora go={go} />}
+            {s === 'hoje' && <Hoje />}
+            {s === 'tarefas' && <Tarefas />}
+            {s === 'agenda' && <Agenda />}
+            {s === 'foco' && <Foco taskParam={route.param} />}
+            {s === 'arcade' && <Arcade />}
+            {s === 'ajustes' && <Ajustes />}
+            {s === 'cuidados' && <CuidadosTela />}
+            {s === 'ia' && <Assistente go={go} />}
+            {s === 'habitos' && <Habitos />}
+            {s === 'gaveta' && <Gaveta />}
+            {s === 'sonhos' && <Sonhos param={route.param} />}
+            {s === 'visoes' && <Visoes />}
+            {s === 'rotinas' && <Rotinas />}
+          </>
+        )}
         {s === 'mais' && (
           <>
             <div className="row" style={{ gap: 10 }}><h1 className="title grow">{tx.tudoDoDito}</h1><button className="btn ghost" onClick={() => setBusca(true)}><Icon name="busca" size={18} /> {tx.buscar}</button></div>

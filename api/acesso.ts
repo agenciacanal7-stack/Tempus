@@ -111,15 +111,15 @@ export default async function handler(req: Req, res: Res) {
     }
 
     if (acao === 'feedback') {
+      const tipo = ['ideia', 'melhoria', 'falha'].includes(String(b.tipo)) ? String(b.tipo) : 'melhoria';
       const nota = b.nota ? Math.max(1, Math.min(5, Number(b.nota))) : null;
       const mensagem = String(b.mensagem || '').trim().slice(0, 800);
       if (!mensagem) return res.status(400).json({ erro: 'Escreva sua mensagem antes de enviar.' });
-      await db.from('feedbacks').insert({
-        user_id: u.user.id,
-        email,
-        nota,
-        mensagem,
-      });
+      const { error } = await db.from('feedbacks').insert({ user_id: u.user.id, email, tipo, nota, mensagem });
+      if (error) {
+        const tag = tipo === 'ideia' ? '[Ideia nova] ' : tipo === 'falha' ? '[Falha] ' : '[Melhoria] ';
+        await db.from('feedbacks').insert({ user_id: u.user.id, email, nota, mensagem: `${tag}${mensagem}`.slice(0, 800) });
+      }
       return res.status(200).json({ ok: true });
     }
 

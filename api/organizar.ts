@@ -68,7 +68,7 @@ export default async function handler(req: Req, res: Res) {
   const { data: u } = await db.auth.getUser(auth);
   if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
 
-  const perm = await verificarUsoIA(db, u.user, 'ia');
+  const perm = await verificarUsoIA(db, u.user, 'ditado');
   if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
 
   const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { texto?: string; audio?: string; arquivo?: string; mime?: string; agenda?: string; limite?: number; glossario?: string };
