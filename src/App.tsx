@@ -244,7 +244,36 @@ export function App() {
       }).catch(() => {});
     };
     window.addEventListener('error', onErr);
-    return () => window.removeEventListener('error', onErr);
+
+    let ultimoAvisoLento = 0;
+    let obs: PerformanceObserver | null = null;
+    if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+      try {
+        obs = new PerformanceObserver((list) => {
+          const agoraMs = Date.now();
+          if (agoraMs - ultimoAvisoLento < 10 * 60 * 1000) return;
+          const lento = list.getEntries().find((e) => e.duration >= 450);
+          if (!lento) return;
+          ultimoAvisoLento = agoraMs;
+          fetch('/api/acesso', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+            body: JSON.stringify({
+              acao: 'erro',
+              aparelho: aparelhoAtual(),
+              tela: `desempenho:${window.location.hash || 'agora'}`,
+              mensagem: `Travadinha detectada (${Math.round(lento.duration)} ms)`,
+            }),
+          }).catch(() => {});
+        });
+        obs.observe({ entryTypes: ['longtask'] });
+      } catch { /* navegador sem suporte */ }
+    }
+
+    return () => {
+      window.removeEventListener('error', onErr);
+      obs?.disconnect();
+    };
   }, [session?.access_token]);
 
   if (loading) return null;
