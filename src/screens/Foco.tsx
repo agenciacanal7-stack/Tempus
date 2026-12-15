@@ -147,7 +147,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
           <section className={`card col ${hyper ? 'soft' : ''}`} aria-label="Alerta de hiperfoco">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">{hyper ? `Você está há ${Math.floor(sessionMin / 60)}h${String(sessionMin % 60).padStart(2, '0')} nisso` : 'Hiperfoco'}</h2>
-              <Help label="O que é o alerta de hiperfoco?">Quando você fica muito tempo numa coisa só, o Dito lembra de parar um pouco. Hoje o aviso vem depois de {settings.hyperfocus_min} min. Você muda em Ajustes.</Help>
+              <Help label="O que é o alerta de hiperfoco?">Lembra de fazer uma pausa após {settings.hyperfocus_min} min seguidos.</Help>
             </div>
             {hyper ? (
               <>
@@ -165,7 +165,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
           <section className="card col" aria-label="Pausas boas">
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">Pausas boas</h2>
-              <Help label="O que são pausas boas?">Pausas que recarregam de verdade. Escolha uma, faça, e ganhe +5 XP. Você pode criar as suas.</Help>
+              <Help label="O que são pausas boas?">Pausas curtas que recarregam de verdade e dão +5 XP.</Help>
             </div>
             <div className="row" style={{ gap: 8 }}>
               {pausas.map((p) => <button key={p} className="btn" style={{ borderRadius: 999 }} onClick={() => pausaBoa(p)}>{p}</button>)}

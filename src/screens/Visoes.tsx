@@ -91,7 +91,7 @@ function Matriz() {
   ] as const;
   return (
     <>
-      <div className="row" style={{ gap: 6 }}><span className="small muted">Arraste pela alça ⠿ de um quadrante para outro: a prioridade e o prazo mudam sozinhos (com Desfazer).</span><Help label="O que é a matriz?">Separa o que pede atenção agora do que pode ser planejado com calma. Prazo perto = até depois de amanhã. Importante = essencial ou importante.</Help></div>
+      <div className="row" style={{ gap: 6 }}><span className="small muted">Arraste pela alça ⠿ de um quadrante para outro: a prioridade e o prazo mudam sozinhos (com Desfazer).</span><Help label="O que é a matriz?">Separa o que é urgente do que pode esperar. Arraste para mudar.</Help></div>
       <div className="matriz">
         {Q.map(([id, nome, desc, quer, cor]) => {
           const xs = ts.filter((t) => imp(t) === quer.imp && urg(t) === quer.urg);

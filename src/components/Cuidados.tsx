@@ -162,7 +162,7 @@ export function RemediosCard() {
     <section className="card col" aria-label="Remédios">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow"><Ic e="💊" /> Remédios de hoje</h2>
-        <Help label="Como funcionam os remédios?">Cadastre em Ajustes › Rotina e cuidados, com os dias da semana. Eles aparecem na hora certa de tomar, em Hoje e aqui. {textoRepetir(settings)}</Help>
+        <Help label="Como funcionam os remédios?">Aparecem na hora certa de tomar e repetem até você marcar Tomei.</Help>
       </div>
       {temVisivel ? <ListaDoses doses={doses} tomar={tomar} agora={agora} />
         : doses.length ? <div className="small muted">Nenhum remédio para tomar agora. Ele aparece aqui exatamente no horário marcado.</div>

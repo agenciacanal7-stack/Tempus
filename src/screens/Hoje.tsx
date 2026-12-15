@@ -109,7 +109,7 @@ export function Hoje() {
             <div className="row" style={{ gap: 8 }}>
               <h2 className="h2 grow">{badDay ? 'Só o essencial' : proximo ? 'Depois dele' : 'Lista do dia'}</h2>
               {conta && <span className="small muted">{list.length} hoje · limite {limit}</span>}
-              <Help label="O que é o limite do dia?">Dia cheio cansa. Quando passar do limite, o Dito avisa e ajuda a mover o resto para amanhã. Você muda o limite em Ajustes. A maré (no check-in da manhã) também muda quantas aparecem.</Help>
+              <Help label="O que é o limite do dia?">Avisa quando passar do limite para não sobrecarregar. Mude em Ajustes.</Help>
             </div>
             {guardadasMare > 0 && <div className="small muted"><Ic e="🌊" /> Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
             {conta && <div className="bar"><div style={{ width: `${Math.min(100, (total / limit) * 100)}%`, background: 'var(--primary)' }} /></div>}
