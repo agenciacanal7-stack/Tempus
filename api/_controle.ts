@@ -30,7 +30,7 @@ export function chavesGemini(): string[] {
 export async function verificarUsoIA(
   db: SupabaseClient,
   user: User,
-  tipo: 'voz' | 'ia'
+  tipo: 'voz' | 'ia' | 'ditado'
 ): Promise<{ permitido: boolean; erro?: string }> {
   const dia = diaHoje();
   const dono = ehDono(user);
@@ -47,6 +47,15 @@ export async function verificarUsoIA(
     }
     if (conv?.status === 'bloqueado' || conv?.flags?.sem_ia) {
       return { permitido: false, erro: 'O uso da IA está pausado para a sua conta no momento.' };
+    }
+    if (tipo === 'voz' && conv?.flags?.voz === false) {
+      return { permitido: false, erro: 'A voz da IA não está liberada para a sua conta.' };
+    }
+    if (tipo === 'ia' && conv?.flags?.ia === false) {
+      return { permitido: false, erro: 'O assistente de IA não está liberado para a sua conta.' };
+    }
+    if (tipo === 'ditado' && conv?.flags?.ditado === false) {
+      return { permitido: false, erro: 'O ditado inteligente não está liberado para a sua conta.' };
     }
     const limiteVoz = typeof conv?.limite_voz_dia === 'number'
       ? conv.limite_voz_dia
@@ -65,7 +74,7 @@ export async function verificarUsoIA(
         erro: `Você atingiu o limite de ${limiteVoz} áudios de voz por hoje. Amanhã libera de novo!`,
       };
     }
-    if (tipo === 'ia' && (uso?.ia_usos || 0) >= limiteIA) {
+    if ((tipo === 'ia' || tipo === 'ditado') && (uso?.ia_usos || 0) >= limiteIA) {
       return {
         permitido: false,
         erro: `Você atingiu o limite diário de ${limiteIA} pedidos de IA por hoje. Amanhã libera de novo!`,

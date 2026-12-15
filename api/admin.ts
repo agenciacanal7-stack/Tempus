@@ -1,7 +1,7 @@
 // API exclusiva do painel administrativo (/admin) do Micael.
 import * as webpush from 'web-push';
 import { createClient } from '@supabase/supabase-js';
-import { DONO_EMAIL, DONO_ID, diaHoje } from './_controle.js';
+import { DONO_EMAIL, DONO_ID, chavesGemini, diaHoje } from './_controle.js';
 
 type Req = { method?: string; headers: Record<string, string | undefined>; body?: unknown };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
@@ -165,6 +165,7 @@ export default async function handler(req: Req, res: Res) {
       uso: {
         vozHojeTotal,
         iaHojeTotal,
+        chavesAtivas: chavesGemini().length,
         usoPorEmail,
         tarefasPorEmail,
         telas: telasOrdenadas,
