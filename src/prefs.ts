@@ -10,7 +10,7 @@ export type NotifPrefs = {
   som: string; fixa: boolean; pular: boolean;
 };
 export type AguaPrefs = { peso: number; treino: boolean; calor: boolean };
-export type PerfilPrefs = { nomeCompleto: string; nascimento: string };
+export type PerfilPrefs = { nomeCompleto: string; nascimento: string; whatsapp?: string };
 export type Prefs = { notif: NotifPrefs; agua: AguaPrefs; perfil: PerfilPrefs };
 
 export const NOTIF_PADRAO: NotifPrefs = {
@@ -22,7 +22,7 @@ export const NOTIF_PADRAO: NotifPrefs = {
   som: 'dito-01', fixa: true, pular: true,
 };
 export const AGUA_PADRAO: AguaPrefs = { peso: 0, treino: false, calor: false };
-export const PERFIL_PADRAO: PerfilPrefs = { nomeCompleto: '', nascimento: '' };
+export const PERFIL_PADRAO: PerfilPrefs = { nomeCompleto: '', nascimento: '', whatsapp: '' };
 
 export function lerPrefs(p: unknown): Prefs {
   const x = (p && typeof p === 'object' ? p : {}) as Partial<Prefs>;

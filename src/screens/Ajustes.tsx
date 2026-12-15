@@ -31,6 +31,7 @@ import { AjustesAgua, AjustesAvisosPainel, CardGrade, GRUPOS_AVISOS } from '../c
 import { abrirCheckIn } from '../components/CheckIn';
 import { PainelAtualizacaoApp } from '../components/AtualizacaoApp';
 import { IDIOMAS, useTx } from '../i18n';
+import { BandeiraSVG, WhatsAppCampo, formatarWhatsappVisivel, quebrarWhatsapp, reconhecerPais } from '../components/WhatsAppCampo';
 
 const ABAS = [
   ['perfil', 'Meu perfil', 'Seus dados pessoais no Dito.'],
@@ -56,10 +57,16 @@ export function Ajustes() {
   const [nm, setNm] = useState(name);
   const [nomeCompleto, setNomeCompleto] = useState(prefs.perfil.nomeCompleto);
   const [nascimento, setNascimento] = useState(prefs.perfil.nascimento);
+  const [whatsapp, setWhatsapp] = useState(prefs.perfil.whatsapp || '');
+  const [editPerfil, setEditPerfil] = useState<'chamado' | 'completo' | 'nascimento' | 'whatsapp' | null>(null);
   const [busy, setBusy] = useState('');
   useEffect(() => { if (isDesktop()) setPush(localStorage.getItem('tempus.push') === '1'); else pushActive().then(setPush); }, []);
   useEffect(() => { setNm(name); }, [name]);
-  useEffect(() => { setNomeCompleto(prefs.perfil.nomeCompleto); setNascimento(prefs.perfil.nascimento); }, [prefs.perfil.nomeCompleto, prefs.perfil.nascimento]);
+  useEffect(() => {
+    setNomeCompleto(prefs.perfil.nomeCompleto);
+    setNascimento(prefs.perfil.nascimento);
+    setWhatsapp(prefs.perfil.whatsapp || '');
+  }, [prefs.perfil.nomeCompleto, prefs.perfil.nascimento, prefs.perfil.whatsapp]);
 
   const desk = isDesktop();
   const ios = isIOSApp();
@@ -139,31 +146,113 @@ export function Ajustes() {
         <div className="col" style={{ gap: 12 }}>
           <section className="card col">
             <h2 className="h2">Seus dados</h2>
+
             <div className="ajuste-item">
-              <label className="col small" style={{ gap: 6 }}>
-                <b>Como você quer ser chamado?</b>
-                <input className="input" value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Seu nome ou apelido" />
-              </label>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="col" style={{ gap: 2 }}>
+                  <b className="small">Como você quer ser chamado?</b>
+                  {editPerfil !== 'chamado' && <span className="muted">{name || 'Não informado'}</span>}
+                </div>
+                {editPerfil !== 'chamado' && (
+                  <button type="button" className="btn ghost" onClick={() => { setNm(name); setEditPerfil('chamado'); }}>Editar</button>
+                )}
+              </div>
+              {editPerfil === 'chamado' && (
+                <div className="col" style={{ gap: 8 }}>
+                  <input className="input" value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Seu nome ou apelido" autoFocus />
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn primary" onClick={() => {
+                      const apelido = nm.trim();
+                      setName(apelido);
+                      if (nascimento) sincronizarMeuAniversario(apelido, nascimento).catch(() => {});
+                      setEditPerfil(null);
+                      toast('Nome atualizado');
+                    }}>Salvar</button>
+                    <button type="button" className="btn ghost" onClick={() => { setNm(name); setEditPerfil(null); }}>Cancelar</button>
+                  </div>
+                </div>
+              )}
             </div>
+
             <div className="ajuste-item">
-              <label className="col small" style={{ gap: 6 }}>
-                <b>Nome completo (opcional)</b>
-                <input className="input" value={nomeCompleto} onChange={(e) => setNomeCompleto(e.target.value)} placeholder="Seu nome completo" />
-              </label>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="col" style={{ gap: 2 }}>
+                  <b className="small">Nome completo (opcional)</b>
+                  {editPerfil !== 'completo' && <span className="muted">{prefs.perfil.nomeCompleto || 'Não informado'}</span>}
+                </div>
+                {editPerfil !== 'completo' && (
+                  <button type="button" className="btn ghost" onClick={() => { setNomeCompleto(prefs.perfil.nomeCompleto); setEditPerfil('completo'); }}>Editar</button>
+                )}
+              </div>
+              {editPerfil === 'completo' && (
+                <div className="col" style={{ gap: 8 }}>
+                  <input className="input" value={nomeCompleto} onChange={(e) => setNomeCompleto(e.target.value)} placeholder="Seu nome completo" autoFocus />
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn primary" onClick={() => {
+                      salvarPerfil({ nomeCompleto: nomeCompleto.trim() });
+                      setEditPerfil(null);
+                      toast('Nome completo salvo');
+                    }}>Salvar</button>
+                    <button type="button" className="btn ghost" onClick={() => { setNomeCompleto(prefs.perfil.nomeCompleto); setEditPerfil(null); }}>Cancelar</button>
+                  </div>
+                </div>
+              )}
             </div>
+
             <div className="ajuste-item">
-              <label className="col small" style={{ gap: 6 }}>
-                <b>Data de nascimento (opcional)</b>
-                <input className="input" type="date" value={nascimento} onChange={(e) => setNascimento(e.target.value)} style={{ maxWidth: 220 }} />
-              </label>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="col" style={{ gap: 2 }}>
+                  <b className="small">Data de nascimento (opcional)</b>
+                  {editPerfil !== 'nascimento' && <span className="muted">{prefs.perfil.nascimento ? new Date(`${prefs.perfil.nascimento}T12:00:00`).toLocaleDateString('pt-BR') : 'Não informada'}</span>}
+                </div>
+                {editPerfil !== 'nascimento' && (
+                  <button type="button" className="btn ghost" onClick={() => { setNascimento(prefs.perfil.nascimento); setEditPerfil('nascimento'); }}>Editar</button>
+                )}
+              </div>
+              {editPerfil === 'nascimento' && (
+                <div className="col" style={{ gap: 8 }}>
+                  <input className="input" type="date" value={nascimento} onChange={(e) => setNascimento(e.target.value)} style={{ maxWidth: 220 }} />
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn primary" onClick={() => {
+                      salvarPerfil({ nascimento });
+                      if (nascimento) sincronizarMeuAniversario(nm.trim() || name, nascimento).catch(() => {});
+                      setEditPerfil(null);
+                      toast(nascimento ? 'Nascimento salvo e aniversário na Agenda' : 'Data removida');
+                    }}>Salvar</button>
+                    <button type="button" className="btn ghost" onClick={() => { setNascimento(prefs.perfil.nascimento); setEditPerfil(null); }}>Cancelar</button>
+                  </div>
+                </div>
+              )}
             </div>
-            <button type="button" className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => {
-              const apelido = nm.trim();
-              setName(apelido);
-              salvarPerfil({ nomeCompleto: nomeCompleto.trim(), nascimento });
-              if (nascimento) sincronizarMeuAniversario(apelido, nascimento).catch(() => {});
-              toast(nascimento ? 'Dados salvos e aniversário na Agenda' : 'Dados salvos');
-            }}>Salvar dados</button>
+
+            <div className="ajuste-item">
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="col" style={{ gap: 4 }}>
+                  <b className="small">WhatsApp</b>
+                  {editPerfil !== 'whatsapp' && (
+                    <div className="row" style={{ gap: 8 }}>
+                      {whatsapp && <BandeiraSVG sigla={reconhecerPais(quebrarWhatsapp(whatsapp).ddi).sigla} />}
+                      <span className="muted">{formatarWhatsappVisivel(whatsapp)}</span>
+                    </div>
+                  )}
+                </div>
+                {editPerfil !== 'whatsapp' && (
+                  <button type="button" className="btn ghost" onClick={() => setEditPerfil('whatsapp')}>Editar</button>
+                )}
+              </div>
+              {editPerfil === 'whatsapp' && (
+                <WhatsAppCampo
+                  valor={whatsapp}
+                  aoSalvar={(completo) => {
+                    setWhatsapp(completo);
+                    salvarPerfil({ whatsapp: completo });
+                    setEditPerfil(null);
+                    toast(completo ? 'WhatsApp salvo no seu perfil' : 'WhatsApp removido');
+                  }}
+                  aoCancelar={() => setEditPerfil(null)}
+                />
+              )}
+            </div>
           </section>
           <IdiomaCard />
 
@@ -489,9 +578,20 @@ export function Ajustes() {
                 </div>
               </div>
               <div className="ajuste-item">
-                <b>Voz</b>
-                <div className="segmentos">
-                  {VOZES.map((v) => <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>)}
+                <b>Voz da IA</b>
+                <div className="col" style={{ gap: 8 }}>
+                  <span className="small muted">Voz feminina</span>
+                  <div className="segmentos">
+                    {VOZES.filter((v) => v.genero === 'feminina').map((v) => (
+                      <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>
+                    ))}
+                  </div>
+                  <span className="small muted">Voz masculina</span>
+                  <div className="segmentos">
+                    {VOZES.filter((v) => v.genero === 'masculina').map((v) => (
+                      <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="ajuste-item">
