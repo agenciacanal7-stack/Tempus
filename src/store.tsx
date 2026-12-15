@@ -160,36 +160,61 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const uid = session?.user.id;
+  const reloadInFlight = useRef<Promise<void> | null>(null);
+  const lastReloadAt = useRef(0);
 
   const reload = useCallback(async () => {
     if (!uid) return;
-    const [t, x, s] = await Promise.all([
-      supabase.from('tasks').select('*').order('created_at', { ascending: true }),
-      supabase.from('xp_events').select('points, reason, created_at').order('created_at', { ascending: false }).limit(1000),
-      supabase.from('settings').select('*').maybeSingle(),
-    ]);
-    setDbOk(!t.error);
-    if (t.data) setTasks(t.data as Task[]);
-    if (x.data) setXpEvents(x.data as XpEvent[]);
-    if (s.data) {
-      const merged = { ...DEFAULT_SETTINGS, ...(s.data as Partial<Settings>) };
-      setSettings(merged);
-      localStorage.setItem('tempus.settings', JSON.stringify(merged));
-    }
+    if (reloadInFlight.current) return reloadInFlight.current;
+    const p = (async () => {
+      try {
+        const [t, x, s] = await Promise.all([
+          supabase.from('tasks').select('*').order('created_at', { ascending: true }),
+          supabase.from('xp_events').select('points, reason, created_at').order('created_at', { ascending: false }).limit(1000),
+          supabase.from('settings').select('*').maybeSingle(),
+        ]);
+        setDbOk(!t.error);
+        if (t.data) setTasks(t.data as Task[]);
+        if (x.data) setXpEvents(x.data as XpEvent[]);
+        if (s.data) {
+          const merged = { ...DEFAULT_SETTINGS, ...(s.data as Partial<Settings>) };
+          setSettings((prev) => (JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged));
+          localStorage.setItem('tempus.settings', JSON.stringify(merged));
+        }
+        lastReloadAt.current = Date.now();
+      } finally {
+        reloadInFlight.current = null;
+      }
+    })();
+    reloadInFlight.current = p;
+    return p;
   }, [uid]);
 
   useEffect(() => {
     if (!uid) return;
     reload();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const agendarReload = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { reload(); }, 450);
+    };
     const ch = supabase
       .channel('tempus-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => reload())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'xp_events' }, () => reload())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, agendarReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'xp_events' }, agendarReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, agendarReload)
       .subscribe((st) => setRealtime(st === 'SUBSCRIBED' ? 'ativo' : st.toLowerCase()));
-    const onFocus = () => { reload(); reloadGoogle(); };
+    const onFocus = () => {
+      if (Date.now() - lastReloadAt.current < 15000) return;
+      reload();
+      reloadGoogle();
+    };
     window.addEventListener('focus', onFocus);
-    return () => { supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(ch);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [uid, reload]);
 
   useEffect(() => {

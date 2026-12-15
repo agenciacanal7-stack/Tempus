@@ -544,15 +544,29 @@ export function Admin() {
 
                   <div className="adm-card">
                     <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <strong style={{ fontSize: 15 }}><Ic e="🆘" size={16} /> Saúde dos aparelhos</strong>
-                      <span className={`adm-chip ${errosAbertos > 0 ? 'bad' : 'ok'}`}>{errosAbertos > 0 ? `${errosAbertos} erro(s)` : 'Tudo limpo'}</span>
+                      <strong style={{ fontSize: 15 }}><Ic e="🆘" size={16} /> Risco de travamento</strong>
+                      {(() => {
+                        const abertos = (dados?.erros || []).filter((e) => !e.resolvido);
+                        const travas = abertos.filter((e) => e.tela?.startsWith('desempenho:')).length;
+                        const falhas = abertos.length - travas;
+                        const nivel = abertos.length >= 5 || falhas >= 2 ? 'Alto' : abertos.length > 0 ? 'Atenção' : 'Baixo';
+                        const cls = nivel === 'Alto' ? 'bad' : nivel === 'Atenção' ? 'warn' : 'ok';
+                        return <span className={`adm-chip ${cls}`}>Risco {nivel}</span>;
+                      })()}
                     </div>
                     <div className="adm-box">
-                      <span style={{ fontSize: 13 }}>
-                        {errosAbertos > 0
-                          ? `Há ${errosAbertos} erro(s) registrado(s) aguardando revisão.`
-                          : 'Nenhuma falha registrada nos celulares ou computadores.'}
-                      </span>
+                      {(() => {
+                        const abertos = (dados?.erros || []).filter((e) => !e.resolvido);
+                        const travas = abertos.filter((e) => e.tela?.startsWith('desempenho:')).length;
+                        const falhas = abertos.length - travas;
+                        return (
+                          <span style={{ fontSize: 13 }}>
+                            {abertos.length === 0
+                              ? 'Web, Mac e Mobile estáveis. Nenhuma travadinha ou falha registrada.'
+                              : `${travas} travadinha(s) e ${falhas} erro(s) registrado(s) nos aparelhos.`}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('feedbacks')}>
                       Ver detalhes ›
