@@ -1,6 +1,6 @@
 // Controle de acesso por convite, termômetro de uso (sem conteúdo privado), feedback e erros.
 import { createClient } from '@supabase/supabase-js';
-import { DONO_EMAIL, DONO_ID, diaHoje } from './_controle';
+import { DONO_EMAIL, DONO_ID, diaHoje } from './_controle.js';
 
 type Req = {
   method?: string;

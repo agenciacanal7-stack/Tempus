@@ -2,7 +2,7 @@
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
 import { createClient } from '@supabase/supabase-js';
-import { verificarUsoIA } from './_controle';
+import { verificarUsoIA } from './_controle.js';
 
 export const config = { maxDuration: 60 };
 

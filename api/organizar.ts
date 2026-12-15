@@ -1,7 +1,7 @@
 // Ditado inteligente: recebe o áudio (ou texto) e devolve a transcrição com pontuação
 // e as tarefas separadas, com dia e hora. Usa o Gemini (plano gratuito).
 import { createClient } from '@supabase/supabase-js';
-import { verificarUsoIA } from './_controle';
+import { verificarUsoIA } from './_controle.js';
 
 export const config = { maxDuration: 120 };
 

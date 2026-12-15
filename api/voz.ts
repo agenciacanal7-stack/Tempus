@@ -1,7 +1,7 @@
 // Voz natural: transforma um texto curto em áudio com a voz do Gemini (sem som robótico).
 // Devolve um WAV em base64. Se nenhum modelo de voz responder, o app usa a voz do aparelho.
 import { createClient } from '@supabase/supabase-js';
-import { chavesGemini, verificarUsoIA } from './_controle';
+import { chavesGemini, verificarUsoIA } from './_controle.js';
 
 export const config = { maxDuration: 60 };
 
