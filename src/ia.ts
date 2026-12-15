@@ -16,13 +16,17 @@ export const PERSONALIDADES: { id: Personalidade; nome: string; desc: string }[]
   { id: 'direta', nome: '🎯 Direta', desc: 'Curta e prática' },
 ];
 const ESTILO_VOZ: Record<string, string> = {
-  calma: 'acolhedora, calma e carinhosa, como uma amiga próxima conversando baixinho, com pausas naturais',
-  animada: 'calorosa, animada e sorridente, próxima e carinhosa, com energia boa',
-  direta: 'clara, amigável e segura, próxima, em ritmo firme e sem pressa',
+  calma: 'acolhedora, calma e próxima, conversando com naturalidade e pausas suaves',
+  animada: 'calorosa, animada e sorridente, próxima e com energia boa',
+  direta: 'clara, amigável e segura, em ritmo firme e sem pressa',
 };
-export const VOZES: { id: string; nome: string }[] = [
-  { id: 'Sulafat', nome: 'Calorosa' }, { id: 'Achird', nome: 'Amigável' }, { id: 'Vindemiatrix', nome: 'Gentil' },
-  { id: 'Aoede', nome: 'Leve' }, { id: 'Puck', nome: 'Animada' }, { id: 'Charon', nome: 'Informativa' },
+export const VOZES: { id: string; nome: string; genero: 'feminina' | 'masculina' }[] = [
+  { id: 'Sulafat', nome: 'Calorosa', genero: 'feminina' },
+  { id: 'Vindemiatrix', nome: 'Gentil', genero: 'feminina' },
+  { id: 'Aoede', nome: 'Leve', genero: 'feminina' },
+  { id: 'Achird', nome: 'Amigável', genero: 'masculina' },
+  { id: 'Puck', nome: 'Animada', genero: 'masculina' },
+  { id: 'Charon', nome: 'Informativa', genero: 'masculina' },
 ];
 
 export function lerIA(): IAConfig {
