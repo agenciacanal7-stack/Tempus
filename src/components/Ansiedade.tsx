@@ -80,11 +80,10 @@ export function Ansiedade() {
     <div className="ansiedade-cartao" role="dialog" aria-label="Como você está?">
       <button type="button" className="ia-fechar" onClick={fechar} aria-label="Fechar">×</button>
       {fase === 'pergunta' && <>
-        <b><Ic e="🫶" /> Como você está agora?</b>
-        <div className="small muted">Está sentindo ansiedade neste momento?</div>
+        <b><Ic e="🫶" /> Está sentindo ansiedade agora?</b>
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn" onClick={sim}>Sim, estou</button>
-          <button type="button" className="btn" onClick={nao}>Não, estou bem</button>
+          <button type="button" className="btn" onClick={sim}>Sim</button>
+          <button type="button" className="btn" onClick={nao}>Não</button>
         </div>
       </>}
       {fase === 'nao' && <><b><Ic e="💪" /> {frase}</b><Reacoes frase={`Check-in: ${frase}`} pequeno /></>}
