@@ -3,6 +3,7 @@ import { Protecao } from './components/Protecao';
 import { prefsLocais } from './prefs';
 import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
+import { MiniPlayerMusica } from './components/MiniPlayerMusica';
 import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
 import { Suspense, lazy, useEffect, useState } from 'react';
@@ -272,6 +273,7 @@ export function App() {
         <CheckIn />
         <CentralIA />
         <MiniPlayer />
+        <MiniPlayerMusica />
         <Ansiedade />
         <Tour go={go} />
       </Protecao>

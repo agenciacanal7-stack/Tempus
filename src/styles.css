@@ -474,11 +474,19 @@ html[data-tamanho="grande"] .segmentos button, html[data-tamanho="grande"] .humo
 .mais-linha { display: flex; align-items: stretch; gap: 8px; }
 .mais-linha .mais-item { flex: 1; min-width: 0; }
 .mais-fixar { border: 1px solid var(--line); background: var(--card); color: var(--primary); font-size: 22px; width: 52px; border-radius: 16px; cursor: pointer; }
-#tempus-musica { position: fixed; left: 16px; bottom: 16px; z-index: 45; width: 200px; height: 112px; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.18); background: #000; transform: translateY(160%); opacity: 0; pointer-events: none; transition: transform .3s, opacity .3s; }
-#tempus-musica.ativo { transform: none; opacity: 1; pointer-events: auto; }
-#tempus-musica iframe { width: 100%; height: 100%; display: block; }
-@media (min-width: 761px) { #tempus-musica { left: 248px; } }
-@media (max-width: 760px) { #tempus-musica { bottom: calc(84px + env(safe-area-inset-bottom)); width: 160px; height: 90px; } }
+/* Player do YouTube fica oculto fora da tela para tocar só o áudio sem mostrar vídeo */
+#tempus-musica { position: fixed; left: -9999px; top: -9999px; width: 2px; height: 2px; opacity: 0.001; pointer-events: none; overflow: hidden; }
+#tempus-musica iframe { width: 2px; height: 2px; display: block; }
+/* Mini player discreto só de música quando fora da tela de Foco */
+.musica-mini { position: fixed; left: 16px; bottom: 16px; z-index: 45; display: flex; align-items: center; gap: 10px; max-width: min(320px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+@media (min-width: 761px) { .musica-mini { left: 248px; } }
+@media (max-width: 760px) { .musica-mini { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+.musica-mini-info { all: unset; cursor: pointer; display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+.musica-mini-titulo { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.musica-mini-controles { display: flex; align-items: center; gap: 4px; flex: none; }
+.musica-mini-controles button { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; width: 30px; height: 30px; display: grid; place-items: center; font-size: 12px; cursor: pointer; }
+.musica-mini-controles button:hover { border-color: var(--primary); color: var(--primary); }
+.musica-mini-controles .musica-mini-play { background: var(--soft); border-color: transparent; font-weight: 700; }
 .musica-titulo { font-size: 17px; overflow-wrap: anywhere; }
 .musica input[type=range] { accent-color: var(--primary); min-height: 28px; }
 .musica-controles .btn { min-width: 52px; font-size: 18px; }

@@ -31,28 +31,86 @@ export function lerLink(txt: string): Playlist | null {
 }
 
 let player: YTPlayer | null = null;
-// Segundo plano (app do iPhone): o iOS pausa o vídeo quando o app fecha ou a tela bloqueia.
-// Se a pessoa queria a música tocando, damos play de novo na hora (o app tem áudio em segundo plano ligado).
+// Segundo plano (iPhone app e Safari): o iOS pausa o vídeo quando o app minimiza ou a tela bloqueia.
+// Mantemos um áudio silencioso segurando a sessão de áudio + MediaSession + retomada imediata.
 let querTocar = false;
 let pausaMinha = 0;
 let tentativas = 0;
-function retomar() {
-  if (!player || !querTocar || Date.now() - pausaMinha < 1500) return;
-  if (player.getPlayerState?.() === 1) { tentativas = 0; return; }
-  if (tentativas++ > 6) return;
-  try { player.playVideo(); } catch { /* player ainda carregando */ }
-  setTimeout(retomar, 700);
-}
 let escondeuEm = 0;
-const aoEsconder = () => { if (document.hidden) escondeuEm = Date.now(); tentativas = 0; setTimeout(retomar, 250); };
+
+// Pequeno WAV silencioso em memória para manter o canal de áudio do Safari/WKWebView vivo em segundo plano.
+const SILENCIO_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+let ancora: HTMLAudioElement | null = null;
+function ligarAncora(on: boolean) {
+  try {
+    if (!ancora) {
+      ancora = new Audio(SILENCIO_WAV);
+      ancora.loop = true;
+      ancora.volume = 0.01;
+      ancora.setAttribute('playsinline', 'true');
+    }
+    if (on) {
+      if (ancora.paused) ancora.play().catch(() => {});
+    } else if (!ancora.paused) {
+      ancora.pause();
+    }
+  } catch { /* ignora */ }
+}
+
+function atualizarMediaSession() {
+  try {
+    const ms = navigator.mediaSession;
+    if (!ms || !player) return;
+    let d = { title: '', author: '' };
+    try { d = player.getVideoData() || d; } catch { /* carregando */ }
+    const st = player.getPlayerState?.();
+    if (typeof MediaMetadata !== 'undefined' && d.title) {
+      ms.metadata = new MediaMetadata({ title: d.title, artist: d.author || 'Dito', album: 'Foco' });
+    }
+    ms.playbackState = st === 1 ? 'playing' : querTocar ? 'playing' : 'paused';
+    ms.setActionHandler('play', () => { controles.play(); });
+    ms.setActionHandler('pause', () => { controles.pausa(); });
+    ms.setActionHandler('previoustrack', () => { controles.anterior(); });
+    ms.setActionHandler('nexttrack', () => { controles.proxima(); });
+    ms.setActionHandler('stop', () => { controles.parar(); });
+  } catch { /* navegador sem MediaSession */ }
+}
+
+function retomar() {
+  if (!player || !querTocar || Date.now() - pausaMinha < 1200) return;
+  if (player.getPlayerState?.() === 1) { tentativas = 0; ligarAncora(true); return; }
+  if (tentativas++ > 10) return;
+  ligarAncora(true);
+  try { player.playVideo(); } catch { /* player ainda carregando */ }
+  setTimeout(retomar, 400);
+}
+
+const aoEsconder = () => {
+  if (document.hidden) escondeuEm = Date.now();
+  if (!querTocar) return;
+  tentativas = 0;
+  ligarAncora(true);
+  try { player?.playVideo(); } catch { /* ignora */ }
+  setTimeout(retomar, 180);
+};
 document.addEventListener('visibilitychange', aoEsconder);
 window.addEventListener('pagehide', aoEsconder);
-// Pausa logo depois de fechar o app = foi o iOS: retoma. Pausa pela tela bloqueada depois disso = foi a pessoa: respeita.
+window.addEventListener('blur', () => { if (querTocar) setTimeout(retomar, 200); });
+
+// Pausa logo depois de esconder/minimizar = foi o navegador/iOS: retoma na hora.
 function aoPausar() {
-  if (!querTocar) return;
-  if (document.hidden && Date.now() - escondeuEm < 4000) { tentativas = 0; setTimeout(retomar, 300); }
-  else if (Date.now() - pausaMinha > 1500) querTocar = false;
+  if (!querTocar) { ligarAncora(false); atualizarMediaSession(); return; }
+  if (document.hidden || Date.now() - escondeuEm < 6000) {
+    tentativas = 0;
+    try { player?.playVideo(); } catch { /* ignora */ }
+    setTimeout(retomar, 200);
+  } else if (Date.now() - pausaMinha > 1200) {
+    querTocar = false;
+    ligarAncora(false);
+  }
+  atualizarMediaSession();
 }
+
 let pronto: Promise<void> | null = null;
 let erro = '';
 function carregarApi() {
@@ -73,6 +131,7 @@ function caixa() {
 export async function tocar(p: Playlist) {
   erro = '';
   querTocar = true;
+  ligarAncora(true);
   await carregarApi();
   const vol = lerMusica().volume;
   const carregar = () => {
@@ -81,25 +140,40 @@ export async function tocar(p: Playlist) {
     player!.setVolume(vol);
   };
   caixa().classList.add('ativo');
-  if (player) { carregar(); return; }
+  if (player) { carregar(); atualizarMediaSession(); return; }
   await new Promise<void>((ok) => {
     player = new window.YT!.Player(document.getElementById('tempus-musica-player')!, {
       width: 200, height: 112,
       playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
       events: {
-        onReady: () => { carregar(); ok(); },
+        onReady: () => { carregar(); atualizarMediaSession(); ok(); },
         onError: (e: { data: number }) => { erro = e.data === 101 || e.data === 150 ? 'Essa música não deixa tocar fora do YouTube. Pulei para a próxima.' : 'Não consegui tocar esse item.'; if (p.list) player?.nextVideo(); avisar(); },
-        onStateChange: (e: { data: number }) => { if (e.data === 2) aoPausar(); if (e.data === 1) querTocar = true; avisar(); },
+        onStateChange: (e: { data: number }) => {
+          if (e.data === 2) aoPausar();
+          if (e.data === 1) { querTocar = true; ligarAncora(true); atualizarMediaSession(); }
+          if (e.data === 0 && !p.list) { querTocar = false; ligarAncora(false); }
+          avisar();
+        },
       },
     });
   });
 }
 const avisar = () => window.dispatchEvent(new Event('tempus-musica'));
 export const controles = {
-  play: () => { querTocar = true; player?.playVideo(); }, pausa: () => { querTocar = false; pausaMinha = Date.now(); player?.pauseVideo(); }, proxima: () => player?.nextVideo(), anterior: () => player?.previousVideo(),
-  volume: (v: number) => { player?.setVolume(v); gravarMusica({ volume: v }); }, ir: (s: number) => player?.seekTo(s, true),
+  play: () => { querTocar = true; ligarAncora(true); player?.playVideo(); atualizarMediaSession(); avisar(); },
+  pausa: () => { querTocar = false; pausaMinha = Date.now(); ligarAncora(false); player?.pauseVideo(); atualizarMediaSession(); avisar(); },
+  proxima: () => { querTocar = true; ligarAncora(true); player?.nextVideo(); atualizarMediaSession(); avisar(); },
+  anterior: () => { querTocar = true; ligarAncora(true); player?.previousVideo(); atualizarMediaSession(); avisar(); },
+  volume: (v: number) => { player?.setVolume(v); gravarMusica({ volume: v }); },
+  ir: (s: number) => player?.seekTo(s, true),
   aleatorio: (b: boolean) => player?.setShuffle(b),
-  parar: () => { querTocar = false; pausaMinha = Date.now(); player?.stopVideo(); document.getElementById('tempus-musica')?.classList.remove('ativo'); avisar(); },
+  parar: () => {
+    querTocar = false; pausaMinha = Date.now(); ligarAncora(false);
+    player?.stopVideo();
+    document.getElementById('tempus-musica')?.classList.remove('ativo');
+    atualizarMediaSession();
+    avisar();
+  },
 };
 
 export type EstadoMusica = { ativo: boolean; tocando: boolean; titulo: string; autor: string; tempo: number; duracao: number; volume: number; erro: string };
