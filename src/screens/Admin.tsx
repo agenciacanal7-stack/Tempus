@@ -67,6 +67,38 @@ const PERMISSOES_RECURSOS = [
   { key: 'integracoes', nome: 'Agenda e IAs Externas' },
 ] as const;
 
+const COR_TELA: Record<string, string> = {
+  agora: '#6E8FB0',
+  hoje: '#6E8FB0',
+  agenda: '#6E8FB0',
+  tarefas: '#5E8C73',
+  rotinas: '#5E8C73',
+  habitos: '#5E8C73',
+  visoes: '#5E8C73',
+  gaveta: '#5E8C73',
+  cuidados: '#8C7AA8',
+  ia: '#8C7AA8',
+  foco: '#C8664C',
+  sonhos: '#C8664C',
+  arcade: '#C99A3A',
+  ajustes: '#9AA8A9',
+};
+
+function Anel({ pct, cor }: { pct: number; cor: string }) {
+  const p = Math.max(0, Math.min(100, Math.round(pct)));
+  const r = 23;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="adm-anel" aria-hidden="true">
+      <svg width="58" height="58" viewBox="0 0 58 58">
+        <circle cx="29" cy="29" r={r} fill="none" stroke="rgba(245,244,239,0.1)" strokeWidth="5.5" />
+        <circle cx="29" cy="29" r={r} fill="none" stroke={cor} strokeWidth="5.5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - (p / 100) * c} />
+      </svg>
+      <span>{p}%</span>
+    </div>
+  );
+}
+
 function formatarData(iso: string | null) {
   if (!iso) return 'Nunca entrou';
   try {
@@ -339,87 +371,197 @@ export function Admin() {
 
           {avisoTela && <div className="adm-toast" role="status">{avisoTela}</div>}
 
-          {aba === 'visao' && (
-            <div className="col" style={{ gap: 18 }}>
-              <section className="adm-hero" aria-label="Resumo geral do sistema">
-                <div className="col" style={{ gap: 8 }}>
-                  <span className="adm-badge">
-                    <span className={`adm-dot ${iaPausada ? 'alerta' : ''}`} />
-                    {iaPausada ? 'Modo de contenção: IA pausada' : 'Sistema operando normalmente'}
-                  </span>
-                  <h2 style={{ fontSize: 22, fontWeight: 800 }}>Saúde do Dito em tempo real</h2>
-                  <p className="adm-sub">
-                    {pendentes > 0 ? `${pendentes} pessoa(s) aguardando sua aprovação na fila.` : 'Nenhum convite pendente na fila agora.'}
-                  </p>
-                </div>
+          {aba === 'visao' && (() => {
+            const capVoz = Math.max(1, (dados?.config?.limite_voz_dia ?? 5) * Math.max(1, aprovadosConvidados));
+            const capIA = Math.max(1, (dados?.config?.limite_ia_dia ?? 40) * Math.max(1, aprovadosConvidados));
+            const pctVagas = (aprovadosConvidados / Math.max(1, limiteVagas)) * 100;
+            const pctVoz = ((dados?.uso?.vozHojeTotal || 0) / capVoz) * 100;
+            const pctIA = ((dados?.uso?.iaHojeTotal || 0) / capIA) * 100;
+            const pctTarefas = totalTarefasCriadas > 0 ? (totalTarefasFeitas / totalTarefasCriadas) * 100 : 0;
+            const totalAcessosTelas = Math.max(1, (dados?.uso?.telas || []).reduce((acc, t) => acc + t.acessos, 0));
+            const ultFb = dados?.feedbacks?.[0];
+            const ultAviso = dados?.avisos?.[0];
 
-                <div className="adm-stat">
-                  <span className="adm-stat-label">Convidados</span>
-                  <strong className="adm-stat-val">{aprovadosConvidados} / {limiteVagas}</strong>
-                  <div className="adm-bar-track"><div className="adm-bar-fill" style={{ width: `${Math.min(100, (aprovadosConvidados / Math.max(1, limiteVagas)) * 100)}%` }} /></div>
-                </div>
-
-                <div className="adm-stat">
-                  <span className="adm-stat-label">Voz e IA hoje</span>
-                  <strong className="adm-stat-val">{dados?.uso?.vozHojeTotal || 0} · {dados?.uso?.iaHojeTotal || 0}</strong>
-                  <span className="adm-sub">voz / texto usados hoje</span>
-                </div>
-
-                <div className="adm-stat">
-                  <span className="adm-stat-label">Tempo e tarefas</span>
-                  <strong className="adm-stat-val">{totalMinutos} min</strong>
-                  <span className="adm-sub">{totalTarefasCriadas} criadas · {totalTarefasFeitas} feitas</span>
-                </div>
-              </section>
-
-              <div className="adm-grid-2">
-                <section className="adm-card">
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
-                    <h2 className="h2"><Ic e="📊" size={18} /> Ferramentas mais usadas</h2>
-                    <span className="adm-sub">Sem ver dados privados</span>
+            return (
+              <div className="col" style={{ gap: 18 }}>
+                <div className="adm-kpi-grid">
+                  <div className="adm-kpi" style={{ ['--kpi-cor' as string]: '#5E8C73' }}>
+                    <div className="adm-kpi-info">
+                      <span className="adm-stat-label">Vagas ocupadas</span>
+                      <strong className="adm-kpi-num">{aprovadosConvidados} / {limiteVagas}</strong>
+                      <span className="adm-sub">{pendentes > 0 ? `${pendentes} na fila` : 'Fila em dia'}</span>
+                    </div>
+                    <Anel pct={pctVagas} cor="#5E8C73" />
                   </div>
-                  {(dados?.uso?.telas || []).length === 0 && <p className="adm-sub">Ainda sem acessos registrados por tela.</p>}
-                  {(dados?.uso?.telas || []).slice(0, 8).map((t) => (
-                    <div key={t.tela} className="col" style={{ gap: 5 }}>
-                      <div className="row" style={{ justifyContent: 'space-between', fontSize: 13 }}>
-                        <strong style={{ textTransform: 'capitalize' }}>{t.tela}</strong>
-                        <span className="adm-sub">{t.acessos} abertura(s)</span>
-                      </div>
-                      <div className="adm-bar-track">
-                        <div className="adm-bar-fill" style={{ width: `${Math.round((t.acessos / maxTela) * 100)}%`, background: 'var(--adm-blue)' }} />
-                      </div>
-                    </div>
-                  ))}
-                </section>
 
-                <section className="adm-card">
-                  <h2 className="h2"><Ic e="🧭" size={18} /> Resumo rápido por área</h2>
-                  <div className="adm-grid-2">
-                    <div className="adm-box">
-                      <span className="adm-sub">Aparelhos com aviso</span>
-                      <strong style={{ fontSize: 22 }}>{dados?.aparelhos.length || 0}</strong>
-                      <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('aparelhos')}>Ver aparelhos ›</button>
+                  <div className="adm-kpi" style={{ ['--kpi-cor' as string]: '#8C7AA8' }}>
+                    <div className="adm-kpi-info">
+                      <span className="adm-stat-label">Voz IA hoje</span>
+                      <strong className="adm-kpi-num">{dados?.uso?.vozHojeTotal || 0}</strong>
+                      <span className="adm-sub">de {capVoz} previstos/dia</span>
                     </div>
-                    <div className="adm-box">
-                      <span className="adm-sub">Opiniões novas</span>
-                      <strong style={{ fontSize: 22 }}>{fbNovos}</strong>
-                      <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('feedbacks')}>Ler opiniões ›</button>
-                    </div>
-                    <div className="adm-box">
-                      <span className="adm-sub">Erros em aberto</span>
-                      <strong style={{ fontSize: 22, color: errosAbertos > 0 ? '#F2A895' : undefined }}>{errosAbertos}</strong>
-                      <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('feedbacks')}>Ver erros ›</button>
-                    </div>
-                    <div className="adm-box">
-                      <span className="adm-sub">Avisos enviados</span>
-                      <strong style={{ fontSize: 22 }}>{dados?.avisos.length || 0}</strong>
-                      <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('notificacoes')}>Enviar aviso ›</button>
-                    </div>
+                    <Anel pct={pctVoz} cor="#8C7AA8" />
                   </div>
-                </section>
+
+                  <div className="adm-kpi" style={{ ['--kpi-cor' as string]: '#6E8FB0' }}>
+                    <div className="adm-kpi-info">
+                      <span className="adm-stat-label">Pedidos IA hoje</span>
+                      <strong className="adm-kpi-num">{dados?.uso?.iaHojeTotal || 0}</strong>
+                      <span className="adm-sub">{totalMinutos} min no app</span>
+                    </div>
+                    <Anel pct={pctIA} cor="#6E8FB0" />
+                  </div>
+
+                  <div className="adm-kpi" style={{ ['--kpi-cor' as string]: '#C99A3A' }}>
+                    <div className="adm-kpi-info">
+                      <span className="adm-stat-label">Tarefas feitas</span>
+                      <strong className="adm-kpi-num">{totalTarefasFeitas} / {totalTarefasCriadas}</strong>
+                      <span className="adm-sub">Ritmo dos usuários</span>
+                    </div>
+                    <Anel pct={pctTarefas} cor="#C99A3A" />
+                  </div>
+                </div>
+
+                <div className="adm-bento">
+                  <section className="adm-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div className="row" style={{ gap: 8 }}>
+                        <Ic e="📊" size={18} />
+                        <h2 className="h2">Engajamento por ferramenta</h2>
+                      </div>
+                      <span className="adm-chip">Sem dados privados</span>
+                    </div>
+                    {(dados?.uso?.telas || []).length === 0 && (
+                      <div className="adm-box">
+                        <span className="adm-sub">Assim que você ou os convidados navegarem pelo Dito, o mapa de uso aparece aqui.</span>
+                      </div>
+                    )}
+                    {(dados?.uso?.telas || []).slice(0, 8).map((t) => {
+                      const cor = COR_TELA[t.tela] || '#6E8FB0';
+                      const share = Math.round((t.acessos / totalAcessosTelas) * 100);
+                      return (
+                        <div key={t.tela} className="col" style={{ gap: 5 }}>
+                          <div className="row" style={{ justifyContent: 'space-between', fontSize: 13 }}>
+                            <div className="row" style={{ gap: 8 }}>
+                              <span style={{ width: 8, height: 8, borderRadius: 99, background: cor, display: 'inline-block' }} />
+                              <strong style={{ textTransform: 'capitalize' }}>{t.tela}</strong>
+                            </div>
+                            <span className="adm-sub">{t.acessos} abertura(s) · {share}%</span>
+                          </div>
+                          <div className="adm-bar-track">
+                            <div className="adm-bar-fill" style={{ width: `${Math.round((t.acessos / maxTela) * 100)}%`, background: cor }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </section>
+
+                  <section className="adm-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <div className="row" style={{ gap: 8 }}>
+                        <Ic e="⚡" size={18} />
+                        <h2 className="h2">Pulso dos motores</h2>
+                      </div>
+                      <span className={`adm-chip ${iaPausada ? 'bad' : 'ok'}`}>{iaPausada ? 'Contenção' : 'Online'}</span>
+                    </div>
+
+                    <div className="adm-motor-grid">
+                      <button type="button" className="adm-motor" onClick={() => setAba('regras')}>
+                        <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+                          <Ic e="✨" size={16} />
+                          <span className={`adm-dot ${iaPausada ? 'alerta' : ''}`} />
+                        </div>
+                        <strong>IA Coach</strong>
+                        <span className="adm-sub">{iaPausada ? 'Pausada agora' : `Ativa (${dados?.config?.limite_ia_dia ?? 40}/dia)`}</span>
+                      </button>
+
+                      <button type="button" className="adm-motor" onClick={() => setAba('regras')}>
+                        <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+                          <Ic e="🔊" size={16} />
+                          <span className="adm-dot" />
+                        </div>
+                        <strong>Voz Natural</strong>
+                        <span className="adm-sub">{dados?.uso?.chavesAtivas || 3} chaves · {dados?.config?.limite_voz_dia ?? 5}/dia</span>
+                      </button>
+
+                      <button type="button" className="adm-motor" onClick={() => setAba('aparelhos')}>
+                        <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+                          <Ic e="🔔" size={16} />
+                          <span className="adm-dot" />
+                        </div>
+                        <strong>Notificações</strong>
+                        <span className="adm-sub">{dados?.aparelhos.length || 0} aparelho(s) ligado(s)</span>
+                      </button>
+
+                      <button type="button" className="adm-motor" onClick={() => setAba('convites')}>
+                        <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+                          <Ic e="🗝️" size={16} />
+                          <span className={`adm-dot ${pendentes > 0 ? 'alerta' : ''}`} />
+                        </div>
+                        <strong>Convites</strong>
+                        <span className="adm-sub">{pendentes > 0 ? `${pendentes} aguardando` : 'Nenhum pendente'}</span>
+                      </button>
+                    </div>
+                  </section>
+                </div>
+
+                <div className="adm-grid-3">
+                  <div className="adm-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 15 }}><Ic e="💬" size={16} /> Último feedback</strong>
+                      {fbNovos > 0 && <span className="adm-chip warn">{fbNovos} novo(s)</span>}
+                    </div>
+                    {ultFb ? (
+                      <div className="adm-box">
+                        <span className="adm-sub">{ultFb.email}{ultFb.nota ? ` · Nota ${ultFb.nota}/5` : ''}</span>
+                        <span style={{ fontSize: 13 }}>{ultFb.mensagem.slice(0, 110)}{ultFb.mensagem.length > 110 ? '…' : ''}</span>
+                      </div>
+                    ) : (
+                      <span className="adm-sub">Nenhum feedback enviado ainda.</span>
+                    )}
+                    <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('feedbacks')}>
+                      Abrir opiniões ›
+                    </button>
+                  </div>
+
+                  <div className="adm-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 15 }}><Ic e="🔔" size={16} /> Último aviso enviado</strong>
+                      <span className="adm-chip">{dados?.avisos.length || 0} total</span>
+                    </div>
+                    {ultAviso ? (
+                      <div className="adm-box">
+                        <span className="adm-sub">{ultAviso.titulo} · {ultAviso.aparelhos_enviados} aparelho(s)</span>
+                        <span style={{ fontSize: 13 }}>{ultAviso.mensagem.slice(0, 110)}{ultAviso.mensagem.length > 110 ? '…' : ''}</span>
+                      </div>
+                    ) : (
+                      <span className="adm-sub">Nenhuma notificação enviada pelo painel ainda.</span>
+                    )}
+                    <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('notificacoes')}>
+                      Enviar notificação ›
+                    </button>
+                  </div>
+
+                  <div className="adm-card">
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: 15 }}><Ic e="🆘" size={16} /> Saúde dos aparelhos</strong>
+                      <span className={`adm-chip ${errosAbertos > 0 ? 'bad' : 'ok'}`}>{errosAbertos > 0 ? `${errosAbertos} erro(s)` : 'Tudo limpo'}</span>
+                    </div>
+                    <div className="adm-box">
+                      <span style={{ fontSize: 13 }}>
+                        {errosAbertos > 0
+                          ? `Há ${errosAbertos} erro(s) registrado(s) aguardando revisão.`
+                          : 'Nenhuma falha registrada nos celulares ou computadores.'}
+                      </span>
+                    </div>
+                    <button type="button" className="adm-btn ghost" style={{ justifyContent: 'flex-start', padding: '4px 0', border: 0 }} onClick={() => setAba('feedbacks')}>
+                      Ver detalhes ›
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {aba === 'convites' && (
             <div className="col" style={{ gap: 16 }}>
