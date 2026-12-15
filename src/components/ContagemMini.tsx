@@ -23,11 +23,12 @@ export function ContagemMini() {
   return (
     <div className={`mini-contagem ${nivel}`} data-tauri-drag-region>
       <div className="mini-linha" data-tauri-drag-region>
+        <span className="mini-ponto" aria-hidden="true" data-tauri-drag-region />
         <span className="mini-titulo" data-tauri-drag-region>{c.titulo}{c.hora ? ` · ${c.foco ? 'até ' : ''}${c.hora}` : ''}</span>
         <button type="button" className="mini-fechar" aria-label="Fechar a janelinha" title="Fechar (a contagem continua no app e na barra de menus)" onClick={() => { localStorage.setItem('tempus.mini.fechada', c.chave); fecharJanelaContagem(); }}>✕</button>
       </div>
       <div className="mini-relogio" data-tauri-drag-region>{c.falta > 0 ? relogio(c.falta) : c.foco ? 'Tempo!' : 'Agora!'}</div>
-      <span className="contagem-barra" data-tauri-drag-region><span style={{ width: `${pct}%` }} /></span>
+      <span className="contagem-barra mini-barra-progresso" data-tauri-drag-region><span style={{ width: `${pct}%` }} /></span>
     </div>
   );
 }

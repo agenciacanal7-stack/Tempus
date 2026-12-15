@@ -1155,16 +1155,39 @@ body.modo-arraste { user-select: none; -webkit-user-select: none; cursor: grabbi
 .avisos-ver-topo { all: unset; display: flex; align-items: center; gap: 10px; cursor: pointer; line-height: 1.35; }
 .avisos-ver-topo:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 8px; }
 
-/* Janelinha flutuante do Mac (#contagem-mini) */
+/* Janelinha flutuante do Mac (#contagem-mini) — estilo Apple Liquid Glass */
 html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden; margin: 0; }
-.mini-contagem { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 16px 14px; background: var(--card); border: 3px solid var(--primary); border-radius: 14px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.mini-contagem {
+  box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  padding: 12px 18px 14px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--card) 74%, rgba(255,255,255,0.65)), color-mix(in srgb, var(--soft) 48%, rgba(255,255,255,0.35)));
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), inset 0 -1px 0 rgba(24, 36, 37, 0.06), 0 14px 36px rgba(24, 36, 37, 0.16);
+  cursor: grab; user-select: none; -webkit-user-select: none;
+}
+[data-modo="escuro"] .mini-contagem {
+  background: linear-gradient(145deg, rgba(32, 42, 43, 0.72), rgba(20, 28, 29, 0.62));
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 16px 38px rgba(0, 0, 0, 0.42);
+}
 .mini-linha { display: flex; align-items: center; gap: 8px; }
-.mini-titulo { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-fechar { border: 0; background: transparent; color: var(--muted, #888); font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-.mini-relogio { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
-.mini-contagem.perto { border-color: #D19A3A; }
+.mini-ponto { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; background: var(--primary); box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 65%, transparent); }
+.mini-titulo { flex: 1; min-width: 0; font-weight: 700; font-size: 13px; opacity: 0.86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+.mini-fechar {
+  border: 0; width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted, #888);
+  font-size: 12px; cursor: pointer; padding: 0; transition: background .18s ease, color .18s ease;
+}
+.mini-fechar:hover { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
+.mini-relogio { font-size: 42px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.mini-barra-progresso { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.mini-barra-progresso > span { border-radius: 999px; transition: width .6s ease; }
+.mini-contagem.perto .mini-ponto { background: #D19A3A; box-shadow: 0 0 8px rgba(209, 154, 58, 0.65); }
 .mini-contagem.perto .contagem-barra > span { background: #D19A3A; }
-.mini-contagem.urgente, .mini-contagem.agora { border-color: #C8664C; }
+.mini-contagem.urgente .mini-ponto, .mini-contagem.agora .mini-ponto { background: #C8664C; box-shadow: 0 0 10px rgba(200, 102, 76, 0.75); }
 .mini-contagem.urgente .mini-relogio, .mini-contagem.agora .mini-relogio { color: #C8664C; }
 .mini-contagem.urgente .contagem-barra > span, .mini-contagem.agora .contagem-barra > span { background: #C8664C; }
 

@@ -129,12 +129,14 @@ function useAgoraHM() {
 }
 
 function ListaDoses({ doses, tomar, agora }: { doses: Dose[]; tomar: (d: Dose) => void; agora: string }) {
+  const visiveis = doses.filter((d) => d.tomado || d.hora <= agora);
+  if (!visiveis.length) return null;
   return (
     <ul className="doses">
-      {doses.map((d) => (
-        <li key={d.key} className={d.tomado ? 'tomado' : d.hora <= agora ? 'agora' : ''}>
+      {visiveis.map((d) => (
+        <li key={d.key} className={d.tomado ? 'tomado' : 'agora'}>
           <span className="dose-hora">{d.hora}</span>
-          <span className="grow"><strong>{d.nome}</strong>{d.dose ? <span className="muted"> · {d.dose}</span> : null}{!d.tomado && d.hora <= agora ? <span className="dose-falta"> · falta marcar</span> : null}</span>
+          <span className="grow"><strong>{d.nome}</strong>{d.dose ? <span className="muted"> · {d.dose}</span> : null}{!d.tomado ? <span className="dose-falta"> · falta marcar</span> : null}</span>
           <button type="button" className={`btn ${d.tomado ? 'ghost' : 'primary'}`} style={{ minHeight: 38, padding: '6px 14px' }} onClick={() => tomar(d)} aria-pressed={Boolean(d.tomado)} aria-label={d.tomado ? `${d.nome} tomado às ${hm(d.tomado.created_at)}. Toque para desmarcar` : `Marcar ${d.nome} das ${d.hora} como tomado`}>
             {d.tomado ? `✓ Tomei às ${hm(d.tomado.created_at)}` : 'Tomei'}
           </button>
@@ -155,13 +157,15 @@ export function RemediosCard() {
   const { doses, tomar } = useTudo();
   const agora = useAgoraHM();
   const cadastrados = (settings.remedios || []).filter((r) => r.nome);
+  const temVisivel = doses.some((d) => d.tomado || d.hora <= agora);
   return (
     <section className="card col" aria-label="Remédios">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow"><Ic e="💊" /> Remédios de hoje</h2>
-        <Help label="Como funcionam os remédios?">Cadastre em Ajustes › Rotina e cuidados, com os dias da semana. Eles aparecem todo dia que você escolheu, em Hoje, na Agenda e aqui. {textoRepetir(settings)}</Help>
+        <Help label="Como funcionam os remédios?">Cadastre em Ajustes › Rotina e cuidados, com os dias da semana. Eles aparecem na hora certa de tomar, em Hoje e aqui. {textoRepetir(settings)}</Help>
       </div>
-      {doses.length ? <ListaDoses doses={doses} tomar={tomar} agora={agora} />
+      {temVisivel ? <ListaDoses doses={doses} tomar={tomar} agora={agora} />
+        : doses.length ? <div className="small muted">Nenhum remédio para tomar agora. Ele aparece aqui exatamente no horário marcado.</div>
         : cadastrados.length ? <div className="small muted">Hoje não tem remédio marcado. Seus remédios: {cadastrados.map((r) => `${r.nome} (${nomeDias(r.dias).toLowerCase()})`).join(', ')}.</div>
         : <a className="small" href="#ajustes" onClick={() => localStorage.setItem('tempus.ajustes', 'rotina')}>Cadastrar remédios e horários</a>}
       {doses.length > 0 && <div className="small muted">{textoRepetir(settings)}</div>}
@@ -195,7 +199,8 @@ export function CuidadosHoje() {
   const { settings } = useTempus();
   const { doses, tomar, agua, meta, copo, beber } = useTudo();
   const agora = useAgoraHM();
-  if (!doses.length && !meta) return null;
+  const temVisivel = doses.some((d) => d.tomado || d.hora <= agora);
+  if (!temVisivel && !meta) return null;
   const pct = meta ? Math.min(100, Math.round((agua / meta) * 100)) : 0;
   const garrafa = ehGarrafa(copo);
   const porcao = garrafa ? Math.round(copo / 4) : copo;
@@ -205,7 +210,7 @@ export function CuidadosHoje() {
         <h2 className="h2 grow"><Ic e="🌿" /> Cuidados de hoje</h2>
         <a className="small muted" href="#cuidados">Ver tudo ›</a>
       </div>
-      {doses.length > 0 && <ListaDoses doses={doses} tomar={tomar} agora={agora} />}
+      {temVisivel && <ListaDoses doses={doses} tomar={tomar} agora={agora} />}
       {meta > 0 && (
         <div className="col" style={{ gap: 6 }}>
           <div className="row" style={{ gap: 8 }}>
