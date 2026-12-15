@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UserNotifications
 import Capacitor
 #if canImport(ActivityKit)
 import ActivityKit
@@ -17,7 +18,19 @@ public class ContagemAoVivoPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "trocarIcone", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "versao", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "abrirExterno", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "badge", returnType: CAPPluginReturnPromise),
     ]
+
+    @objc func badge(_ call: CAPPluginCall) {
+        let n = max(0, call.getInt("count") ?? 0)
+        DispatchQueue.main.async {
+            if #available(iOS 16.0, *) {
+                UNUserNotificationCenter.current().setBadgeCount(n) { _ in }
+            }
+            UIApplication.shared.applicationIconBadgeNumber = n
+            call.resolve(["ok": true])
+        }
+    }
 
     @objc func versao(_ call: CAPPluginCall) {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"

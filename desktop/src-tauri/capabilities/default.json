@@ -22,6 +22,7 @@
     "allow-set-alerta",
     "allow-tocar-som",
     "allow-set-tray",
+    "allow-set-badge",
     "allow-set-device",
     "allow-get-device",
     "allow-save-session",

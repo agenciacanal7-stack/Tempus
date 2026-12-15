@@ -180,6 +180,13 @@ fn set_tray(app: AppHandle, title: String, tooltip: String) {
     }
 }
 
+#[tauri::command]
+fn set_badge(app: AppHandle, count: u32) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_badge_count(if count == 0 { None } else { Some(count as i64) });
+    }
+}
+
 // Janelinha flutuante da contagem regressiva: fica por cima de tudo, no canto de cima à direita.
 #[tauri::command]
 fn janela_contagem(app: AppHandle, abrir: bool) {
@@ -393,7 +400,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![info_atualizacao, checar_atualizacao, instalar_atualizacao, alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_device, get_device, save_session, load_session, janela_contagem])
+        .invoke_handler(tauri::generate_handler![info_atualizacao, checar_atualizacao, instalar_atualizacao, alertar, alertar_extras, set_alerta, tocar_som, set_tray, set_badge, set_device, get_device, save_session, load_session, janela_contagem])
         .setup(|app| {
             let estado = ler(app.handle());
             app.manage(Guardado(Mutex::new(estado)));

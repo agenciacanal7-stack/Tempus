@@ -519,6 +519,31 @@ export function Ajustes() {
             </div>
           </section>
 
+          <section className="card col">
+            <div className="row" style={{ gap: 8 }}>
+              <h2 className="h2 grow">Contador no ícone</h2>
+              <Help label="O que aparece no ícone do Dito?">Mostra uma bolinha com o número no ícone do Dito (no Dock do Mac e na tela inicial do celular). Funciona na Web/PWA na hora; no app de Mac e iPhone, após atualizar o aplicativo.</Help>
+            </div>
+            <div className="segmentos" role="radiogroup" aria-label="Contador no ícone">
+              {([
+                ['atividades', 'Atividades que faltam hoje'],
+                ['notificacoes', 'Notificações novas'],
+                ['nao', 'Não mostrar'],
+              ] as const).map(([id, nome]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={(notifPrefs.badge_icone || 'atividades') === id}
+                  className={(notifPrefs.badge_icone || 'atividades') === id ? 'on' : ''}
+                  onClick={() => salvarNotif({ badge_icone: id })}
+                >
+                  {nome}
+                </button>
+              ))}
+            </div>
+          </section>
+
           <div className="ajuste-grade">
             <CardGrade icone="🔔" titulo="Som e destaque" resumo={notifPrefs.som === 'nenhum' ? 'Sem som' : notifPrefs.som.replace('dito-', 'Dito Sounds ')} onClick={() => setSub('som')} />
             {GRUPOS_AVISOS.map((g) => {
