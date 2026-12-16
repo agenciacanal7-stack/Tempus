@@ -72,9 +72,11 @@ export function useAssistente() {
     return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}${niverTxt}`;
   };
   return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
+    let tz = 'America/Sao_Paulo';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch { /* padrão */ }
     const r = await fetch('/api/assistente', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto() + ansiedadeTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
+      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto() + ansiedadeTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit, tz }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);

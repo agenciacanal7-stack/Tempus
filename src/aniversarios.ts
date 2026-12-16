@@ -1,6 +1,8 @@
 import { supabase } from './supabase';
 import { criarAniversarioGoogle } from './google';
 import { ymd } from './dates';
+import { estaOnline, itemAtualizar, itemInserir } from './offline';
+import { mexerCompartilhado } from './itens';
 
 // Aniversários: itens tipo 'aniversario' {nome, dia: 'MM-DD'}. Repetem todo ano (também no Google Agenda).
 export type Aniversario = { nome: string; dia: string; gcal?: string | null; nota?: string };
@@ -21,13 +23,15 @@ export const diaDeData = (data: string) => data.slice(5, 10);
 
 export async function salvarAniversario(nome: string, dia: string, extra?: Record<string, unknown>): Promise<void> {
   let gcal: string | null = null;
-  try { gcal = await criarAniversarioGoogle(nome, ymd(proximo(dia))); } catch { /* sem Google: fica só no Dito */ }
-  const { error } = await supabase.from('itens').insert({ tipo: 'aniversario', dados: { nome, dia, gcal, ...extra } });
-  if (error) throw error;
+  if (estaOnline()) {
+    try { gcal = await criarAniversarioGoogle(nome, ymd(proximo(dia))); } catch { /* sem Google: fica só no Dito */ }
+  }
+  const criado = await itemInserir(null, 'aniversario', { nome, dia, gcal, ...extra });
+  mexerCompartilhado<Aniversario>('aniversario', (xs) => [...xs.filter((x) => x.id !== criado.id), criado]);
 }
 
 export async function sincronizarMeuAniversario(nome: string, nascimento: string): Promise<void> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(nascimento)) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nascimento) || !estaOnline()) return;
   const dia = diaDeData(nascimento);
   const titulo = nome ? `Meu aniversário (${nome})` : 'Meu aniversário';
   const { data } = await supabase.from('itens').select('id,dados').eq('tipo', 'aniversario');
@@ -38,5 +42,5 @@ export async function sincronizarMeuAniversario(nome: string, nascimento: string
   }
   const atual = meu.dados as Aniversario & { meu?: boolean };
   if (atual.dia === dia && atual.nome === titulo) return;
-  await supabase.from('itens').update({ dados: { ...atual, nome: titulo, dia, meu: true } }).eq('id', meu.id);
+  await itemAtualizar(null, 'aniversario', meu.id, { ...atual, nome: titulo, dia, meu: true });
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { useTempus, type Remedio } from './store';
 import { ymd } from './dates';
+import { aplicarFilaCuidados, ehErroRede, enfileirarOp, estaOnline, lerCache, salvarCache } from './offline';
 
 export type Log = { id: number; tipo: 'agua' | 'remedio' | 'comida'; ref: string | null; ml: number | null; created_at: string };
 export type Dose = { key: string; nome: string; dose: string; hora: string; tomado: Log | null };
@@ -38,35 +39,100 @@ export function dosesDoDia(remedios: Remedio[], logs: Log[], data = new Date()):
   return out.sort((a, b) => a.hora.localeCompare(b.hora));
 }
 
-// Registro de hoje: água bebida e remédios tomados.
+// Registro de hoje: água bebida e remédios tomados (funciona também offline).
 export function useCuidados() {
   const { session, settings, addXp } = useTempus();
-  const [logs, setLogs] = useState<Log[]>([]);
+  const uid = session?.user.id;
   const dia = ymd(new Date());
+  const cacheKey = `cuidados.${dia}`;
+  const [logs, setLogs] = useState<Log[]>(() => {
+    if (!uid) return [];
+    const cached = lerCache<Log[]>(uid, cacheKey);
+    return cached ? aplicarFilaCuidados(uid, dia, cached) : [];
+  });
+
   const carregar = useCallback(async () => {
-    if (!session) return;
-    const { data } = await supabase.from('cuidados_log').select('id,tipo,ref,ml,created_at').eq('dia', dia).order('created_at');
-    if (data) setLogs(data as Log[]);
-  }, [session, dia]);
+    if (!uid) return;
+    const cached = lerCache<Log[]>(uid, cacheKey);
+    if (cached) setLogs(aplicarFilaCuidados(uid, dia, cached));
+    if (!estaOnline()) return;
+    try {
+      const { data } = await supabase.from('cuidados_log').select('id,tipo,ref,ml,created_at').eq('dia', dia).order('created_at');
+      if (data) {
+        const merged = aplicarFilaCuidados(uid, dia, data as Log[]);
+        setLogs(merged);
+        salvarCache(uid, cacheKey, merged);
+      }
+    } catch { /* sem rede: mantém cache */ }
+  }, [uid, dia, cacheKey]);
+
   useEffect(() => {
     carregar();
     const on = () => carregar();
     window.addEventListener('focus', on);
     window.addEventListener('tempus-cuidados', on);
+    window.addEventListener('tempus-offline-sync', on);
     // Marcou no outro aparelho? Em até 1 min some daqui também.
-    const id = setInterval(() => { if (document.visibilityState === 'visible') carregar(); }, 60000);
-    return () => { window.removeEventListener('focus', on); window.removeEventListener('tempus-cuidados', on); clearInterval(id); };
+    const id = setInterval(() => { if (document.visibilityState === 'visible' && estaOnline()) carregar(); }, 60000);
+    return () => {
+      window.removeEventListener('focus', on);
+      window.removeEventListener('tempus-cuidados', on);
+      window.removeEventListener('tempus-offline-sync', on);
+      clearInterval(id);
+    };
   }, [carregar]);
 
   const registrar = async (tipo: Log['tipo'], ref: string | null, ml: number | null) => {
-    const { data } = await supabase.from('cuidados_log').insert({ dia, tipo, ref, ml }).select('id,tipo,ref,ml,created_at').single();
-    if (data) setLogs((l) => [...l, data as Log]);
+    const tempId = -Date.now() - Math.floor(Math.random() * 1000);
+    const localLog: Log = { id: tempId, tipo, ref, ml, created_at: new Date().toISOString() };
+    setLogs((l) => {
+      const next = [...l, localLog];
+      if (uid) salvarCache(uid, cacheKey, next);
+      return next;
+    });
+    const payload = { dia, tipo, ref, ml };
+    if (uid) {
+      if (!estaOnline()) {
+        enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'insert', dados: payload, meta: { tempNumId: tempId } });
+      } else {
+        try {
+          const { data, error } = await supabase.from('cuidados_log').insert(payload).select('id,tipo,ref,ml,created_at').single();
+          if (error && ehErroRede(error)) {
+            enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'insert', dados: payload, meta: { tempNumId: tempId } });
+          } else if (data) {
+            setLogs((l) => {
+              const next = l.map((x) => (x.id === tempId ? (data as Log) : x));
+              salvarCache(uid, cacheKey, next);
+              return next;
+            });
+          }
+        } catch (e) {
+          if (ehErroRede(e)) enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'insert', dados: payload, meta: { tempNumId: tempId } });
+        }
+      }
+    }
     window.dispatchEvent(new Event('tempus-cuidados'));
     await addXp(2, 'Me cuidei');
   };
+
   const apagar = async (id: number) => {
-    setLogs((l) => l.filter((x) => x.id !== id));
-    await supabase.from('cuidados_log').delete().eq('id', id);
+    setLogs((l) => {
+      const next = l.filter((x) => x.id !== id);
+      if (uid) salvarCache(uid, cacheKey, next);
+      return next;
+    });
+    if (uid) {
+      if (id < 0 || !estaOnline()) {
+        enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'delete', rowId: String(id), meta: { tempNumId: id < 0 ? id : undefined } });
+      } else {
+        try {
+          const { error } = await supabase.from('cuidados_log').delete().eq('id', id);
+          if (error && ehErroRede(error)) enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'delete', rowId: String(id) });
+        } catch (e) {
+          if (ehErroRede(e)) enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'delete', rowId: String(id) });
+        }
+      }
+    }
     window.dispatchEvent(new Event('tempus-cuidados'));
   };
 

@@ -28,6 +28,7 @@ import { TELAS, GRUPO_INFO, useNav } from '../navegacao';
 import { abrirTour } from '../components/Tour';
 import { HorariosPicker } from '../components/HoraPicker';
 import { AjustesAgua, AjustesAvisosPainel, CardGrade, GRUPOS_AVISOS } from '../components/AjustesExtras';
+import { useEstadoOffline } from '../offline';
 import { abrirCheckIn } from '../components/CheckIn';
 import { PainelAtualizacaoApp } from '../components/AtualizacaoApp';
 import { IDIOMAS, useTx } from '../i18n';
@@ -74,6 +75,7 @@ export function Ajustes() {
   const [sub, setSub] = useState<string | null>(null);
   const setAba = (a: string) => { setAbaState(a); setSub(null); localStorage.setItem('tempus.ajustes', a); window.scrollTo(0, 0); };
   const [verDiag, setVerDiag] = useState(false);
+  const offline = useEstadoOffline();
 
   const installed = desk || ios || window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
   const todayEvents = events.filter((e) => e.date === new Date().toLocaleDateString('en-CA')).length;
@@ -659,7 +661,11 @@ export function Ajustes() {
         {verDiag && (
           <section className="card col">
             <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Está tudo funcionando?</h2><Help label="O que é este painel?">Mostra se tudo está conectado neste aparelho.</Help></div>
-            <Line ok={dbOk} label="Banco de dados" detail={dbOk ? `Conectado. ${tasks.length} tarefas salvas.` : 'Sem conexão com o banco. Confira a internet.'} />
+            <Line ok={dbOk} label="Banco de dados" detail={dbOk ? `Conectado. ${tasks.length} tarefas salvas.` : offline.online ? 'Sem conexão com o banco. Confira a internet.' : `Modo offline ativo. ${tasks.length} tarefas guardadas neste aparelho.`} />
+            <Line ok={offline.pendentes === 0} label="Modo offline e sincronização" detail={!offline.online ? `Sem internet. ${offline.pendentes} ${offline.pendentes === 1 ? 'alteração guardada' : 'alterações guardadas'} para enviar automaticamente.` : offline.pendentes > 0 ? `${offline.pendentes} ${offline.pendentes === 1 ? 'alteração aguardando' : 'alterações aguardando'} sincronização.` : 'Tudo sincronizado. Cópia local pronta para funcionar sem internet.'} />
+            {offline.online && offline.pendentes > 0 && (
+              <div><button type="button" className="btn ghost" disabled={offline.sincronizando} onClick={() => offline.sincronizarAgora().then((r) => toast(r.sincronizadas ? `${r.sincronizadas} sincronizadas` : 'Ainda aguardando conexão estável'))}>{offline.sincronizando ? 'Sincronizando' : 'Sincronizar agora'}</button></div>
+            )}
             <Line ok={realtime === 'ativo'} label="Sincronização ao vivo" detail={realtime === 'ativo' ? 'O que muda aqui aparece nos outros aparelhos na hora.' : `Estado: ${realtime}. Atualiza quando você volta ao app.`} />
             <Line ok={push} label="Notificações com o app fechado" detail={push ? (desk ? 'Ativas pelo app de Mac.' : 'Ativas neste aparelho.') : pushSupported() ? 'Toque em Ativar notificações na aba Avisos.' : 'Este navegador não aceita.'} />
             <Line ok={google.connected && !google.error} label="Google Agenda" detail={google.connected ? (google.error || `${todayEvents} eventos hoje.`) : 'Não conectado.'} />

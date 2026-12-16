@@ -2,16 +2,20 @@
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
 import { createClient } from '@supabase/supabase-js';
-import { verificarUsoIA } from './_controle.js';
+import { chavesGemini, verificarUsoIA } from './_controle.js';
+import {
+  calendarioReferencia,
+  chamarGeminiComRodizio,
+  normalizarData,
+  normalizarHora,
+  REGRAS_DATAS_HORAS_PTBR,
+  resolverFuso,
+} from './_datas.js';
 
 export const config = { maxDuration: 60 };
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
-
-const TZ = 'America/Sao_Paulo';
-const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const agora = () => new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
 
 const ITEM_MUDA = { type: 'OBJECT', properties: { id: { type: 'STRING' }, data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio' }, hora: { type: 'STRING', description: 'HH:MM ou vazio' }, titulo: { type: 'STRING', description: 'novo título, ou vazio para manter' }, motivo: { type: 'STRING' } }, required: ['id', 'data', 'hora', 'titulo', 'motivo'] };
 const ITEM_NOVA = { type: 'OBJECT', properties: { titulo: { type: 'STRING' }, data: { type: 'STRING' }, hora: { type: 'STRING' }, duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] } }, required: ['titulo', 'data', 'hora', 'duracao_min', 'repetir'] };
@@ -85,10 +89,12 @@ Senão, PERGUNTE: "escolha" = "perguntar"; em "texto", 1 frase curta reagindo à
   passos: (e) => `QUEBRAR EM PASSOS. Tarefa: "${e}". Em "subtarefas", 3 a 6 passos pequenos e concretos, em ordem. Em "texto", 1 frase.`,
 };
 
+const ACOES_AGENDA = new Set(['manha', 'atrasei', 'semana', 'horario', 'conversa', 'editar', 'rotina', 'buscar', 'revisao_fim', 'mapa_sonho', 'mural']);
+
 export default async function handler(req: Req, res: Res) {
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST.' });
-  const gkey = process.env.GEMINI_API_KEY || '';
-  if (!gkey) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY na Vercel.' });
+  const chaves = chavesGemini();
+  if (!chaves.length) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY na Vercel.' });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
   const sk = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const db = createClient(url, sk, { auth: { persistSession: false } });
@@ -98,15 +104,20 @@ export default async function handler(req: Req, res: Res) {
   const perm = await verificarUsoIA(db, u.user, 'ia');
   if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
 
-  const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string; glossario?: string; limite?: number };
-  if (b?.acao === 'desenhar') return desenhar(gkey, String(b.entrada || '').slice(0, 1500), res);
-  const acao = ACOES[String(b?.acao || '')];
+  const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string; glossario?: string; limite?: number; tz?: string };
+  if (b?.acao === 'desenhar') return desenhar(chaves[0], String(b.entrada || '').slice(0, 1500), res);
+  const nomeAcao = String(b?.acao || '');
+  const acao = ACOES[nomeAcao];
   if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
+  const tz = resolverFuso(b?.tz);
+  const base = new Date();
   const entrada = String(b.entrada || '').slice(0, 4000);
-  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil. Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
+  const usaAgenda = ACOES_AGENDA.has(nomeAcao);
+  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Português do Brasil. Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
+${calendarioReferencia(tz, base)}
 ${TOM[b.personalidade || 'calma'] || TOM.calma}
 Não use palavras com gênero para a pessoa (nada de cansado/cansada, animado/animada): prefira formas neutras. Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
-${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
+${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}${usaAgenda ? `\n${REGRAS_DATAS_HORAS_PTBR}\n` : ''}
 TAREFA AGORA: ${acao(entrada)}
 Nunca sugira escrever em papel ou caderno: tudo é feito dentro do app Dito.
 Nunca diga que já aplicou ou mudou algo: você só sugere, a pessoa aprova no app. Campos que não se aplicam: arrays vazios, strings vazias, carga "nao_se_aplica". Use apenas ids que aparecem abaixo.
@@ -114,22 +125,38 @@ Nunca diga que já aplicou ou mudou algo: você só sugere, a pessoa aprova no a
 Retrato atual (tarefas com [id]; "adiada Nx" = quantas vezes foi empurrada):
 ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
 
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
-  const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_meio_dia', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'oficina_guia', 'visualizar_sonho'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
-  });
+  const criativas = ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_meio_dia', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'oficina_guia', 'visualizar_sonho'];
+  const modelos = usaAgenda
+    ? ['gemini-2.5-flash', 'gemini-flash-latest', process.env.GEMINI_MODEL || '', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest']
+    : [process.env.GEMINI_MODEL || '', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  const thinkingConfigs = usaAgenda
+    ? [{ thinkingConfig: { thinkingBudget: 256 } }, { thinkingConfig: { thinkingLevel: 'low' } }, {}]
+    : [{ thinkingConfig: { thinkingLevel: 'minimal' } }, { thinkingConfig: { thinkingBudget: 0 } }, {}];
+
   const t0 = Date.now();
-  let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
-  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 0 } });
-  if (r.status === 400) r = await chamar({});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return res.status(502).json({ erro: `A IA não respondeu: ${j?.error?.message || r.status}` });
-  const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+  const r = await chamarGeminiComRodizio({
+    parts: [{ text: prompt }],
+    modelos,
+    generationConfig: {
+      temperature: criativas.includes(nomeAcao) ? 1 : usaAgenda ? 0.25 : 0.5,
+      responseMimeType: 'application/json',
+      responseSchema: SCHEMA,
+    },
+    thinkingConfigs,
+    timeoutMs: 50_000,
+  });
+  if (!r.ok) return res.status(r.status === 501 ? 501 : 502).json({ erro: `A IA não respondeu: ${r.erro}` });
   try {
-    const out = JSON.parse(txt);
-    for (const n of out.novas || []) if (n.repetir === 'nao') n.repetir = '';
+    const out = JSON.parse(r.texto);
+    for (const m of out.mudancas || []) {
+      if (m.data) m.data = normalizarData(m.data, tz, base);
+      if (m.hora) m.hora = normalizarHora(m.hora);
+    }
+    for (const n of out.novas || []) {
+      if (n.repetir === 'nao') n.repetir = '';
+      if (n.data) n.data = normalizarData(n.data, tz, base);
+      if (n.hora) n.hora = normalizarHora(n.hora);
+    }
     out._ms = Date.now() - t0;
     return res.status(200).json(out);
   } catch {

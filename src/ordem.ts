@@ -1,7 +1,7 @@
-import { supabase } from './supabase';
-import { useItensCompartilhado, mexerCompartilhado, type Item } from './itens';
+import { useItensCompartilhado, mexerCompartilhado } from './itens';
+import { itemAtualizar, itemInserir } from './offline';
 
-// Ordem que você escolheu arrastando, guardada por lista (sincroniza entre aparelhos).
+// Ordem que você escolheu arrastando, guardada por lista (sincroniza entre aparelhos, inclusive offline).
 type Ordem = { chave: string; ids: string[] };
 
 export function useOrdem() {
@@ -19,11 +19,10 @@ export function useOrdem() {
     const dados = { chave, ids };
     if (atual) {
       mexerCompartilhado<Ordem>('ordem', (xs) => xs.map((x) => (x.id === atual.id ? { ...x, dados } : x)));
-      await supabase.from('itens').update({ dados, updated_at: new Date().toISOString() }).eq('id', atual.id);
+      await itemAtualizar(null, 'ordem', atual.id, dados);
     } else {
-      const tmp: Item<Ordem> = { id: `tmp-${chave}`, tipo: 'ordem', dados, created_at: '', updated_at: '' };
-      mexerCompartilhado<Ordem>('ordem', (xs) => [...xs, tmp]);
-      await supabase.from('itens').insert({ tipo: 'ordem', dados });
+      const criado = await itemInserir<Ordem>(null, 'ordem', dados);
+      mexerCompartilhado<Ordem>('ordem', (xs) => [...xs.filter((x) => x.id !== criado.id), criado]);
     }
   };
   return { ordenar, salvar };

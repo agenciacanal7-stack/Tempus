@@ -4,8 +4,8 @@ import { useTempus, PRIORIDADES, type Task, type Prioridade, type Subtarefa } fr
 import { useAssistente, falar } from '../ia';
 import { toast } from './Toast';
 import { fotoPequena } from '../screens/Gaveta';
-import { supabase } from '../supabase';
-import { useItensCompartilhado } from '../itens';
+import { mexerCompartilhado, useItensCompartilhado } from '../itens';
+import { itemApagar, itemAtualizar, itemInserir } from '../offline';
 import { HoraPicker } from './HoraPicker';
 import type { FotoTarefa } from './TaskRow';
 import { useAlertas, alertaDe, salvarAlerta } from '../alertas';
@@ -31,13 +31,27 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const [premio, setPremio] = useState(recomp?.dados.texto || '');
   const salvarPremio = async () => {
     const texto = premio.trim();
-    if (recomp && !texto) await supabase.from('itens').delete().eq('id', recomp.id);
-    else if (recomp) await supabase.from('itens').update({ dados: { task_id: task.id, texto } }).eq('id', recomp.id);
-    else if (texto) await supabase.from('itens').insert({ tipo: 'recompensa', dados: { task_id: task.id, texto } });
+    if (recomp && !texto) {
+      mexerCompartilhado('recompensa', (xs) => xs.filter((x) => x.id !== recomp.id));
+      await itemApagar(null, 'recompensa', recomp.id);
+    } else if (recomp) {
+      const dados = { task_id: task.id, texto };
+      mexerCompartilhado('recompensa', (xs) => xs.map((x) => (x.id === recomp.id ? { ...x, dados } : x)));
+      await itemAtualizar(null, 'recompensa', recomp.id, dados);
+    } else if (texto) {
+      const criado = await itemInserir(null, 'recompensa', { task_id: task.id, texto });
+      mexerCompartilhado('recompensa', (xs) => [...xs.filter((x) => x.id !== criado.id), criado]);
+    }
   };
   const anexar = async (f: File) => {
     const dados = { task_id: task.id, foto: await fotoPequena(f) };
-    if (foto) await supabase.from('itens').update({ dados }).eq('id', foto.id); else await supabase.from('itens').insert({ tipo: 'foto', dados });
+    if (foto) {
+      mexerCompartilhado<FotoTarefa>('foto', (xs) => xs.map((x) => (x.id === foto.id ? { ...x, dados } : x)));
+      await itemAtualizar(null, 'foto', foto.id, dados);
+    } else {
+      const criado = await itemInserir<FotoTarefa>(null, 'foto', dados);
+      mexerCompartilhado<FotoTarefa>('foto', (xs) => [...xs.filter((x) => x.id !== criado.id), criado]);
+    }
     toast('Foto guardada na tarefa');
   };
   const [iaOcupada, setIaOcupada] = useState('');
@@ -131,7 +145,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
             <div className="row" style={{ gap: 8 }}>
               <label className="btn ghost"><Ic e="📷" /> {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
               {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
-              {foto && <button type="button" className="btn link" onClick={async () => { await supabase.from('itens').delete().eq('id', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
+              {foto && <button type="button" className="btn link" onClick={async () => { mexerCompartilhado('foto', (xs) => xs.filter((x) => x.id !== foto.id)); await itemApagar(null, 'foto', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
             </div>
             <label className="col small"><Ic e="🎁" /> Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
             <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>

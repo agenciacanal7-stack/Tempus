@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { itemInserir } from './offline';
 import type { Task } from './store';
 import type { Item } from './itens';
 
@@ -14,10 +14,10 @@ export function minutosReais(t: Task): number {
   return Math.round(seg / 60);
 }
 
-export async function registrarTempo(t: Task, extraMin = 0) {
+export async function registrarTempo(t: Task, extraMin = 0, uid?: string) {
   const real = minutosReais(t) + extraMin;
   if (!t.minutes || real < 1) return;
-  await supabase.from('itens').insert({ tipo: 'tempo', dados: { estimado: t.minutes, real, lista: t.list || 'Geral' } });
+  await itemInserir(uid, 'tempo', { estimado: t.minutes, real, lista: t.list || 'Geral' });
 }
 
 // Fator médio (real ÷ estimado), por lista quando houver dados suficientes.

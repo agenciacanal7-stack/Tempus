@@ -39,20 +39,28 @@ export async function salvarReacao(frase: string, e: string) {
   const lista = lerReacoes().filter((x) => !(x.data === today() && x.frase === frase));
   if (e) lista.push({ data: today(), frase, e });
   salvarLocal(lista);
-  const { data: velhas } = await supabase.from('itens').select('id, dados').eq('tipo', 'reacao');
-  for (const v of (velhas || []) as { id: string; dados: Reacao }[]) if (v.dados.data === today() && v.dados.frase === frase) await supabase.from('itens').delete().eq('id', v.id);
-  if (e) { const { error } = await supabase.from('itens').insert({ tipo: 'reacao', dados: { data: today(), frase, e } }); if (error) throw error; }
+  if (!navigator.onLine) return;
+  try {
+    const { data: velhas } = await supabase.from('itens').select('id, dados').eq('tipo', 'reacao');
+    for (const v of (velhas || []) as { id: string; dados: Reacao }[]) if (v.dados.data === today() && v.dados.frase === frase) await supabase.from('itens').delete().eq('id', v.id);
+    if (e) { const { error } = await supabase.from('itens').insert({ tipo: 'reacao', dados: { data: today(), frase, e } }); if (error) throw error; }
+  } catch { /* sincronizarReacoes reenvia do localStorage quando a internet voltar */ }
 }
 let sincronizado = false;
 export async function sincronizarReacoes() {
-  if (sincronizado) return; sincronizado = true;
-  const { data, error } = await supabase.from('itens').select('dados, created_at').eq('tipo', 'reacao').order('created_at');
-  if (error) { sincronizado = false; return; }
-  const conta = (data || []).map((x) => (x as { dados: Reacao }).dados);
-  const chave = (x: Reacao) => `${x.data}|${x.frase}`;
-  const soAqui = lerReacoes().filter((x) => !conta.some((y) => chave(y) === chave(x)));
-  for (const x of soAqui) await supabase.from('itens').insert({ tipo: 'reacao', dados: x });
-  salvarLocal([...conta, ...soAqui]);
+  if (sincronizado || !navigator.onLine) return;
+  sincronizado = true;
+  try {
+    const { data, error } = await supabase.from('itens').select('dados, created_at').eq('tipo', 'reacao').order('created_at');
+    if (error) { sincronizado = false; return; }
+    const conta = (data || []).map((x) => (x as { dados: Reacao }).dados);
+    const chave = (x: Reacao) => `${x.data}|${x.frase}`;
+    const soAqui = lerReacoes().filter((x) => !conta.some((y) => chave(y) === chave(x)));
+    for (const x of soAqui) await supabase.from('itens').insert({ tipo: 'reacao', dados: x });
+    salvarLocal([...conta, ...soAqui]);
+  } catch {
+    sincronizado = false;
+  }
 }
 export const reacaoDe = (frase: string) => lerReacoes().find((x) => x.data === today() && x.frase === frase)?.e || '';
 export function Reacoes({ frase, pequeno = false, onReagir }: { frase: string; pequeno?: boolean; onReagir?: (e: string) => void }) {

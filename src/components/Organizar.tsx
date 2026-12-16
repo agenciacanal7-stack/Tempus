@@ -38,6 +38,32 @@ export function useRevisao() {
   return { atual: revisoes[0] || null, fechar: fecharRevisao };
 }
 
+function fusoLocal(): string {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; }
+  catch { return 'America/Sao_Paulo'; }
+}
+
+export async function transcreverAudio(audio: Blob): Promise<string> {
+  if (audio.size < 400) throw new Error('Áudio curto demais. Tente falar um pouco mais perto do microfone.');
+  if (audio.size > 3_200_000) throw new Error('Áudio muito longo (máx. ~4 minutos). Tente gravar em partes menores.');
+  const { data } = await supabase.auth.getSession();
+  const body: Record<string, unknown> = {
+    modo: 'transcrever',
+    audio: await toBase64(audio),
+    mime: audio.type || 'audio/webm',
+    tz: fusoLocal(),
+  };
+  const g = lerIA().glossario; if (g) body.glossario = g;
+  const r = await fetch('/api/organizar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
+  return String(j.transcricao || '').trim();
+}
+
 async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
   const d0 = today();
   const busy = [
@@ -45,16 +71,43 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
     ...ctx.events.map((e) => `${e.date} ${e.time || '(dia todo)'}${e.end ? '-' + e.end : ''} compromisso: ${e.title}`),
   ].sort().slice(0, 150).join('\n');
   const { data } = await supabase.auth.getSession();
-  const body: Record<string, unknown> = { texto: ditado.text, agenda: busy, limite: ctx.settings.daily_limit };
+  const body: Record<string, unknown> = {
+    agenda: busy,
+    limite: ctx.settings.daily_limit,
+    tz: fusoLocal(),
+    agoraIso: new Date().toISOString(),
+  };
   const g = lerIA().glossario; if (g) body.glossario = g;
-  if (ditado.arquivo) { if (ditado.arquivo.size > 15_000_000) throw new Error('Arquivo grande demais (máx. 15 MB).'); body.arquivo = await toBase64(ditado.arquivo); body.mime = ditado.arquivo.type || 'application/octet-stream'; }
-  else if (ditado.audio && ditado.audio.size > 1000 && ditado.audio.size < 15_000_000) { body.audio = await toBase64(ditado.audio); body.mime = ditado.audio.type; }
+  if (ditado.arquivo) {
+    if (ditado.arquivo.size > 3_200_000) throw new Error('Arquivo grande demais (máx. 3 MB).');
+    body.arquivo = await toBase64(ditado.arquivo);
+    body.mime = ditado.arquivo.type || 'application/octet-stream';
+    if (ditado.text) body.texto = ditado.text;
+  } else if (ditado.audio && ditado.audio.size >= 400) {
+    if (ditado.audio.size > 3_200_000) throw new Error('Áudio muito longo (máx. ~4 minutos). Tente gravar em partes menores.');
+    // Quando há áudio gravado, ele é a fonte principal — não enviamos a prévia ruidosa do navegador para não enviesar a transcrição.
+    body.audio = await toBase64(ditado.audio);
+    body.mime = ditado.audio.type || 'audio/webm';
+  } else if (ditado.text) {
+    body.texto = ditado.text;
+  } else {
+    throw new Error('Não captei nenhum áudio ou texto. Tente novamente.');
+  }
   const r = await fetch('/api/organizar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
   return {
     transcricao: j.transcricao || ditado.text, plano: j.plano || '',
-    itens: (j.tarefas || []).map((t: Proposta) => ({ ...t, tipo: t.tipo || 'tarefa', prioridade: t.prioridade || (t.essencial ? 'essencial' : 'normal'), tags: t.tags || [], subtarefas: t.subtarefas || [], on: true })),
+    itens: (j.tarefas || []).map((t: Proposta) => ({
+      ...t,
+      tipo: t.tipo || 'tarefa',
+      data: t.data || '',
+      hora: t.hora || '',
+      prioridade: t.prioridade || (t.essencial ? 'essencial' : 'normal'),
+      tags: t.tags || [],
+      subtarefas: t.subtarefas || [],
+      on: true,
+    })),
   };
 }
 

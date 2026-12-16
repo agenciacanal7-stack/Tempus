@@ -153,7 +153,11 @@ html .slogan-loop .slogan-palavra.slogan-longo { animation-name: ditoSloganLongo
 .faixas-topo:empty { display: none; }
 .remedio-agenda { color: inherit; text-decoration: none; }
 .chip-remedio { display: block; text-decoration: none; border-color: #C8664C55; }
-.faixas-topo > .remedio-faixa, .faixas-topo > .contagem-tarefa { position: relative; top: 0; }
+.faixas-topo > .remedio-faixa, .faixas-topo > .contagem-tarefa, .faixas-topo > .faixa-offline { position: relative; top: 0; }
+.faixa-offline { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.faixa-offline.off { border-color: #8A93A6; }
+.faixa-offline.sync { border-color: var(--primary); }
+.faixa-offline .small { overflow-wrap: anywhere; }
 .dose-hora { font-weight: 800; font-variant-numeric: tabular-nums; width: 46px; }
 .remedio-ed { display: grid; grid-template-columns: 2fr 1fr 1.4fr auto; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .remedio-ed { grid-template-columns: 1fr 1fr; } .remedio-ed input:first-child { grid-column: 1 / -1; } }

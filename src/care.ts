@@ -4,6 +4,7 @@ import { notify, once } from './notify';
 import { pushOn } from './push';
 import { supabase } from './supabase';
 import { ymd } from './dates';
+import { ehErroRede, enfileirarOp, estaOnline, uidAtual } from './offline';
 
 export type Care = { kind: string; text: string; doneLabel: string };
 
@@ -42,8 +43,24 @@ export function useCare() {
     if (!pending) return;
     if (pending.kind === 'agua') localStorage.setItem('tempus.agua', String(Date.now()));
     else localStorage.setItem(dayKey(), JSON.stringify([...checked, pending.kind]));
-    if (pending.kind === 'agua') await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'agua', ml: Math.min(settings.agua_copo_ml || 250, 250) });
-    else if (pending.kind.startsWith('remedio-')) await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'remedio', ref: pending.kind.slice(8) });
+    const payload = pending.kind === 'agua'
+      ? { dia: ymd(new Date()), tipo: 'agua', ref: null, ml: Math.min(settings.agua_copo_ml || 250, 250) }
+      : pending.kind.startsWith('remedio-')
+        ? { dia: ymd(new Date()), tipo: 'remedio', ref: pending.kind.slice(8), ml: null }
+        : null;
+    if (payload) {
+      const uid = uidAtual();
+      if (!estaOnline()) {
+        if (uid) enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'insert', dados: payload, meta: { tempNumId: -Date.now() } });
+      } else {
+        try {
+          const { error } = await supabase.from('cuidados_log').insert(payload);
+          if (error && ehErroRede(error) && uid) enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'insert', dados: payload, meta: { tempNumId: -Date.now() } });
+        } catch (e) {
+          if (ehErroRede(e) && uid) enfileirarOp(uid, { tabela: 'cuidados_log', acao: 'insert', dados: payload, meta: { tempNumId: -Date.now() } });
+        }
+      }
+    }
     window.dispatchEvent(new Event('tempus-cuidados'));
     await addXp(2, 'Me cuidei');
     setTick((t) => t + 1);

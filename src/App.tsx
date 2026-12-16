@@ -52,6 +52,7 @@ import { todayTasks } from './store';
 import { ContagemTarefa } from './components/ContagemTarefa';
 import { AtualizacaoApp } from './components/AtualizacaoApp';
 import { RemedioFaixa } from './components/Cuidados';
+import { FaixaOffline } from './components/FaixaOffline';
 import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes, destaque } from './alertas';
 
 const SCREENS = TELAS;
@@ -178,7 +179,7 @@ export function App() {
   const aparelhoAtual = () => (isDesktop() ? 'Mac · App' : isIOSApp() ? 'iPhone · App' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Navegador');
 
   const enviarUso = (dados: { abertura?: boolean; minutos?: number; tela?: string }) => {
-    if (!session?.access_token) return;
+    if (!session?.access_token || !navigator.onLine) return;
     fetch('/api/acesso', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -349,7 +350,7 @@ export function App() {
 
       <main className="main">
         {PUXAR.includes(s) && <PuxarAtualizar key={`puxar-${s}`} />}
-        <div className="faixas-topo"><RemedioFaixa /><ContagemTarefa /></div>
+        <div className="faixas-topo"><FaixaOffline /><RemedioFaixa /><ContagemTarefa /></div>
         <Protecao key={s} nome={s}>
         <Suspense fallback={<div className="card muted" style={{ padding: 24 }}>{tx.carregandoTela}</div>}>
         {!telaLiberada(s) ? (
