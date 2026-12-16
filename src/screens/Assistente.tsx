@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { useTempus, openTasks, type Task } from '../store';
 import { useAssistente, falar, type RespostaIA } from '../ia';
 import { RespostaCard, useChamada } from '../components/RespostaIA';
-import { Mic, type Ditado } from '../components/Mic';
+import { Mic, type Ditado, type StatusGravacao } from '../components/Mic';
+import { VozOnda } from '../components/Dump';
 import { organizarNoFundo } from '../components/Organizar';
 import { toast } from '../components/Toast';
 
@@ -24,7 +25,7 @@ export function Assistente({ go }: { go: (s: string) => void }) {
   const [revisao, setRevisao] = useState(false);
   const [arquivo, setArquivo] = useState<Ditado | null>(null);
   const [ouvindo, setOuvindo] = useState('');
-  const [gravandoVoz, setGravandoVoz] = useState(false);
+  const [gravandoVoz, setGravandoVoz] = useState<StatusGravacao>({ gravando: false, segundos: 0, nivel: 0, temVoz: false });
 
   const resultado = (chave: string, alvo?: Task | null) => (
     <>
@@ -69,8 +70,8 @@ export function Assistente({ go }: { go: (s: string) => void }) {
     { id: 'resumo', grupo: 'conversar', icone: '🎙️', nome: 'Resumo do dia falado', faz: 'A IA lê em voz alta como está o seu dia.',
       corpo: () => <><button className="btn primary principal" disabled={!!carregando} onClick={() => rodar('resumo', async () => { const r = await pedir('resumo'); falar(r.texto, 'Resumo do dia'); return r; })}>Ouvir o resumo</button>{resultado('resumo')}</> },
     { id: 'conversa', grupo: 'conversar', icone: '💬', nome: 'Conversar por voz', faz: 'Toque no microfone e pergunte, por exemplo: "o que eu tenho hoje?"',
-      corpo: () => <><div className="row conversa" style={{ gap: 10 }}><span className="grow small muted">{gravandoVoz ? 'Gravando áudio… toque no quadrado para enviar.' : 'Toque no microfone e fale.'}</span>
-        <Mic onText={setOuvindo} onRecordingChange={setGravandoVoz} onFinal={(d) => { setOuvindo(''); setGravandoVoz(false); if (d.text.trim() || d.audio) rodar('conversa', async () => { const r = await pedir('conversa', d.text.trim(), d.audio); falar(r.texto, 'Conversa'); return r; }); }} /></div>
+      corpo: () => <><div className="row conversa" style={{ gap: 10 }}><span className="grow small muted">{gravandoVoz.gravando ? <><VozOnda nivel={gravandoVoz.nivel} />Gravando {Math.floor(gravandoVoz.segundos / 60)}:{String(gravandoVoz.segundos % 60).padStart(2, '0')} · toque no quadrado para enviar.</> : 'Toque no microfone e fale.'}</span>
+        <Mic onText={setOuvindo} onStatus={setGravandoVoz} onFinal={(d) => { setOuvindo(''); setGravandoVoz({ gravando: false, segundos: 0, nivel: 0, temVoz: false }); if (d.text.trim() || d.audio) rodar('conversa', async () => { const r = await pedir('conversa', d.text.trim(), d.audio); falar(r.texto, 'Conversa'); return r; }); }} /></div>
         {ouvindo && <div className="small muted">“{ouvindo}”</div>}{resultado('conversa')}</> },
     { id: 'editar', grupo: 'conversar', icone: '✏️', nome: 'Mudar algo falando', faz: 'Escreva o que quer mudar e a IA sugere a mudança para você aprovar.',
       corpo: () => <><form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (mudar.trim()) rodar('editar', () => pedir('editar', mudar)); }}>

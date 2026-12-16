@@ -41,15 +41,22 @@ export function useRevisao() {
 async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
   const d0 = today();
   const agora = new Date();
+  const d14 = new Date(agora);
+  d14.setDate(d14.getDate() + 14);
+  const limite14 = `${d14.getFullYear()}-${String(d14.getMonth() + 1).padStart(2, '0')}-${String(d14.getDate()).padStart(2, '0')}`;
   const horaLocal = `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
   const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
+  // Agenda enxuta (próximos 14 dias, até 60 itens) deixa o processamento da IA muito mais rápido.
   const busy = [
-    ...openTasks(ctx.tasks).filter((t) => t.due_date && t.due_date >= d0).map((t) => `${t.due_date} ${t.due_time ? t.due_time.slice(0, 5) : '(sem hora)'} ${t.minutes ? t.minutes + 'min' : ''} tarefa: ${t.title}${t.essential ? ' [essencial]' : ''}`),
-    ...ctx.events.map((e) => `${e.date} ${e.time || '(dia todo)'}${e.end ? '-' + e.end : ''} compromisso: ${e.title}`),
-  ].sort().slice(0, 150).join('\n');
+    ...openTasks(ctx.tasks)
+      .filter((t) => t.due_date && t.due_date >= d0 && t.due_date <= limite14)
+      .map((t) => `${t.due_date} ${t.due_time ? t.due_time.slice(0, 5) : '--:--'}${t.minutes ? ` ${t.minutes}m` : ''} ${t.title.slice(0, 50)}${t.essential ? '*' : ''}`),
+    ...ctx.events
+      .filter((e) => e.date >= d0 && e.date <= limite14)
+      .map((e) => `${e.date} ${e.time || 'dia'}${e.end ? '-' + e.end : ''} [agenda] ${e.title.slice(0, 50)}`),
+  ].sort().slice(0, 60).join('\n');
   const { data } = await supabase.auth.getSession();
   const body: Record<string, unknown> = {
-    texto: ditado.text,
     agenda: busy,
     limite: ctx.settings.daily_limit,
     hoje_local: d0,
@@ -62,10 +69,16 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
     if (ditado.arquivo.size > MAX_BYTES) throw new Error('Arquivo grande demais (máx. 3 MB).');
     body.arquivo = await toBase64(ditado.arquivo);
     body.mime = ditado.arquivo.type || 'application/octet-stream';
-  } else if (ditado.audio && ditado.audio.size > 200) {
-    if (ditado.audio.size > MAX_BYTES) throw new Error('Áudio longo demais. Tente gravar em partes menores (até ~10 min).');
+    if (ditado.text) body.texto = ditado.text;
+  } else if (ditado.audio && ditado.audio.size >= 400) {
+    if (ditado.audio.size > MAX_BYTES) throw new Error('Áudio longo demais. Tente gravar em partes menores (até ~3 min).');
+    // Não envia a prévia ruidosa do navegador junto com áudio limpo para evitar viés e acelerar a resposta.
     body.audio = await toBase64(ditado.audio);
     body.mime = ditado.audio.type || 'audio/webm';
+  } else if (ditado.text) {
+    body.texto = ditado.text;
+  } else {
+    throw new Error('Não captei áudio ou texto. Tente novamente.');
   }
   const r = await fetch('/api/organizar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -79,9 +92,13 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
 // A IA organiza em segundo plano; o app fica livre. Quando termina, abre a revisão.
 export function organizarNoFundo(ditado: Ditado, ctx: Ctx, fallback?: (texto: string) => Promise<void>) {
   const arquivo = Boolean(ditado.arquivo);
-  trabalhar('IA trabalhando', arquivo
-    ? ['Lendo o arquivo…', 'Entendendo o conteúdo…', 'Separando tarefas e anotações…', 'Encaixando na sua agenda…', 'Quase pronto…']
-    : ['Ouvindo o que você falou…', 'Compreendendo a sua agenda…', 'Separando tarefas, compromissos e anotações…', 'Montando a sua agenda…', 'Estruturando os horários…', 'Quase pronto…'],
+  const temAudio = Boolean(ditado.audio && ditado.audio.size >= 400);
+  const etapas = arquivo
+    ? ['Lendo o arquivo…', 'Separando tarefas e subtarefas…', 'Encaixando na agenda…']
+    : temAudio
+      ? ['Ouvindo o que você falou…', 'Separando tarefas, subtarefas e horários…', 'Encaixando na sua agenda…']
+      : ['Lendo o que você escreveu…', 'Separando tarefas, subtarefas e horários…', 'Encaixando na sua agenda…'];
+  trabalhar('IA trabalhando', etapas,
   () => pedirIA(ditado, ctx), (r, id) => {
     (r as Resultado & { _id?: string })._id = id;
     abrirRevisao(r);

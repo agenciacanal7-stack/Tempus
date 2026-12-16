@@ -59,11 +59,17 @@ html .slogan-loop .slogan-palavra.slogan-longo { animation-name: ditoSloganLongo
 .help-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(280px, 78vw); box-shadow: 0 12px 30px rgba(0,0,0,.16); }
 
 .input { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; min-height: 46px; }
-.dump { position: relative; display: flex; align-items: center; gap: 12px; background: var(--card); border: 2px dashed var(--line); border-radius: 18px; padding: 10px 16px; }
-.dump textarea { flex: 1; border: 0; outline: none; background: transparent; font: inherit; font-size: 17px; line-height: 1.4; min-height: 36px; padding: 7px 0; resize: none; color: inherit; }
-.ouvindo { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.18); max-height: min(50vh, 360px); overflow: auto; }
+.dump { position: relative; display: flex; flex-direction: column; gap: 10px; background: var(--card); border: 2px dashed var(--line); border-radius: 18px; padding: 12px 14px; }
+.dump-linha { display: flex; align-items: flex-start; gap: 10px; }
+.dump-linha > svg { margin-top: 9px; flex-shrink: 0; }
+.dump textarea { flex: 1; border: 0; outline: none; background: transparent; font: inherit; font-size: 17px; line-height: 1.45; min-height: 52px; padding: 5px 0; resize: none; color: inherit; }
+.dump-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+.dump-acoes .btn { min-height: 40px; padding: 8px 18px; }
+.voz-onda { display: inline-flex; align-items: center; gap: 3px; height: 16px; vertical-align: middle; margin-right: 6px; }
+.voz-onda span { width: 3px; border-radius: 99px; background: var(--primary); transition: height .12s ease; }
+.ouvindo { position: relative; background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; max-height: min(40vh, 260px); overflow: auto; }
 .ouvindo ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-.ouvindo li { font-size: 17px; line-height: 1.45; padding-left: 16px; position: relative; }
+.ouvindo li { font-size: 16px; line-height: 1.45; padding-left: 14px; position: relative; }
 .ouvindo li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 99px; background: var(--primary); }
 .ouvindo li:last-child { font-weight: 700; }
 
