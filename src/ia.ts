@@ -71,10 +71,30 @@ export function useAssistente() {
     const niverTxt = nasc && /^\d{4}-\d{2}-\d{2}$/.test(nasc) ? `\nANIVERSÁRIO DA PESSOA: ${nasc.slice(8, 10)}/${nasc.slice(5, 7)} (nascimento: ${nasc}).` : '';
     return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}${niverTxt}`;
   };
-  return useCallback(async (acao: string, entrada = ''): Promise<RespostaIA> => {
+  return useCallback(async (acao: string, entrada = '', audioBlob?: Blob | null): Promise<RespostaIA> => {
+    const agora = new Date();
+    const body: Record<string, unknown> = {
+      acao,
+      entrada,
+      contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto() + ansiedadeTexto(),
+      nome: name,
+      personalidade: ia.personalidade,
+      glossario: ia.glossario,
+      limite: settings.daily_limit,
+      hoje_local: today(),
+      hora_local: `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`,
+      fuso: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo',
+    };
+    if (audioBlob && audioBlob.size > 200 && audioBlob.size <= 3_200_000) {
+      const buf = new Uint8Array(await audioBlob.arrayBuffer());
+      let s = '';
+      for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      body.audio = btoa(s);
+      body.mime = audioBlob.type || 'audio/webm';
+    }
     const r = await fetch('/api/assistente', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ acao, entrada, contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto() + ansiedadeTexto(), nome: name, personalidade: ia.personalidade, glossario: ia.glossario, limite: settings.daily_limit }),
+      body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);

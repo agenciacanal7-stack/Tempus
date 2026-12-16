@@ -4,6 +4,7 @@ import { notify, once } from './notify';
 import { pushOn } from './push';
 import { supabase } from './supabase';
 import { ymd } from './dates';
+import { ehErroRede, enfileirar, estaOffline } from './offline';
 
 export type Care = { kind: string; text: string; doneLabel: string };
 
@@ -14,7 +15,8 @@ const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padSt
 // Lembretes de água, remédio e comida.
 export function useCare() {
   if (!localStorage.getItem('tempus.agua')) localStorage.setItem('tempus.agua', String(Date.now()));
-  const { settings, addXp } = useTempus();
+  const { session, settings, addXp } = useTempus();
+  const uid = session?.user.id || '';
   const [tick, setTick] = useState(0);
   useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 30000); return () => clearInterval(id); }, []);
 
@@ -42,8 +44,25 @@ export function useCare() {
     if (!pending) return;
     if (pending.kind === 'agua') localStorage.setItem('tempus.agua', String(Date.now()));
     else localStorage.setItem(dayKey(), JSON.stringify([...checked, pending.kind]));
-    if (pending.kind === 'agua') await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'agua', ml: Math.min(settings.agua_copo_ml || 250, 250) });
-    else if (pending.kind.startsWith('remedio-')) await supabase.from('cuidados_log').insert({ dia: ymd(new Date()), tipo: 'remedio', ref: pending.kind.slice(8) });
+    const dia = ymd(new Date());
+    const row: { dia: string; tipo: 'agua' | 'remedio'; ref: string | null; ml: number | null } | null =
+      pending.kind === 'agua'
+        ? { dia, tipo: 'agua', ref: null, ml: Math.min(settings.agua_copo_ml || 250, 250) }
+        : pending.kind.startsWith('remedio-')
+          ? { dia, tipo: 'remedio', ref: pending.kind.slice(8), ml: null }
+          : null;
+    if (row) {
+      if (estaOffline()) {
+        if (uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: -Date.now(), dados: { user_id: uid, ...row, created_at: new Date().toISOString() } });
+      } else {
+        try {
+          const { error } = await supabase.from('cuidados_log').insert(row);
+          if (error && ehErroRede(error) && uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: -Date.now(), dados: { user_id: uid, ...row, created_at: new Date().toISOString() } });
+        } catch (e) {
+          if (ehErroRede(e) && uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: -Date.now(), dados: { user_id: uid, ...row, created_at: new Date().toISOString() } });
+        }
+      }
+    }
     window.dispatchEvent(new Event('tempus-cuidados'));
     await addXp(2, 'Me cuidei');
     setTick((t) => t + 1);

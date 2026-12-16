@@ -29,7 +29,13 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   </StrictMode>
 );
 
-// Liga o modo offline e as notificações. A cada abertura, o navegador busca a versão nova.
+// Liga o modo offline e as notificações. A cada abertura, o navegador busca a versão nova e aquece o cache.
 if ('serviceWorker' in navigator && !window.location.hash.startsWith('#contagem-mini') && !ehAdmin) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then((reg) => {
+      if (navigator.onLine !== false) {
+        (reg.active || navigator.serviceWorker.controller)?.postMessage({ tipo: 'aquecer' });
+      }
+    }).catch(() => {});
+  });
 }

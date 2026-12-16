@@ -1,6 +1,5 @@
-import { supabase } from './supabase';
 import type { Task } from './store';
-import type { Item } from './itens';
+import { criarItemOffline, type Item } from './itens';
 
 // Estimativa realista: guarda quanto tempo a tarefa levou de verdade e aprende o seu ritmo.
 export type Tempo = { estimado: number; real: number; lista: string };
@@ -17,7 +16,7 @@ export function minutosReais(t: Task): number {
 export async function registrarTempo(t: Task, extraMin = 0) {
   const real = minutosReais(t) + extraMin;
   if (!t.minutes || real < 1) return;
-  await supabase.from('itens').insert({ tipo: 'tempo', dados: { estimado: t.minutes, real, lista: t.list || 'Geral' } });
+  await criarItemOffline('tempo', { estimado: t.minutes, real, lista: t.list || 'Geral' });
 }
 
 // Fator médio (real ÷ estimado), por lista quando houver dados suficientes.

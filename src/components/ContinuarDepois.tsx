@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, type Task } from '../store';
-import { useItensCompartilhado } from '../itens';
-import { supabase } from '../supabase';
+import { useItensCompartilhado, mexerCompartilhado, criarItemOffline, salvarItemOffline } from '../itens';
 import { addDays, today, tomorrow, ymd } from '../dates';
 import { toast } from './Toast';
 
@@ -25,7 +24,13 @@ export function ContinuarDepois({ task, onClose, onFeito }: { task: Task; onClos
     const data = quando === 'hoje' ? today() : quando === 'amanha' ? tomorrow() : quando === 'semana' ? ymd(addDays(new Date(), 7 - new Date().getDay() + 1)) : dia;
     const parte = { quando: new Date().toISOString(), nota: nota.trim(), pct };
     const dados: Progresso = { task_id: task.id, pct, partes: [...(prog?.dados.partes || []), parte] };
-    if (prog) await supabase.from('itens').update({ dados }).eq('id', prog.id); else await supabase.from('itens').insert({ tipo: 'progresso', dados });
+    if (prog) {
+      mexerCompartilhado<Progresso>('progresso', (xs) => xs.map((x) => (x.id === prog.id ? { ...x, dados } : x)));
+      await salvarItemOffline('progresso', prog.id, dados);
+    } else {
+      const salvo = await criarItemOffline('progresso', dados);
+      mexerCompartilhado<Progresso>('progresso', (xs) => [...xs.filter((x) => x.id !== salvo.id), salvo]);
+    }
     const resto = task.minutes ? Math.max(5, Math.round((task.minutes * (100 - pct)) / Math.max(1, 100 - antes) / 5) * 5) : null;
     await updateTask(task.id, {
       due_date: data, due_time: quando === 'hoje' ? task.due_time : null, minutes: resto ?? task.minutes,

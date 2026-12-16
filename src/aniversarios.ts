@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { criarAniversarioGoogle } from './google';
 import { ymd } from './dates';
+import { criarItemOffline } from './itens';
 
 // Aniversários: itens tipo 'aniversario' {nome, dia: 'MM-DD'}. Repetem todo ano (também no Google Agenda).
 export type Aniversario = { nome: string; dia: string; gcal?: string | null; nota?: string };
@@ -22,8 +23,7 @@ export const diaDeData = (data: string) => data.slice(5, 10);
 export async function salvarAniversario(nome: string, dia: string, extra?: Record<string, unknown>): Promise<void> {
   let gcal: string | null = null;
   try { gcal = await criarAniversarioGoogle(nome, ymd(proximo(dia))); } catch { /* sem Google: fica só no Dito */ }
-  const { error } = await supabase.from('itens').insert({ tipo: 'aniversario', dados: { nome, dia, gcal, ...extra } });
-  if (error) throw error;
+  await criarItemOffline('aniversario', { nome, dia, gcal, ...extra });
 }
 
 export async function sincronizarMeuAniversario(nome: string, nascimento: string): Promise<void> {
