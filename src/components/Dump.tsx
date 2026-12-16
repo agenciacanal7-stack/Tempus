@@ -10,6 +10,7 @@ import { shortDate } from '../dates';
 import { quebrarLinhas } from '../linhas';
 import { useAssistente } from '../ia';
 import { RespostaCard, useChamada } from './RespostaIA';
+import { estaOffline } from '../offline';
 
 // Frases que pedem para mudar algo que já existe, em vez de criar.
 const EDITAR = /^(remarca|remarcar|muda|mudar|troca|trocar|passa|passar|adia|adiar|move|mover|renomeia|renomear|desmarca|cancela)\b/i;
@@ -25,22 +26,28 @@ export function Dump({ autoFocus = false, onDone, autoMic = false }: { autoFocus
   const [text, setText] = useState('');
   const setDitado = (d: Ditado) => { organizarNoFundo(d, { tasks, events, settings }, (t) => save(t, true)); onDone?.(); };
   const [ouvindo, setOuvindo] = useState('');
+  const [gravando, setGravando] = useState(false);
   const [modo, setModoState] = useState<'organizar' | 'anotar'>(() => (localStorage.getItem('tempus.ditado') === 'anotar' ? 'anotar' : 'organizar'));
   const setModo = (m: 'organizar' | 'anotar') => { setModoState(m); localStorage.setItem('tempus.ditado', m); toast(m === 'anotar' ? 'Ditado: só anotar, sem IA' : 'Ditado: a IA organiza na agenda'); };
   const pedir = useAssistente();
   const edicao = useChamada();
-  const editar = (t: string) => { setText(''); edicao.rodar('editar', () => pedir('editar', t)); };
+  const editar = (t: string) => {
+    if (estaOffline()) { toast('Sem internet para editar com a IA agora. Você pode mudar direto na tarefa.'); return; }
+    setText('');
+    edicao.rodar('editar', () => pedir('editar', t));
+  };
   const save = async (raw: string, many = false) => {
-    if (EDITAR.test(raw.trim())) return editar(raw.trim());
+    if (!estaOffline() && EDITAR.test(raw.trim())) return editar(raw.trim());
     const parts = many ? split(raw) : [raw.trim()];
     if (!parts[0]) return;
     setText('');
     try {
       for (const p of parts) await addTask(p);
-      if (parts.length > 1) toast(`${parts.length} tarefas anotadas`);
+      const sufixo = estaOffline() ? ' (salvo offline)' : '';
+      if (parts.length > 1) toast(`${parts.length} tarefas anotadas${sufixo}`);
       else {
         const p = parseTask(parts[0]);
-        toast(p.due_date ? `Anotado para ${shortDate(p.due_date).toLowerCase()}${p.due_time ? ' às ' + p.due_time : ''}` : 'Anotado na caixa de entrada');
+        toast(p.due_date ? `Anotado para ${shortDate(p.due_date).toLowerCase()}${p.due_time ? ' às ' + p.due_time : ''}${sufixo}` : `Anotado na caixa de entrada${sufixo}`);
       }
       onDone?.();
     } catch (e) {
@@ -56,11 +63,29 @@ export function Dump({ autoFocus = false, onDone, autoMic = false }: { autoFocus
         onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`; }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const t = text; save(t, t.includes('\n')); (e.target as HTMLTextAreaElement).style.height = 'auto'; } }} />
       <button type="button" className="modo-ditado" onClick={() => setModo(modo === 'organizar' ? 'anotar' : 'organizar')} title={modo === 'organizar' ? 'O ditado passa pela IA, que organiza na agenda. Toque para só anotar.' : 'O ditado é só anotado, sem IA. Toque para a IA organizar.'} aria-label={modo === 'organizar' ? 'Modo: IA organiza' : 'Modo: só anotar'}>{modo === 'organizar' ? '✦ IA' : '✎ Só anotar'}</button>
-      <Mic autoStart={autoMic} onText={setOuvindo} onFinal={(d) => { setOuvindo(''); if (EDITAR.test(d.text.trim())) return editar(d.text.trim()); if (modo === 'anotar') { save(d.text, true); return; } setDitado(d); }} />
-      {ouvindo && (
+      <Mic
+        autoStart={autoMic}
+        onText={setOuvindo}
+        onRecordingChange={setGravando}
+        onFinal={(d) => {
+          setOuvindo('');
+          setGravando(false);
+          const textoLimpo = d.text.trim();
+          if (estaOffline()) {
+            if (textoLimpo) { save(textoLimpo, true); return; }
+            toast('Sem internet para transcrever o áudio pela IA. Digite a tarefa para salvar offline.');
+            return;
+          }
+          if (textoLimpo && EDITAR.test(textoLimpo)) return editar(textoLimpo);
+          if (modo === 'anotar' && textoLimpo) { save(textoLimpo, true); return; }
+          // Se só temos áudio (ex.: iPhone/Safari) ou modo IA ativo, envia o áudio para a IA transcrever e organizar.
+          if (d.audio || textoLimpo) setDitado(d);
+        }}
+      />
+      {(gravando || ouvindo) && (
         <div className="ouvindo" aria-live="polite">
-          <div className="small muted">Ouvindo… toque no quadrado para terminar.</div>
-          <ul>{quebrarLinhas(ouvindo).map((l, i) => <li key={i}>{l}</li>)}</ul>
+          <div className="small muted">{ouvindo ? 'Ouvindo… toque no quadrado para terminar.' : 'Gravando áudio… fale naturalmente e toque no quadrado para terminar.'}</div>
+          {ouvindo && <ul>{quebrarLinhas(ouvindo).map((l, i) => <li key={i}>{l}</li>)}</ul>}
         </div>
       )}
       {(edicao.carregando || edicao.resposta) && (

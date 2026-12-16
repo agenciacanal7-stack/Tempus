@@ -1,8 +1,12 @@
-// Porta das IAs: Claude e ChatGPT criam, listam e concluem tarefas no Dito.
+// Porta das IAs: Claude, ChatGPT e Siri criam, listam e concluem tarefas no Dito.
 // - /api/mcp      → servidor MCP (Claude, ChatGPT conectores)
-// - /api/tarefas  → API simples (ChatGPT GPT com Ações)
+// - /api/tarefas  → API simples (ChatGPT GPT com Ações e Atalho da Siri)
 // A chave pessoal vem em ?k=..., ou no cabeçalho Authorization: Bearer ...
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { chavesGemini } from './_controle.js';
+import {
+  ajustarSugestaoPassada, chamarGeminiComRodizio, contextoTempo, normalizarData, normalizarHora, somarDiasISO,
+} from './_calendario.js';
 
 type Req = { method?: string; url?: string; headers: Record<string, string | string[] | undefined>; body?: unknown; query?: Record<string, string | string[]> };
 type Res = { status: (n: number) => Res; json: (b: unknown) => void; setHeader: (k: string, v: string) => void; end: (s?: string) => void };
@@ -17,66 +21,104 @@ function diaSemanaSP(): string {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
 }
 
-type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string; repetir?: string; prioridade?: string; tags?: string[]; subtarefas?: string[]; tipo?: string };
-
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const HORA_RE = /^\d{1,2}:\d{2}$/;
+type NovaTarefa = { titulo?: string; title?: string; data?: string; hora?: string; duracao_min?: number; notas?: string; essencial?: boolean; lista?: string; repetir?: string; prioridade?: string; tags?: string[]; subtarefas?: string[]; tipo?: string; sugerido?: boolean };
 
 export const config = { maxDuration: 60 };
 
 // Texto cru (Siri, atalhos): a IA lê dia, hora, prioridade e separa os itens.
-// Só usa o que a pessoa falou: nunca inventa dia ou hora.
 const ehTextoCru = (lista: NovaTarefa[]) => lista.length === 1 && !!(lista[0].titulo || lista[0].title) &&
   !lista[0].data && !lista[0].hora && !lista[0].prioridade && !lista[0].tipo && !lista[0].subtarefas && !lista[0].tags;
 
 async function entenderTexto(texto: string, agenda = ''): Promise<{ itens: NovaTarefa[] | null; erro?: string }> {
-  const gkey = process.env.GEMINI_API_KEY || '';
-  if (!gkey) return { itens: null, erro: 'sem GEMINI_API_KEY' };
-  const agora = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date());
-  const schema = { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-    tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota'] },
-    titulo: { type: 'STRING', description: 'Título curto do assunto (até 8 palavras), começando com verbo se for tarefa.' },
-    data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio.' }, hora: { type: 'STRING', description: 'HH:MM 24h ou vazio.' },
-    duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] },
-    prioridade: { type: 'STRING', enum: ['essencial', 'importante', 'normal', 'pode_esperar'] },
-    subtarefas: { type: 'ARRAY', items: { type: 'STRING' } },
-    tags: { type: 'ARRAY', items: { type: 'STRING' } }, notas: { type: 'STRING', description: 'Resumo curto do que a pessoa falou sobre o assunto, ou vazio.' },
-  }, required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'subtarefas', 'tags', 'notas'] } };
-  const prompt = `Você organiza as tarefas do Micael no app Dito. Agora é ${agora} (hoje = ${hojeSP()}), fuso de Brasília.
+  const chaves = chavesGemini();
+  if (!chaves.length) return { itens: null, erro: 'sem GEMINI_API_KEY' };
+  const tempo = contextoTempo();
+  const schema = {
+    type: 'ARRAY',
+    items: {
+      type: 'OBJECT',
+      properties: {
+        tipo: { type: 'STRING', enum: ['tarefa', 'compromisso', 'nota'] },
+        titulo: { type: 'STRING', description: 'Título curto do assunto (até 8 palavras), começando com verbo se for tarefa.' },
+        data: { type: 'STRING', description: 'AAAA-MM-DD (da tabela de referência) ou vazio.' },
+        hora: { type: 'STRING', description: 'HH:MM 24h ou vazio.' },
+        duracao_min: { type: 'INTEGER' },
+        repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] },
+        prioridade: { type: 'STRING', enum: ['essencial', 'importante', 'normal', 'pode_esperar'] },
+        subtarefas: { type: 'ARRAY', items: { type: 'STRING' } },
+        tags: { type: 'ARRAY', items: { type: 'STRING' } },
+        notas: { type: 'STRING', description: 'Resumo curto do que a pessoa falou sobre o assunto, ou vazio.' },
+        sugerido: { type: 'BOOLEAN', description: 'true se você escolheu o horário livre; false se a pessoa falou explicitamente.' },
+      },
+      required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'subtarefas', 'tags', 'notas', 'sugerido'],
+    },
+  };
+  const prompt = `Você organiza as tarefas do Micael no app Dito.
+Agora é ${tempo.agoraTexto} (hoje = ${tempo.hoje}, hora atual = ${tempo.horaAtual}, fuso de Brasília).
+
+Calendário de referência (USE ESTA TABELA EXATA para qualquer data relativa — nunca chute o dia da semana):
+${tempo.tabela14Dias}
+
 Ele ditou pela Siri (reconhecimento de voz, pode vir sem pontuação e com erros): "${texto.slice(0, 4000)}"
+
 Entenda e transforme em itens do Dito:
-1) Descubra o ASSUNTO. Se for um assunto só (mesmo que a fala seja longa), crie UM item: título curto que resume o assunto (não copie a frase inteira), "notas" com um resumo de 1 a 2 frases do que ele falou, e "subtarefas" com os passos/partes que ele citou (até 6, curtas, começando com verbo). Só crie mais de um item se ele falou de assuntos realmente diferentes.
-2) data: AAAA-MM-DD se ele falou um dia (hoje, amanhã, depois de amanhã, sexta, dia 20, semana que vem = próxima segunda). Dia da semana = a próxima ocorrência. Se não falou dia mas falou hora, use hoje (ou amanhã se a hora já passou). Se não falou nada, vazio.
-3) hora: HH:MM 24h se falou ("3 da tarde" = 15:00, "8 da noite" = 20:00, "meio-dia" = 12:00, "de manhã" = 08:00, "à tarde" = 14:00, "à noite" = 19:00). IMPORTANTE: se ele informou uma DATA (ex.: hoje, amanhã, dia 20) para uma tarefa ou compromisso, mas NÃO falou um horário, analise a grade já ocupada daquele dia abaixo e escolha um horário livre específico (entre 07:00 e 21:30, com folga de 15 a 30 min do que já existe; se for hoje, escolha após o horário atual). Para notas sem data, deixe data e hora vazias.
-4) duracao_min: analise o que é a atividade para estimar quantos minutos faz sentido levar (ex.: 15 min para checklist rápido/ligação, 30-45 min para tarefa média, 60-90 min para trabalho focado/reunião). Para nota, use 0.
-5) prioridade, analisando o conteúdo: essencial = urgente, prazo hoje/amanhã, dinheiro/saúde/cliente esperando, ou ele disse que é prioridade; importante = conta muito mas tem folga; normal = rotina; pode_esperar = sem pressa, "quando der", ideia.
-6) tipo: compromisso = hora marcada com alguém ou num lugar (reunião, consulta); nota = ideia ou informação sem ação; senão tarefa.
-7) "todo dia" = diario; "dias úteis" = dias_uteis; "toda semana" = semanal; senão nao. 1 ou 2 tags curtas minúsculas (trabalho, casa, saúde, finanças, estudo, pessoal, nome do cliente/projeto).
-8) Corrija palavras mal reconhecidas ("tempos" = Dito). Tire muletas ("tá", "né", "aí").
+1) ASSUNTO: se for um assunto só (mesmo longo), crie UM item: título curto que resume o assunto (não copie a frase inteira), "notas" com resumo de 1 a 2 frases do que ele falou, e "subtarefas" com etapas citadas (até 6, curtas, começando com verbo). Se ele falou de assuntos realmente diferentes, separe CADA um sem misturar datas ou horários entre eles.
+2) DATA (AAAA-MM-DD usando a tabela acima): converta "hoje", "amanhã", "depois de amanhã", "sexta", "dia 20", "semana que vem" (= próxima segunda). Se não falou dia mas falou hora, use hoje (${tempo.hoje}) se ainda não passou de ${tempo.horaAtual}, ou amanhã (${somarDiasISO(tempo.hoje, 1)}) se já passou. Se não falou dia nem hora, vazio.
+3) HORA (HH:MM 24h):
+   - Respeite EXATAMENTE o horário falado (sugerido=false): "3 da tarde" = 15:00, "3 e meia" = 15:30, "8 da noite" = 20:00, "meio-dia" = 12:00, "meio-dia e meia" = 12:30, "daqui a X min/horas" = some a ${tempo.horaAtual}, "de manhã" = 08:00, "à tarde" = 14:00, "final da tarde" = 17:00, "à noite" = 19:00. "às 2/3/4/5" sem dizer manhã = tarde (14:00–17:00). Nunca confunda duração ("por 2h", "30 min") com horário!
+   - Se ele informou uma DATA para tarefa ou compromisso mas NÃO falou horário, analise a agenda ocupada abaixo e escolha um horário livre específico (entre 07:00 e 21:30, folga de 15 a 30 min; se for hoje, SEMPRE após ${tempo.horaAtual}) e marque sugerido=true. Notas sem data ficam sem data e sem hora.
+4) duracao_min: estime minutos realistas (15 min para ligação/checklist, 30-45 min para tarefa média, 60-90 min para trabalho focado/reunião; 0 para nota).
+5) prioridade: essencial (urgente, prazo hoje/amanhã, dinheiro/saúde/cliente esperando, ou "é prioridade"), importante, normal ou pode_esperar.
+6) tipo: compromisso = hora marcada com alguém ou num lugar (reunião, consulta); nota = ideia/informação sem ação; senão tarefa.
+7) "todo dia" = diario; "dias úteis" = dias_uteis; "toda semana" = semanal; senão nao. 1 ou 2 tags curtas minúsculas.
+8) Corrija palavras mal reconhecidas ("tempos"/"tempus" = Dito; "carisma" = Carisma). Tire muletas ("tá", "né", "aí").
+
 Agenda já ocupada nos próximos dias:
 ${agenda || '(nada marcado)'}`;
-  const chamar = (extra: Record<string, unknown>) => fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema, ...extra } }),
+
+  const resIA = await chamarGeminiComRodizio({
+    chaves,
+    modelos: ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'],
+    parts: [{ text: prompt }],
+    generationConfig: { temperature: 0.15, responseMimeType: 'application/json', responseSchema: schema },
+    thinkingPreferido: 'low',
+    timeoutMs: 35000,
   });
+
+  if (!resIA.ok) return { itens: null, erro: resIA.erro.slice(0, 200) };
+
   try {
-    let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
-    if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 0 } });
-    if (r.status === 400) r = await chamar({});
-    const j = await r.json();
-    if (!r.ok) return { itens: null, erro: `gemini ${r.status}: ${j?.error?.message || ''}`.slice(0, 200) };
-    const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
-    const itens = JSON.parse(txt) as (NovaTarefa & { repetir?: string; duracao_min?: number })[];
+    const itens = JSON.parse(resIA.texto) as (NovaTarefa & { repetir?: string; duracao_min?: number; sugerido?: boolean })[];
     if (!Array.isArray(itens) || !itens.length) return { itens: null, erro: 'resposta vazia' };
-    return { itens: itens.slice(0, 10).map((t) => ({
-      titulo: t.titulo, tipo: t.tipo, prioridade: t.prioridade, tags: t.tags, notas: t.notas || undefined,
-      subtarefas: Array.isArray(t.subtarefas) && t.subtarefas.length ? t.subtarefas : undefined,
-      data: t.data && DATA_RE.test(t.data) ? t.data : undefined,
-      hora: t.hora && HORA_RE.test(t.hora) ? t.hora : undefined,
-      repetir: t.repetir && t.repetir !== 'nao' ? t.repetir : undefined,
-      duracao_min: t.duracao_min || undefined,
-    })) };
-  } catch (e) { return { itens: null, erro: (e as Error).message.slice(0, 200) }; }
+    return {
+      itens: itens.slice(0, 10).map((t) => {
+        let data = normalizarData(t.data, tempo.hoje);
+        let hora = normalizarHora(t.hora);
+        if (t.tipo !== 'nota') {
+          if (hora && !data) data = hora >= tempo.horaAtual ? tempo.hoje : somarDiasISO(tempo.hoje, 1);
+          const aj = ajustarSugestaoPassada(data, hora, Boolean(t.sugerido), tempo.hoje, tempo.horaAtual);
+          data = aj.data;
+          hora = aj.hora;
+        } else {
+          hora = '';
+        }
+        return {
+          titulo: t.titulo,
+          tipo: t.tipo,
+          prioridade: t.prioridade,
+          tags: t.tags,
+          notas: t.notas || undefined,
+          subtarefas: Array.isArray(t.subtarefas) && t.subtarefas.length ? t.subtarefas : undefined,
+          data: data || undefined,
+          hora: hora || undefined,
+          repetir: t.repetir && t.repetir !== 'nao' ? t.repetir : undefined,
+          duracao_min: t.tipo === 'nota' ? undefined : (t.duracao_min || undefined),
+        };
+      }),
+    };
+  } catch (e) {
+    return { itens: null, erro: (e as Error).message.slice(0, 200) };
+  }
 }
 
 function resumo(t: { title: string; due_date: string | null; due_time: string | null }) {
@@ -91,20 +133,19 @@ function resumo(t: { title: string; due_date: string | null; due_time: string | 
 function normaliza(t: NovaTarefa) {
   const title = String(t.titulo || t.title || '').trim().slice(0, 300);
   if (!title) throw new Error('Falta o título da tarefa.');
+  const hoje = hojeSP();
   let due_date: string | null = null;
   if (t.data) {
-    const d = String(t.data).trim().toLowerCase();
-    if (d === 'hoje') due_date = hojeSP();
-    else if (d === 'amanhã' || d === 'amanha') due_date = hojeSP(1);
-    else if (DATA_RE.test(d)) due_date = d;
-    else throw new Error(`Data "${t.data}" inválida. Use AAAA-MM-DD.`);
+    const norm = normalizarData(t.data, hoje);
+    if (!norm) throw new Error(`Data "${t.data}" inválida. Use AAAA-MM-DD.`);
+    due_date = norm;
   }
   let due_time: string | null = null;
   if (t.hora) {
-    const h = String(t.hora).trim();
-    if (!HORA_RE.test(h)) throw new Error(`Hora "${t.hora}" inválida. Use HH:MM.`);
-    due_time = h.padStart(5, '0');
-    if (!due_date) due_date = hojeSP();
+    const normH = normalizarHora(t.hora);
+    if (!normH) throw new Error(`Hora "${t.hora}" inválida. Use HH:MM.`);
+    due_time = normH;
+    if (!due_date) due_date = hoje;
   }
   const minutes = t.duracao_min ? Math.max(1, Math.min(600, Math.round(Number(t.duracao_min)))) : null;
   return {
@@ -170,10 +211,11 @@ const TAREFA_SCHEMA = {
 };
 
 function tools() {
-  const quando = `Hoje é ${diaSemanaSP()} (${hojeSP()}), fuso de Brasília.`;
+  const tempo = contextoTempo();
+  const quando = `Hoje é ${diaSemanaSP()} (${hojeSP()}), fuso de Brasília. Próximos dias:\n${tempo.tabela14Dias}`;
   return [
-    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Dito, o app de tarefas do Micael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando} Converta datas relativas ("sexta", "dia 20") para AAAA-MM-DD. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com folgas (ela tem TDAH: dias leves, coisas difíceis de manhã).`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
-    { name: 'listar_tarefas', description: `Lista as tarefas abertas do Dito. ${quando}`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
+    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Dito, o app de tarefas do Micael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando}\nConverta datas relativas ("sexta", "dia 20") para AAAA-MM-DD usando a tabela acima. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com folgas (ela tem TDAH: dias leves, coisas difíceis de manhã).`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
+    { name: 'listar_tarefas', description: `Lista as tarefas abertas do Dito. Hoje é ${diaSemanaSP()} (${hojeSP()}).`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
     { name: 'concluir_tarefa', description: 'Marca uma tarefa como feita (use o id de listar_tarefas).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   ];
 }
@@ -258,7 +300,7 @@ export default async function handler(req: Req, res: Res) {
     return out ? res.status(200).json(out) : res.status(202).end();
   }
 
-  // API simples (ChatGPT Ações)
+  // API simples (ChatGPT Ações e Siri)
   try {
     if (req.method === 'GET') {
       const l = await listar(db, uid, url.searchParams.get('periodo') || 'hoje');

@@ -8,6 +8,10 @@ import { bonusAntes, marcarGanho, MOTIVO_ANTES } from './bonusAntes';
 import { parseTask } from './parse';
 import { listEvents, syncTask, type GEvent } from './google';
 import { registrarTempo } from './estimativa';
+import {
+  ehErroRede, enfileirar, estaOffline, gerarUuid, iniciarMonitorOffline,
+  lerCache, lerSessaoOffline, salvarCache, salvarSessaoOffline, sincronizarFila, temPendenciasTabela,
+} from './offline';
 
 export type Task = {
   id: string;
@@ -132,17 +136,44 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [settings]);
 
   useEffect(() => {
+    iniciarMonitorOffline();
     supabase.auth.getSession().then(async ({ data }) => {
       let s = data.session;
-      if (!s) {
+      if (!s && !estaOffline()) {
         const saved = await loadDesktopSession();
-        if (saved) { const r = await supabase.auth.setSession(saved); s = r.data.session; }
+        if (saved) {
+          try {
+            const r = await supabase.auth.setSession(saved);
+            s = r.data.session;
+          } catch { /* sem rede */ }
+        }
+      }
+      if (!s) {
+        // Sem internet (ou refresh falhou): mantém a última sessão válida para o app abrir offline.
+        const offline = lerSessaoOffline();
+        if (offline && estaOffline()) s = offline;
+      } else {
+        salvarSessaoOffline(s);
       }
       setSession(s); setLoading(false);
+    }).catch(() => {
+      const offline = lerSessaoOffline();
+      setSession(offline);
+      setLoading(false);
     });
     const { data } = supabase.auth.onAuthStateChange((e, s) => {
-      setSession(s);
-      if (s) saveDesktopSession(s); else if (e === 'SIGNED_OUT') saveDesktopSession(null);
+      if (s) {
+        setSession(s);
+        salvarSessaoOffline(s);
+        saveDesktopSession(s);
+      } else if (e === 'SIGNED_OUT') {
+        // Se foi queda de rede sem logout intencional, não joga para a tela de login offline.
+        if (!estaOffline()) {
+          setSession(null);
+          salvarSessaoOffline(null);
+          saveDesktopSession(null);
+        }
+      }
       if (s?.provider_refresh_token) {
         const gid = s.user.identities?.find((i) => i.provider === 'google');
         const email = (gid?.identity_data?.email as string | undefined) || null;
@@ -162,26 +193,69 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const uid = session?.user.id;
   const reloadInFlight = useRef<Promise<void> | null>(null);
   const lastReloadAt = useRef(0);
+  const tasksRef = useRef<Task[]>([]);
+  tasksRef.current = tasks;
+
+  // Hidrata tarefas, XP e compromissos do cache local assim que o usuário entra (instantâneo e 100% offline).
+  useEffect(() => {
+    if (!uid) return;
+    let ativo = true;
+    Promise.all([
+      lerCache<Task[]>(`${uid}:tasks`),
+      lerCache<XpEvent[]>(`${uid}:xp`),
+      lerCache<GEvent[]>(`${uid}:events`),
+    ]).then(([t, x, ev]) => {
+      if (!ativo) return;
+      if (t) setTasks((prev) => (prev.length ? prev : t));
+      if (x) setXpEvents((prev) => (prev.length ? prev : x));
+      if (ev) setEvents((prev) => (prev.length ? prev : ev));
+    });
+    return () => { ativo = false; };
+  }, [uid]);
 
   const reload = useCallback(async () => {
     if (!uid) return;
+    if (estaOffline()) {
+      setDbOk(false);
+      setRealtime('offline');
+      return;
+    }
     if (reloadInFlight.current) return reloadInFlight.current;
     const p = (async () => {
       try {
+        // Sobe alterações feitas offline antes de ler do servidor, para nunca sobrescrever nada local.
+        if (await temPendenciasTabela(uid)) {
+          await sincronizarFila(uid);
+        }
+        const [pendTasks, pendXp, pendSettings] = await Promise.all([
+          temPendenciasTabela(uid, 'tasks'),
+          temPendenciasTabela(uid, 'xp_events'),
+          temPendenciasTabela(uid, 'settings'),
+        ]);
         const [t, x, s] = await Promise.all([
           supabase.from('tasks').select('*').order('created_at', { ascending: true }),
           supabase.from('xp_events').select('points, reason, created_at').order('created_at', { ascending: false }).limit(1000),
           supabase.from('settings').select('*').maybeSingle(),
         ]);
         setDbOk(!t.error);
-        if (t.data) setTasks(t.data as Task[]);
-        if (x.data) setXpEvents(x.data as XpEvent[]);
-        if (s.data) {
+        if (t.data && !pendTasks) {
+          const lista = t.data as Task[];
+          setTasks(lista);
+          salvarCache(`${uid}:tasks`, lista);
+        }
+        if (x.data && !pendXp) {
+          const listaXp = x.data as XpEvent[];
+          setXpEvents(listaXp);
+          salvarCache(`${uid}:xp`, listaXp);
+        }
+        if (s.data && !pendSettings) {
           const merged = { ...DEFAULT_SETTINGS, ...(s.data as Partial<Settings>) };
           setSettings((prev) => (JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged));
           localStorage.setItem('tempus.settings', JSON.stringify(merged));
         }
         lastReloadAt.current = Date.now();
+      } catch {
+        setDbOk(false);
       } finally {
         reloadInFlight.current = null;
       }
@@ -195,6 +269,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     reload();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const agendarReload = () => {
+      if (estaOffline()) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { reload(); }, 450);
     };
@@ -205,37 +280,44 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, agendarReload)
       .subscribe((st) => setRealtime(st === 'SUBSCRIBED' ? 'ativo' : st.toLowerCase()));
     const onFocus = () => {
+      if (estaOffline()) return;
       if (Date.now() - lastReloadAt.current < 15000) return;
       reload();
       reloadGoogle();
     };
+    const onOnline = () => { reload(); reloadGoogle(); };
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
     return () => {
       if (timer) clearTimeout(timer);
       supabase.removeChannel(ch);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
     };
   }, [uid, reload]);
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || estaOffline()) return;
     registerDesktop(async (endpoint) => {
       const { error } = await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' });
       return !error;
-    }).then(() => vigiarAvisosDesktop());
+    }).then(() => vigiarAvisosDesktop()).catch(() => {});
   }, [uid]);
 
   const reloadGoogle = useCallback(async () => {
-    if (!uid) return;
-    const { data } = await supabase.from('google_tokens').select('email, calendar_id, refresh_token').maybeSingle();
-    if (!data?.refresh_token) { setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null }); return; }
+    if (!uid || estaOffline()) return;
     try {
-      const ev = await listEvents(new Date(), 8, data.calendar_id);
-      setEvents(ev);
-      setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: null, syncedAt: Date.now() });
-    } catch (e) {
-      setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: (e as Error).message, syncedAt: null });
-    }
+      const { data } = await supabase.from('google_tokens').select('email, calendar_id, refresh_token').maybeSingle();
+      if (!data?.refresh_token) { setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null }); return; }
+      try {
+        const ev = await listEvents(new Date(), 8, data.calendar_id);
+        setEvents(ev);
+        salvarCache(`${uid}:events`, ev);
+        setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: null, syncedAt: Date.now() });
+      } catch (e) {
+        setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: (e as Error).message, syncedAt: null });
+      }
+    } catch { /* sem rede: mantém eventos do cache */ }
   }, [uid]);
 
   useEffect(() => {
@@ -247,35 +329,56 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('tempus-google', on); clearInterval(id); };
   }, [uid, reloadGoogle]);
 
-  // Puxar para atualizar: lê tudo de novo (tarefas, XP, ajustes, Google e itens das ferramentas).
+  // Puxar para atualizar: sobe o que estava na fila e lê tudo de novo (tarefas, XP, ajustes, Google e itens das ferramentas).
   const recarregar = useCallback(async () => {
+    if (uid && !estaOffline()) await sincronizarFila(uid);
     window.dispatchEvent(new Event('tempus-recarregar'));
     await Promise.all([reload(), reloadGoogle()]);
-  }, [reload, reloadGoogle]);
+  }, [uid, reload, reloadGoogle]);
 
   const disconnectGoogle = useCallback(async () => {
     await supabase.from('google_tokens').delete().not('user_id', 'is', null);
     setEvents([]);
+    if (uid) salvarCache(`${uid}:events`, []);
     setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null });
-  }, []);
+  }, [uid]);
 
   // Leva tarefas com horário para a agenda "Dito" no Google.
   const pushToGoogle = useCallback(async (t: Task, deleted = false) => {
-    if (!google.connected) return;
+    if (!google.connected || estaOffline()) return;
     if (!t.due_time && !t.gcal_event_id) return;
     try {
       const id = await syncTask(t, deleted);
       if (!deleted && id !== (t.gcal_event_id || null)) {
-        setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, gcal_event_id: id } : x)));
+        setTasks((ts) => {
+          const next = ts.map((x) => (x.id === t.id ? { ...x, gcal_event_id: id } : x));
+          if (uid) salvarCache(`${uid}:tasks`, next);
+          return next;
+        });
         await supabase.from('tasks').update({ gcal_event_id: id }).eq('id', t.id);
       }
     } catch (e) { setGoogle((g) => ({ ...g, error: (e as Error).message })); }
-  }, [google.connected]);
+  }, [google.connected, uid]);
+
+  // Quando alterações offline sobem para o Supabase, sincroniza também com o Google Agenda.
+  useEffect(() => {
+    if (!google.connected) return;
+    const onSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tasksAfetadas?: string[] }>).detail;
+      const ids = detail?.tasksAfetadas || [];
+      for (const id of ids) {
+        const t = tasksRef.current.find((x) => x.id === id);
+        if (t && (t.due_time || t.gcal_event_id)) pushToGoogle(t);
+      }
+    };
+    window.addEventListener('tempus-sincronizado', onSync);
+    return () => window.removeEventListener('tempus-sincronizado', onSync);
+  }, [google.connected, pushToGoogle]);
 
   // Tarefas criadas pelas IAs (no servidor) também vão para o Google Agenda.
   const iaSynced = useRef(new Set<string>());
   useEffect(() => {
-    if (!google.connected) return;
+    if (!google.connected || estaOffline()) return;
     for (const t of tasks) {
       if (t.source !== 'ia' || !t.due_time || t.gcal_event_id || t.done_at || iaSynced.current.has(t.id)) continue;
       iaSynced.current.add(t.id);
@@ -283,14 +386,35 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     }
   }, [tasks, google.connected, pushToGoogle]);
 
+  const setTasksComCache = useCallback((fn: (prev: Task[]) => Task[]) => {
+    setTasks((prev) => {
+      const next = fn(prev);
+      if (uid) salvarCache(`${uid}:tasks`, next);
+      return next;
+    });
+  }, [uid]);
+
   const saveSettings = useCallback(async (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
     localStorage.setItem('tempus.settings', JSON.stringify(next));
-    if (uid) await supabase.from('settings').upsert({ user_id: uid, ...next, updated_at: new Date().toISOString() });
+    if (!uid) return;
+    const payload = { user_id: uid, ...next, updated_at: new Date().toISOString() };
+    if (estaOffline()) {
+      await enfileirar({ uid, tabela: 'settings', op: 'upsert', dados: payload });
+      return;
+    }
+    try {
+      const { error } = await supabase.from('settings').upsert(payload);
+      if (error && ehErroRede(error)) await enfileirar({ uid, tabela: 'settings', op: 'upsert', dados: payload });
+    } catch (e) {
+      if (ehErroRede(e)) await enfileirar({ uid, tabela: 'settings', op: 'upsert', dados: payload });
+    }
   }, [settings, uid]);
 
   const addXp = useCallback(async (points: number, reason: string) => {
+    const now = new Date().toISOString();
+    const id = gerarUuid();
     setXpEvents((e) => {
       const antes = e.reduce((a, x) => a + x.points, 0);
       const de = levelInfo(antes).level; const para = levelInfo(antes + points).level;
@@ -299,43 +423,135 @@ export function TempusProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('tempus.nivelFesta', String(para));
         setTimeout(() => window.dispatchEvent(new CustomEvent('tempus-nivel', { detail: { de, para } })), 700);
       }
-      return [{ points, reason, created_at: new Date().toISOString() }, ...e];
+      const next = [{ points, reason, created_at: now }, ...e];
+      if (uid) salvarCache(`${uid}:xp`, next);
+      return next;
     });
-    if (uid) await supabase.from('xp_events').insert({ points, reason });
+    if (!uid) return;
+    const payload = { id, user_id: uid, points, reason, created_at: now };
+    if (estaOffline()) {
+      await enfileirar({ uid, tabela: 'xp_events', op: 'insert', rowId: id, dados: payload });
+      return;
+    }
+    try {
+      const { error } = await supabase.from('xp_events').insert(payload);
+      if (error && ehErroRede(error)) await enfileirar({ uid, tabela: 'xp_events', op: 'insert', rowId: id, dados: payload });
+    } catch (e) {
+      if (ehErroRede(e)) await enfileirar({ uid, tabela: 'xp_events', op: 'insert', rowId: id, dados: payload });
+    }
   }, [uid]);
+
+  const inserirTarefaComOffline = useCallback(async (rowParcial: Partial<Task> & { title: string }): Promise<Task> => {
+    const id = gerarUuid();
+    const now = new Date().toISOString();
+    const local: Task = {
+      id,
+      title: rowParcial.title,
+      notes: rowParcial.notes ?? null,
+      first_step: rowParcial.first_step ?? null,
+      list: rowParcial.list || 'Geral',
+      due_date: rowParcial.due_date ?? null,
+      due_time: rowParcial.due_time ?? null,
+      minutes: rowParcial.minutes ?? null,
+      essential: Boolean(rowParcial.essential),
+      planned: rowParcial.planned ?? true,
+      postponed: rowParcial.postponed ?? 0,
+      done_at: rowParcial.done_at ?? null,
+      created_at: now,
+      gcal_event_id: rowParcial.gcal_event_id ?? null,
+      source: rowParcial.source || 'app',
+      repeat: rowParcial.repeat ?? null,
+      status: rowParcial.status ?? null,
+      status_at: rowParcial.status_at ?? null,
+      subtasks: rowParcial.subtasks ?? [],
+      tags: rowParcial.tags ?? [],
+      priority: rowParcial.priority || (rowParcial.essential ? 'essencial' : 'normal'),
+      kind: rowParcial.kind || 'tarefa',
+    };
+    const dbRow: Record<string, unknown> = { id, ...rowParcial };
+    if (uid) dbRow.user_id = uid;
+
+    setTasksComCache((ts) => [...ts, local]);
+
+    if (estaOffline()) {
+      if (uid) await enfileirar({ uid, tabela: 'tasks', op: 'insert', rowId: id, dados: dbRow });
+      return local;
+    }
+    try {
+      const { data, error } = await supabase.from('tasks').insert(dbRow).select().single();
+      if (error) {
+        if (ehErroRede(error) && uid) {
+          await enfileirar({ uid, tabela: 'tasks', op: 'insert', rowId: id, dados: dbRow });
+          return local;
+        }
+        setTasksComCache((ts) => ts.filter((x) => x.id !== id));
+        throw new Error(error.message);
+      }
+      const salvo = (data as Task) || local;
+      setTasksComCache((ts) => ts.map((x) => (x.id === id ? salvo : x)));
+      return salvo;
+    } catch (e) {
+      if (ehErroRede(e) && uid) {
+        await enfileirar({ uid, tabela: 'tasks', op: 'insert', rowId: id, dados: dbRow });
+        return local;
+      }
+      setTasksComCache((ts) => ts.filter((x) => x.id !== id));
+      throw e;
+    }
+  }, [uid, setTasksComCache]);
 
   const addTask = useCallback(async (text: string, extra: Partial<Task> = {}) => {
     const p = parseTask(text);
     const row = { title: p.title, due_date: p.due_date, due_time: p.due_time, minutes: p.minutes, ...extra };
-    const { data, error } = await supabase.from('tasks').insert(row).select().single();
-    if (error) throw new Error(error.message);
-    if (data) { setTasks((ts) => [...ts, data as Task]); pushToGoogle(data as Task); }
-  }, [pushToGoogle]);
+    const salvo = await inserirTarefaComOffline(row);
+    pushToGoogle(salvo);
+  }, [inserirTarefaComOffline, pushToGoogle]);
 
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
     if (patch.priority) patch = { ...patch, essential: patch.priority === 'essencial' };
-    const old = tasks.find((t) => t.id === id);
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    const { error } = await supabase.from('tasks').update(patch).eq('id', id);
-    if (error) throw new Error(error.message);
-    if (old) pushToGoogle({ ...old, ...patch });
-  }, [tasks, pushToGoogle]);
+    const old = tasksRef.current.find((t) => t.id === id);
+    setTasksComCache((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    if (estaOffline()) {
+      if (uid) await enfileirar({ uid, tabela: 'tasks', op: 'update', rowId: id, dados: patch as Record<string, unknown> });
+      return;
+    }
+    try {
+      const { error } = await supabase.from('tasks').update(patch).eq('id', id);
+      if (error) {
+        if (ehErroRede(error) && uid) {
+          await enfileirar({ uid, tabela: 'tasks', op: 'update', rowId: id, dados: patch as Record<string, unknown> });
+          return;
+        }
+        throw new Error(error.message);
+      }
+      if (old) pushToGoogle({ ...old, ...patch });
+    } catch (e) {
+      if (ehErroRede(e) && uid) {
+        await enfileirar({ uid, tabela: 'tasks', op: 'update', rowId: id, dados: patch as Record<string, unknown> });
+        return;
+      }
+      throw e;
+    }
+  }, [uid, setTasksComCache, pushToGoogle]);
 
   const completeTask = useCallback(async (t: Task) => {
     const chata = (t.tags || []).includes('chata');
     const points = 10 + (t.postponed > 0 ? 5 : 0) + (t.minutes && t.minutes >= 30 ? 5 : 0) + (chata ? 15 : 0);
     await updateTask(t.id, { done_at: new Date().toISOString() });
     registrarTempo(t).catch(() => {});
-    const ult = tasks.filter((x) => x.done_at && x.id !== t.id).map((x) => x.done_at as string).sort().pop();
+    const ult = tasksRef.current.filter((x) => x.done_at && x.id !== t.id).map((x) => x.done_at as string).sort().pop();
     if (ult && Date.now() - new Date(ult).getTime() >= 3 * 864e5) setTimeout(() => window.dispatchEvent(new CustomEvent('tempus-toast', { detail: { text: '🌱 Que bom te ver de volta! Mais um recomeço.' } })), 3200);
-    // Tarefas que se repetem: já cria a próxima.
+    // Tarefas que se repetem: já cria a próxima (também funciona offline).
     if (t.repeat) {
       const base = t.due_date ? new Date(`${t.due_date}T12:00:00`) : new Date();
       const d = new Date(Math.max(base.getTime(), Date.now()));
       do { d.setDate(d.getDate() + (t.repeat === 'semanal' ? 7 : 1)); } while (t.repeat === 'dias_uteis' && (d.getDay() === 0 || d.getDay() === 6));
       const next = ymd(d);
-      const { data } = await supabase.from('tasks').insert({ title: t.title, notes: t.notes, first_step: t.first_step, list: t.list, due_date: next, due_time: t.due_time, minutes: t.minutes, essential: t.essential, repeat: t.repeat, source: t.source || 'app', tags: t.tags || [], priority: t.priority || 'normal', kind: t.kind || 'tarefa', subtasks: (t.subtasks || []).map((x) => ({ t: x.t, done: false })) }).select().single();
-      if (data) setTasks((ts) => [...ts, data as Task]);
+      await inserirTarefaComOffline({
+        title: t.title, notes: t.notes, first_step: t.first_step, list: t.list, due_date: next, due_time: t.due_time,
+        minutes: t.minutes, essential: t.essential, repeat: t.repeat, source: t.source || 'app', tags: t.tags || [],
+        priority: t.priority || 'normal', kind: t.kind || 'tarefa', subtasks: (t.subtasks || []).map((x) => ({ t: x.t, done: false })),
+      });
     }
     await addXp(points, chata ? 'Tesouro: tarefa chata vencida' : t.postponed > 0 ? 'Tarefa que vinha adiando' : 'Tarefa feita');
     // Bônus por entregar antes do prazo (proporcional à antecedência, com teto por dia).
@@ -349,30 +565,54 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     }
     setCelebrate((c) => c + 1);
     return points + b.pontos;
-  }, [updateTask, addXp, tasks, xpEvents]);
+  }, [updateTask, inserirTarefaComOffline, addXp, xpEvents]);
 
   const reopenTask = useCallback(async (t: Task) => { await updateTask(t.id, { done_at: null }); }, [updateTask]);
 
   const deleteTask = useCallback(async (id: string) => {
-    const old = tasks.find((t) => t.id === id);
-    setTasks((ts) => ts.filter((t) => t.id !== id));
-    await supabase.from('tasks').delete().eq('id', id);
-    if (old) pushToGoogle(old, true);
-  }, [tasks, pushToGoogle]);
+    const old = tasksRef.current.find((t) => t.id === id);
+    setTasksComCache((ts) => ts.filter((t) => t.id !== id));
+    if (estaOffline()) {
+      if (uid) await enfileirar({ uid, tabela: 'tasks', op: 'delete', rowId: id });
+      return;
+    }
+    try {
+      const { error } = await supabase.from('tasks').delete().eq('id', id);
+      if (error && ehErroRede(error) && uid) {
+        await enfileirar({ uid, tabela: 'tasks', op: 'delete', rowId: id });
+        return;
+      }
+      if (old) pushToGoogle(old, true);
+    } catch (e) {
+      if (ehErroRede(e) && uid) await enfileirar({ uid, tabela: 'tasks', op: 'delete', rowId: id });
+    }
+  }, [uid, setTasksComCache, pushToGoogle]);
 
   // Arquivar / Não farei: sai das listas e do Google Agenda, sem apagar. null devolve.
   const setStatus = useCallback(async (t: Task, status: Task['status']) => {
     const patch: Partial<Task> = { status: status || null, status_at: status ? new Date().toISOString() : null };
-    setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, ...patch } : x)));
-    await supabase.from('tasks').update(patch).eq('id', t.id);
-    if (status) {
-      if (t.gcal_event_id) {
-        await pushToGoogle(t, true);
-        setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, gcal_event_id: null } : x)));
-        await supabase.from('tasks').update({ gcal_event_id: null }).eq('id', t.id);
+    setTasksComCache((ts) => ts.map((x) => (x.id === t.id ? { ...x, ...patch } : x)));
+    if (estaOffline()) {
+      if (uid) await enfileirar({ uid, tabela: 'tasks', op: 'update', rowId: t.id, dados: patch as Record<string, unknown> });
+      return;
+    }
+    try {
+      const { error } = await supabase.from('tasks').update(patch).eq('id', t.id);
+      if (error && ehErroRede(error) && uid) {
+        await enfileirar({ uid, tabela: 'tasks', op: 'update', rowId: t.id, dados: patch as Record<string, unknown> });
+        return;
       }
-    } else pushToGoogle({ ...t, ...patch, gcal_event_id: null });
-  }, [pushToGoogle]);
+      if (status) {
+        if (t.gcal_event_id) {
+          await pushToGoogle(t, true);
+          setTasksComCache((ts) => ts.map((x) => (x.id === t.id ? { ...x, gcal_event_id: null } : x)));
+          await supabase.from('tasks').update({ gcal_event_id: null }).eq('id', t.id);
+        }
+      } else pushToGoogle({ ...t, ...patch, gcal_event_id: null });
+    } catch (e) {
+      if (ehErroRede(e) && uid) await enfileirar({ uid, tabela: 'tasks', op: 'update', rowId: t.id, dados: patch as Record<string, unknown> });
+    }
+  }, [uid, setTasksComCache, pushToGoogle]);
 
   const postpone = useCallback(async (t: Task, date: string) => {
     await updateTask(t.id, { due_date: date, postponed: (t.postponed || 0) + 1 });
@@ -380,11 +620,10 @@ export function TempusProvider({ children }: { children: ReactNode }) {
 
   const logUnplanned = useCallback(async (title: string) => {
     const now = new Date().toISOString();
-    const { data } = await supabase.from('tasks').insert({ title, planned: false, due_date: today(), done_at: now }).select().single();
-    if (data) setTasks((ts) => [...ts, data as Task]);
+    await inserirTarefaComOffline({ title, planned: false, due_date: today(), done_at: now });
     await addXp(5, 'Fiz algo fora do plano');
     setCelebrate((c) => c + 1);
-  }, [addXp]);
+  }, [inserirTarefaComOffline, addXp]);
 
   const badDay = badDayDate === today();
   const setBadDay = useCallback((on: boolean) => {

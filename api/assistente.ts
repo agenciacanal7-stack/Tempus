@@ -2,16 +2,13 @@
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
 import { createClient } from '@supabase/supabase-js';
-import { verificarUsoIA } from './_controle.js';
+import { chavesGemini, verificarUsoIA } from './_controle.js';
+import { chamarGeminiComRodizio, contextoTempo, normalizarData, normalizarHora } from './_calendario.js';
 
 export const config = { maxDuration: 60 };
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
-
-const TZ = 'America/Sao_Paulo';
-const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const agora = () => new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
 
 const ITEM_MUDA = { type: 'OBJECT', properties: { id: { type: 'STRING' }, data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio' }, hora: { type: 'STRING', description: 'HH:MM ou vazio' }, titulo: { type: 'STRING', description: 'novo título, ou vazio para manter' }, motivo: { type: 'STRING' } }, required: ['id', 'data', 'hora', 'titulo', 'motivo'] };
 const ITEM_NOVA = { type: 'OBJECT', properties: { titulo: { type: 'STRING' }, data: { type: 'STRING' }, hora: { type: 'STRING' }, duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] } }, required: ['titulo', 'data', 'hora', 'duracao_min', 'repetir'] };
@@ -56,10 +53,10 @@ const ACOES: Record<string, (e: string) => string> = {
   celebrar: () => 'O QUE EU FIZ DE BOM HOJE. Faça uma leitura ATUALIZADA do dia usando TUDO abaixo: FEITAS HOJE, COMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (contam como feitos) e TUDO QUE DEU PONTOS HOJE. Em "texto", 3 a 4 linhas curtas (separadas por \\n): 1) um resumo carinhoso do dia citando coisas REAIS pelo nome (tarefas e compromissos), 2) por que isso importa, 3) uma vitória pequena que talvez a pessoa nem tenha notado (cuidado, foco, pausa), 4) um fechamento motivador. Escreva sempre com palavras novas, nunca um texto genérico. Se de fato nada aconteceu, acolha sem culpa e valorize o descanso.',
   rotina: (e) => `ASSISTENTE DE ROTINA. ${e ? `Pedido: "${e}".` : ''} Olhe as tarefas que se repetem ou são parecidas e monte uma rotina simples (manhã, tarde ou noite) a partir do que a pessoa JÁ faz. Em "novas", os passos da rotina com hora e repetir (diario ou dias_uteis), data = hoje. Em "texto", explique em 2 frases.`,
   resumo: () => 'RESUMO DO DIA FALADO, como um podcast de 1 minuto. Será lido em voz alta: escreva em "texto" um parágrafo corrido e natural (sem listas, sem símbolos, horas por extenso como "às duas da tarde"), cerca de 120 palavras: cumprimente pelo nome, diga os compromissos, o essencial, uma sugestão de ordem e termine com algo encorajador.',
-  conversa: (e) => `CONVERSA POR VOZ. A pessoa perguntou: "${e}". Responda em "texto" de forma curta e falada (até 3 frases, sem listas nem símbolos), usando as tarefas e a agenda. Se ela pedir para criar algo com data mas sem horário, analise a grade daquele dia, escolha um horário livre específico e estime duracao_min realista para a atividade em "novas"; se pedir para mudar algo existente, ponha em "mudancas".`,
+  conversa: (e) => `CONVERSA POR VOZ. ${e ? `A pessoa perguntou: "${e}".` : 'Escute o áudio anexado com a pergunta ou pedido da pessoa.'} Responda em "texto" de forma curta e falada (até 3 frases, sem listas nem símbolos), usando as tarefas, a agenda e a tabela de referência de datas. Se ela pedir para criar algo com data mas sem horário, analise a grade daquele dia, escolha um horário livre específico e estime duracao_min realista para a atividade em "novas"; se pedir para mudar algo existente, ponha em "mudancas".`,
   revisao_perguntas: () => 'REVISÃO SEMANAL GUIADA. Crie 5 perguntas de MÚLTIPLA ESCOLHA sobre a semana da pessoa (o que funcionou, energia, o que travou, prioridade da próxima semana, um cuidado consigo), cada uma com 3 a 4 opções curtas, usando o que ela fez e adiou. Em "texto", uma frase de abertura acolhedora.',
   revisao_fim: (e) => `FIM DA REVISÃO SEMANAL. Respostas da pessoa: ${e}. Em "texto": um resumo da semana em 3 linhas curtas e 3 sugestões práticas para a próxima semana (uma por linha, começando com "•"). Em "novas", até 3 tarefas que fazem sentido criar (data na próxima semana).`,
-  editar: (e) => `DITADO QUE EDITA. Comando: "${e}". Ache a tarefa ou compromisso a que a pessoa se refere (pelo sentido, não só pela palavra exata) e coloque em "mudancas" (id, nova data/hora/título; deixe vazio o que não muda). Só tarefas com [id] podem ser mudadas. Compromissos da AGENDA (Google) não têm id: se for um deles, deixe mudancas vazio e diga com carinho que esse precisa ser mudado no Google Agenda. Em "texto", diga em 1 frase o que VAI mudar quando a pessoa aprovar (nunca diga que já mudou). Se não achar, diga isso e deixe mudancas vazio.`,
+  editar: (e) => `DITADO QUE EDITA. ${e ? `Comando: "${e}".` : 'Escute o áudio anexado com o comando de edição.'} Ache a tarefa ou compromisso a que a pessoa se refere (pelo sentido, não só pela palavra exata) e coloque em "mudancas" (id, nova data/hora/título usando a tabela de datas; deixe vazio o que não muda). Só tarefas com [id] podem ser mudadas. Compromissos da AGENDA (Google) não têm id: se for um deles, deixe mudancas vazio e diga com carinho que esse precisa ser mudado no Google Agenda. Em "texto", diga em 1 frase o que VAI mudar quando a pessoa aprovar (nunca diga que já mudou). Se não achar, diga isso e deixe mudancas vazio.`,
   encurtar: (e) => `TÍTULO CURTO. Tarefa: "${e}". Em "titulo", reescreva com até 6 palavras, começando com verbo, sem perder o sentido. Em "texto", só "Sugestão de título mais curto".`,
   ideias: (e) => `IDEIAS DE PARTIDA para a tarefa criativa: "${e}". Em "subtarefas", 4 ideias curtas e concretas para começar (não passos burocráticos). Em "texto", uma frase de incentivo.`,
   contexto: (e) => `LEMBRETE COM CONTEXTO. Tarefa: "${e}". Em "subtarefas", o que a pessoa vai precisar ter em mãos ou lembrar na hora (contato, documento, assunto a falar, perguntas), 3 a 5 itens curtos. Use as notas da tarefa e as outras tarefas se houver pistas. Em "texto", 1 frase.`,
@@ -87,8 +84,8 @@ Senão, PERGUNTE: "escolha" = "perguntar"; em "texto", 1 frase curta reagindo à
 
 export default async function handler(req: Req, res: Res) {
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST.' });
-  const gkey = process.env.GEMINI_API_KEY || '';
-  if (!gkey) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY na Vercel.' });
+  const chaves = chavesGemini();
+  if (!chaves.length) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY na Vercel.' });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
   const sk = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const db = createClient(url, sk, { auth: { persistSession: false } });
@@ -98,12 +95,22 @@ export default async function handler(req: Req, res: Res) {
   const perm = await verificarUsoIA(db, u.user, 'ia');
   if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
 
-  const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as { acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string; glossario?: string; limite?: number };
-  if (b?.acao === 'desenhar') return desenhar(gkey, String(b.entrada || '').slice(0, 1500), res);
+  const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as {
+    acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string;
+    glossario?: string; limite?: number; audio?: string; mime?: string;
+    hoje_local?: string; hora_local?: string; fuso?: string;
+  };
+  if (b?.acao === 'desenhar') return desenhar(chaves[0], String(b.entrada || '').slice(0, 1500), res);
   const acao = ACOES[String(b?.acao || '')];
   if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
+  const tempo = contextoTempo({ hojeLocal: b?.hoje_local, horaLocal: b?.hora_local, fuso: b?.fuso });
   const entrada = String(b.entrada || '').slice(0, 4000);
-  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade. Agora é ${agora()} (hoje = ${hoje()}, fuso de Brasília). Português do Brasil. Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
+  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade.
+Agora é ${tempo.agoraTexto} (hoje = ${tempo.hoje}, hora atual = ${tempo.horaAtual}, fuso ${tempo.fuso}). Português do Brasil.
+Calendário de referência (use estas datas exatas, nunca calcule de cabeça):
+${tempo.tabela14Dias}
+
+Nunca escreva indicações de voz ou de cena (como "(voz calma)", "[pausa]", "fale de forma amigável"): escreva só o que deve ser lido.
 ${TOM[b.personalidade || 'calma'] || TOM.calma}
 Não use palavras com gênero para a pessoa (nada de cansado/cansada, animado/animada): prefira formas neutras. Nunca culpe nem cobre. Nada de vermelho, urgência falsa ou listas enormes. Limite de tarefas por dia: ${Math.max(1, Math.min(20, Number(b.limite) || 5))}.
 ${b.glossario ? `Jeito de falar da pessoa (use para entender o que ela quer dizer):\n${String(b.glossario).slice(0, 2000)}\n` : ''}
@@ -114,22 +121,43 @@ Nunca diga que já aplicou ou mudou algo: você só sugere, a pessoa aprova no a
 Retrato atual (tarefas com [id]; "adiada Nx" = quantas vezes foi empurrada):
 ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
 
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
-  const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_meio_dia', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'oficina_guia', 'visualizar_sonho'].includes(String(b.acao)) ? 1 : 0.5, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
-  });
+  const temAudio = Boolean(b?.audio);
+  const parts: unknown[] = [];
+  if (temAudio) {
+    parts.push({ inline_data: { mime_type: (b.mime || 'audio/webm').split(';')[0], data: b.audio } });
+  }
+  parts.push({ text: prompt });
+
+  const criativo = ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_meio_dia', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'oficina_guia', 'visualizar_sonho'].includes(String(b.acao));
+  const usaCalendario = ['manha', 'atrasei', 'semana', 'horario', 'conversa', 'editar', 'buscar', 'rotina'].includes(String(b.acao));
+  const baseModelos = temAudio
+    ? ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest']
+    : [process.env.GEMINI_MODEL || 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  const modelos = Array.from(new Set(baseModelos));
+
   const t0 = Date.now();
-  let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
-  if (r.status === 400) r = await chamar({ thinkingConfig: { thinkingBudget: 0 } });
-  if (r.status === 400) r = await chamar({});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return res.status(502).json({ erro: `A IA não respondeu: ${j?.error?.message || r.status}` });
-  const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+  const resIA = await chamarGeminiComRodizio({
+    chaves,
+    modelos,
+    parts,
+    generationConfig: { temperature: criativo ? 1 : 0.35, responseMimeType: 'application/json', responseSchema: SCHEMA },
+    thinkingPreferido: temAudio || usaCalendario ? 'low' : 'minimal',
+    timeoutMs: 45000,
+  });
+
+  if (!resIA.ok) return res.status(resIA.status).json({ erro: resIA.erro });
+
   try {
-    const out = JSON.parse(txt);
-    for (const n of out.novas || []) if (n.repetir === 'nao') n.repetir = '';
+    const out = JSON.parse(resIA.texto);
+    for (const n of out.novas || []) {
+      if (n.repetir === 'nao') n.repetir = '';
+      if (n.data) n.data = normalizarData(n.data, tempo.hoje);
+      if (n.hora) n.hora = normalizarHora(n.hora);
+    }
+    for (const m of out.mudancas || []) {
+      if (m.data) m.data = normalizarData(m.data, tempo.hoje);
+      if (m.hora) m.hora = normalizarHora(m.hora);
+    }
     out._ms = Date.now() - t0;
     return res.status(200).json(out);
   } catch {

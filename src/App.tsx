@@ -52,6 +52,8 @@ import { todayTasks } from './store';
 import { ContagemTarefa } from './components/ContagemTarefa';
 import { AtualizacaoApp } from './components/AtualizacaoApp';
 import { RemedioFaixa } from './components/Cuidados';
+import { OfflineFaixa } from './components/OfflineFaixa';
+import { estaOffline } from './offline';
 import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes, destaque } from './alertas';
 
 const SCREENS = TELAS;
@@ -178,7 +180,7 @@ export function App() {
   const aparelhoAtual = () => (isDesktop() ? 'Mac · App' : isIOSApp() ? 'iPhone · App' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Navegador');
 
   const enviarUso = (dados: { abertura?: boolean; minutos?: number; tela?: string }) => {
-    if (!session?.access_token) return;
+    if (!session?.access_token || estaOffline()) return;
     fetch('/api/acesso', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -188,23 +190,36 @@ export function App() {
 
   const checarAcesso = async () => {
     if (!session?.access_token) return;
+    const cacheAcesso = () => {
+      try {
+        const c = JSON.parse(localStorage.getItem('tempus.acesso.cache') || 'null');
+        if (c && typeof c.aprovado === 'boolean') return c;
+      } catch { /* nada */ }
+      return { verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} };
+    };
+    if (estaOffline()) {
+      setAcesso(cacheAcesso());
+      return;
+    }
     try {
       const r = await fetch(`/api/acesso?aparelho=${encodeURIComponent(aparelhoAtual())}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!r.ok) {
-        setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} });
+        setAcesso(cacheAcesso());
         return;
       }
       const j = await r.json();
       const aprovado = Boolean(j.aprovado);
-      setAcesso({
+      const novo = {
         verificado: true,
         aprovado,
         status: String(j.status || 'sem_convite'),
         feedbackAtivo: Boolean(j.feedback_ativo),
         flags: (j.flags as Record<string, boolean>) || {},
-      });
+      };
+      setAcesso(novo);
+      try { localStorage.setItem('tempus.acesso.cache', JSON.stringify(novo)); } catch { /* nada */ }
       if (aprovado) {
         enviarUso({ abertura: true, tela: route.screen });
         if (j.aviso?.id && localStorage.getItem('tempus.aviso_visto') !== j.aviso.id) {
@@ -213,7 +228,7 @@ export function App() {
         }
       }
     } catch {
-      setAcesso({ verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} });
+      setAcesso(cacheAcesso());
     }
   };
 
@@ -349,7 +364,7 @@ export function App() {
 
       <main className="main">
         {PUXAR.includes(s) && <PuxarAtualizar key={`puxar-${s}`} />}
-        <div className="faixas-topo"><RemedioFaixa /><ContagemTarefa /></div>
+        <div className="faixas-topo"><OfflineFaixa /><RemedioFaixa /><ContagemTarefa /></div>
         <Protecao key={s} nome={s}>
         <Suspense fallback={<div className="card muted" style={{ padding: 24 }}>{tx.carregandoTela}</div>}>
         {!telaLiberada(s) ? (

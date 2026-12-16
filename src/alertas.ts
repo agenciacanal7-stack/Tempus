@@ -2,8 +2,9 @@
 // e a contagem regressiva opcional ("faltam 42:10 para...").
 // Ficam na tabela "itens" (tipo 'alerta'), sem precisar de migração no banco.
 import type { Task } from './store';
-import { useItensCompartilhado, mexerCompartilhado, type Item } from './itens';
-import { supabase } from './supabase';
+import {
+  useItensCompartilhado, mexerCompartilhado, criarItemOffline, salvarItemOffline, apagarItemOffline, type Item,
+} from './itens';
 
 export type AlertaTarefa = { task_id: string; antes: number[]; contagem: number | null };
 
@@ -40,13 +41,13 @@ export async function salvarAlerta(atual: Item<AlertaTarefa> | undefined, dados:
   const vazio = !dados.antes.length && !dados.contagem;
   if (atual && vazio) {
     mexerCompartilhado<AlertaTarefa>('alerta', (xs) => xs.filter((x) => x.id !== atual.id));
-    await supabase.from('itens').delete().eq('id', atual.id);
+    await apagarItemOffline('alerta', atual.id);
   } else if (atual) {
     mexerCompartilhado<AlertaTarefa>('alerta', (xs) => xs.map((x) => (x.id === atual.id ? { ...x, dados } : x)));
-    await supabase.from('itens').update({ dados, updated_at: new Date().toISOString() }).eq('id', atual.id);
+    await salvarItemOffline('alerta', atual.id, dados);
   } else if (!vazio) {
-    const { data } = await supabase.from('itens').insert({ tipo: 'alerta', dados }).select().single();
-    if (data) mexerCompartilhado<AlertaTarefa>('alerta', (xs) => [...xs.filter((x) => x.id !== data.id), data as Item<AlertaTarefa>]);
+    const salvo = await criarItemOffline('alerta', dados);
+    mexerCompartilhado<AlertaTarefa>('alerta', (xs) => [...xs.filter((x) => x.id !== salvo.id), salvo]);
   }
 }
 

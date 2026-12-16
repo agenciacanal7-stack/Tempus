@@ -40,15 +40,33 @@ export function useRevisao() {
 
 async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
   const d0 = today();
+  const agora = new Date();
+  const horaLocal = `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
+  const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
   const busy = [
     ...openTasks(ctx.tasks).filter((t) => t.due_date && t.due_date >= d0).map((t) => `${t.due_date} ${t.due_time ? t.due_time.slice(0, 5) : '(sem hora)'} ${t.minutes ? t.minutes + 'min' : ''} tarefa: ${t.title}${t.essential ? ' [essencial]' : ''}`),
     ...ctx.events.map((e) => `${e.date} ${e.time || '(dia todo)'}${e.end ? '-' + e.end : ''} compromisso: ${e.title}`),
   ].sort().slice(0, 150).join('\n');
   const { data } = await supabase.auth.getSession();
-  const body: Record<string, unknown> = { texto: ditado.text, agenda: busy, limite: ctx.settings.daily_limit };
+  const body: Record<string, unknown> = {
+    texto: ditado.text,
+    agenda: busy,
+    limite: ctx.settings.daily_limit,
+    hoje_local: d0,
+    hora_local: horaLocal,
+    fuso,
+  };
   const g = lerIA().glossario; if (g) body.glossario = g;
-  if (ditado.arquivo) { if (ditado.arquivo.size > 15_000_000) throw new Error('Arquivo grande demais (máx. 15 MB).'); body.arquivo = await toBase64(ditado.arquivo); body.mime = ditado.arquivo.type || 'application/octet-stream'; }
-  else if (ditado.audio && ditado.audio.size > 1000 && ditado.audio.size < 15_000_000) { body.audio = await toBase64(ditado.audio); body.mime = ditado.audio.type; }
+  const MAX_BYTES = 3_200_000;
+  if (ditado.arquivo) {
+    if (ditado.arquivo.size > MAX_BYTES) throw new Error('Arquivo grande demais (máx. 3 MB).');
+    body.arquivo = await toBase64(ditado.arquivo);
+    body.mime = ditado.arquivo.type || 'application/octet-stream';
+  } else if (ditado.audio && ditado.audio.size > 200) {
+    if (ditado.audio.size > MAX_BYTES) throw new Error('Áudio longo demais. Tente gravar em partes menores (até ~10 min).');
+    body.audio = await toBase64(ditado.audio);
+    body.mime = ditado.audio.type || 'audio/webm';
+  }
   const r = await fetch('/api/organizar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
