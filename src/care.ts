@@ -45,11 +45,12 @@ export function useCare() {
     if (pending.kind === 'agua') localStorage.setItem('tempus.agua', String(Date.now()));
     else localStorage.setItem(dayKey(), JSON.stringify([...checked, pending.kind]));
     const dia = ymd(new Date());
-    const row = pending.kind === 'agua'
-      ? { dia, tipo: 'agua' as const, ref: null, ml: Math.min(settings.agua_copo_ml || 250, 250) }
-      : pending.kind.startsWith('remedio-')
-        ? { dia, tipo: 'remedio' as const, ref: pending.kind.slice(8), ml: null }
-        : null;
+    const row: { dia: string; tipo: 'agua' | 'remedio'; ref: string | null; ml: number | null } | null =
+      pending.kind === 'agua'
+        ? { dia, tipo: 'agua', ref: null, ml: Math.min(settings.agua_copo_ml || 250, 250) }
+        : pending.kind.startsWith('remedio-')
+          ? { dia, tipo: 'remedio', ref: pending.kind.slice(8), ml: null }
+          : null;
     if (row) {
       if (estaOffline()) {
         if (uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: -Date.now(), dados: { user_id: uid, ...row, created_at: new Date().toISOString() } });
