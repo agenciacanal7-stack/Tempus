@@ -43,7 +43,7 @@ export function useCare() {
     if (!pending) return;
     if (pending.kind === 'agua') localStorage.setItem('tempus.agua', String(Date.now()));
     else localStorage.setItem(dayKey(), JSON.stringify([...checked, pending.kind]));
-    const payload = pending.kind === 'agua'
+    const payload: { dia: string; tipo: string; ref: string | null; ml: number | null } | null = pending.kind === 'agua'
       ? { dia: ymd(new Date()), tipo: 'agua', ref: null, ml: Math.min(settings.agua_copo_ml || 250, 250) }
       : pending.kind.startsWith('remedio-')
         ? { dia: ymd(new Date()), tipo: 'remedio', ref: pending.kind.slice(8), ml: null }
