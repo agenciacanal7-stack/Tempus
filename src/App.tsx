@@ -433,7 +433,7 @@ export function App() {
         <div className="overlay" onClick={() => setQuick(false)}>
           <div className="modal" role="dialog" aria-label="Despejo mental" onClick={(e) => e.stopPropagation()}>
             <h2 className="h2">O que está na sua cabeça?</h2>
-            <div className="small muted">Pode escrever do seu jeito: "ligar pro banco amanhã às 15h".</div>
+            <div className="small muted">Escreva ou fale do seu jeito — ao salvar, a IA organiza tarefas, subtarefas, datas e horários.</div>
             <Dump autoFocus={quick === 'texto'} autoMic={quick === 'voz'} onDone={() => setQuick(false)} />
           </div>
         </div>

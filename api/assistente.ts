@@ -130,9 +130,9 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
 
   const criativo = ['fim_dia', 'mural', 'gaveta', 'sonhar_maior', 'mapa_sonho', 'ansiedade', 'ansiedade_nao', 'audio_manha', 'audio_meio_dia', 'audio_noite', 'celebrar', 'agua', 'frase_agora', 'oficina_sonho', 'oficina_guia', 'visualizar_sonho'].includes(String(b.acao));
   const usaCalendario = ['manha', 'atrasei', 'semana', 'horario', 'conversa', 'editar', 'buscar', 'rotina'].includes(String(b.acao));
-  const baseModelos = temAudio
-    ? ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest']
-    : [process.env.GEMINI_MODEL || 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  const baseModelos = temAudio || usaCalendario
+    ? ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest']
+    : [process.env.GEMINI_MODEL || 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-flash-latest'];
   const modelos = Array.from(new Set(baseModelos));
 
   const t0 = Date.now();
@@ -140,9 +140,9 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
     chaves,
     modelos,
     parts,
-    generationConfig: { temperature: criativo ? 1 : 0.35, responseMimeType: 'application/json', responseSchema: SCHEMA },
-    thinkingPreferido: temAudio || usaCalendario ? 'low' : 'minimal',
-    timeoutMs: 45000,
+    generationConfig: { temperature: criativo ? 1 : 0.3, responseMimeType: 'application/json', responseSchema: SCHEMA },
+    thinkingPreferido: 'off',
+    timeoutMs: 40000,
   });
 
   if (!resIA.ok) return res.status(resIA.status).json({ erro: resIA.erro });

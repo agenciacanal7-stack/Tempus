@@ -78,11 +78,11 @@ ${agenda || '(nada marcado)'}`;
 
   const resIA = await chamarGeminiComRodizio({
     chaves,
-    modelos: ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'],
+    modelos: ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'],
     parts: [{ text: prompt }],
-    generationConfig: { temperature: 0.15, responseMimeType: 'application/json', responseSchema: schema },
-    thinkingPreferido: 'low',
-    timeoutMs: 35000,
+    generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema },
+    thinkingPreferido: 'off',
+    timeoutMs: 30000,
   });
 
   if (!resIA.ok) return { itens: null, erro: resIA.erro.slice(0, 200) };

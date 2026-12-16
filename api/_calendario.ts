@@ -148,35 +148,45 @@ export async function chamarGeminiComRodizio(params: {
   chaves: string[];
   modelos: string[];
   parts: unknown[];
+  systemInstruction?: string;
   generationConfig: Record<string, unknown>;
-  thinkingPreferido?: 'low' | 'minimal';
+  thinkingPreferido?: 'off' | 'low' | 'minimal';
   timeoutMs?: number;
 }): Promise<{ ok: true; texto: string; modelo: string } | { ok: false; status: number; erro: string }> {
-  const { chaves, modelos, parts, generationConfig, thinkingPreferido = 'minimal', timeoutMs = 45000 } = params;
+  const { chaves, modelos, parts, systemInstruction, generationConfig, thinkingPreferido = 'off', timeoutMs = 40000 } = params;
+  // thinkingBudget: 0 vem primeiro para o gemini-2.5-flash responder na primeira tentativa em ~1.5-3s (sem 400 nem 10s de pensamento oculto).
   const thinkingOpts: Record<string, unknown>[] = thinkingPreferido === 'low'
-    ? [{ thinkingConfig: { thinkingLevel: 'low' } }, { thinkingConfig: { thinkingBudget: 512 } }, {}]
-    : [{ thinkingConfig: { thinkingLevel: 'minimal' } }, { thinkingConfig: { thinkingBudget: 0 } }, { thinkingConfig: { thinkingLevel: 'low' } }, {}];
+    ? [{ thinkingConfig: { thinkingBudget: 256 } }, { thinkingConfig: { thinkingLevel: 'low' } }, {}]
+    : [{ thinkingConfig: { thinkingBudget: 0 } }, { thinkingConfig: { thinkingLevel: 'minimal' } }, {}];
 
   let ultimoErro = 'A IA não respondeu.';
   let ultimoStatus = 502;
   let bateuLimite = false;
 
   for (const model of modelos) {
+    let modeloInexistente = false;
     for (const gkey of chaves) {
       for (const extra of thinkingOpts) {
         try {
+          const payload: Record<string, unknown> = {
+            contents: [{ role: 'user', parts }],
+            generationConfig: { ...generationConfig, ...extra },
+          };
+          if (systemInstruction) {
+            payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+          }
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts }],
-              generationConfig: { ...generationConfig, ...extra },
-            }),
+            body: JSON.stringify(payload),
             signal: AbortSignal.timeout(timeoutMs),
           });
           const j = await r.json().catch(() => ({}));
           if (r.ok) {
-            const txt = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+            const txt = j?.candidates?.[0]?.content?.parts
+              ?.filter((p: { thought?: boolean; text?: string }) => !p.thought && typeof p.text === 'string')
+              .map((p: { text?: string }) => p.text || '')
+              .join('') || '';
             if (txt.trim()) return { ok: true, texto: txt, modelo: model };
             ultimoErro = 'Resposta vazia da IA.';
             break;
@@ -185,13 +195,14 @@ export async function chamarGeminiComRodizio(params: {
           ultimoErro = j?.error?.message || `HTTP ${r.status}`;
           if (r.status === 400) continue; // tenta outro thinkingConfig
           if (r.status === 429) { bateuLimite = true; break; } // troca de chave/modelo
-          if (r.status === 404 || r.status === 503 || r.status >= 500) break; // troca de modelo/chave
+          if (r.status === 404) { modeloInexistente = true; break; } // pula todas as chaves neste modelo
           break;
         } catch (e) {
           ultimoErro = e instanceof Error ? e.message : 'tempo esgotado';
           break;
         }
       }
+      if (modeloInexistente) break;
     }
   }
 
