@@ -8,7 +8,7 @@ export type TarefaBadge = {
 };
 
 export type DoseBadge = {
-  tomado: boolean;
+  tomado: unknown; // no app é Log | null; truthy = já tomado
   hora: string;
 };
 
