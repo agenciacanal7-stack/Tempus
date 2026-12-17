@@ -70,8 +70,18 @@ export function Ajustes() {
 
   const desk = isDesktop();
   const ios = isIOSApp();
-  const [aba, setAbaState] = useState<string>(abaInicial);
-  const [sub, setSub] = useState<string | null>(null);
+  const [aba, setAbaState] = useState<string>(() => (window.location.hash === '#ajustes/agenda' ? 'ia' : abaInicial()));
+  const [sub, setSub] = useState<string | null>(() => (window.location.hash === '#ajustes/agenda' ? 'agenda' : null));
+  useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash === '#ajustes/agenda') {
+        setAbaState('ia');
+        setSub('agenda');
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const setAba = (a: string) => { setAbaState(a); setSub(null); localStorage.setItem('tempus.ajustes', a); window.scrollTo(0, 0); };
   const [verDiag, setVerDiag] = useState(false);
 

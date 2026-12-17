@@ -109,7 +109,7 @@ export function useFraseFimDoDia(ativo: boolean) {
   return { frase: g.data === today() && g.frase ? g.frase : reserva, outra };
 }
 
-export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extra?: React.ReactNode }) {
+export function FimDoDia({ compacto = false, pendentes = 0, extra }: { compacto?: boolean; pendentes?: number; extra?: React.ReactNode }) {
   const { tasks } = useTempus();
   const { mascote } = useMascote();
   const { frase, outra } = useFraseFimDoDia(true);
@@ -119,11 +119,12 @@ export function FimDoDia({ compacto = false, extra }: { compacto?: boolean; extr
     <div className={`fim-dia ${compacto ? 'compacto' : ''}`}>
       <div className="fim-dia-mascote">{mascote !== 'nenhum' ? <MascoteSVG id={mascote} size={compacto ? 56 : 84} /> : <Ic e="🌙" size={44} />}</div>
       <div className="col" style={{ gap: 8 }}>
-        <div className="label">Dia concluído com sucesso</div>
+        <div className="label">{pendentes > 0 ? 'Dia encerrado' : 'Dia concluído'}</div>
         <div className="fim-dia-frase">{frase}</div>
         <Reacoes frase={frase} />
         <div className="row" style={{ gap: 8 }}>
           {feitas > 0 && <span className="chip">✓ {feitas} {feitas === 1 ? 'coisa feita' : 'coisas feitas'} hoje</span>}
+          {pendentes > 0 && <span className="chip">{pendentes} {pendentes === 1 ? 'tarefa em aberto' : 'tarefas em aberto'}</span>}
           <span className="chip">Amanhã a gente reajusta, sem culpa</span>
           <button className="btn link" disabled={girando} onClick={async () => { setGirando(true); await outra(); setGirando(false); }}>{girando ? 'Pensando' : '↻ Outra frase'}</button>
         </div>

@@ -20,7 +20,11 @@ export async function permissaoIOS(): Promise<boolean> {
     const p = await LN<{ display: string }>('checkPermissions');
     if (p.display === 'granted') return true;
     const r = await LN<{ display: string }>('requestPermissions');
-    return r.display === 'granted';
+    if (r.display === 'granted') {
+      window.dispatchEvent(new Event('tempus-permissao-ios'));
+      return true;
+    }
+    return false;
   } catch { return false; }
 }
 

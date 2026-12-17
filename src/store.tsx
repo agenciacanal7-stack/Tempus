@@ -7,6 +7,7 @@ import { today, ymd } from './dates';
 import { bonusAntes, marcarGanho, MOTIVO_ANTES } from './bonusAntes';
 import { parseTask } from './parse';
 import { listEvents, syncTask, type GEvent } from './google';
+import { GOOGLE_INICIAL, classificarErroGoogle, type GoogleState } from './agendaEstado';
 import { registrarTempo } from './estimativa';
 import {
   ehErroRede, enfileirar, estaOffline, gerarUuid, iniciarMonitorOffline,
@@ -75,6 +76,7 @@ type XpEvent = { points: number; reason: string; created_at: string };
 type Ctx = {
   session: Session | null;
   loading: boolean;
+  tasksLoaded: boolean;
   tasks: Task[];
   xp: number;
   xpEvents: XpEvent[];
@@ -94,7 +96,7 @@ type Ctx = {
   celebrate: number;
   name: string;
   setName: (n: string) => Promise<void>;
-  google: { connected: boolean; email: string | null; calendarId: string | null; error: string | null; syncedAt: number | null };
+  google: GoogleState;
   events: GEvent[];
   reloadGoogle: () => Promise<void>;
   recarregar: () => Promise<void>;
@@ -119,12 +121,13 @@ function effectiveMode(s: Settings): Mode {
 export function TempusProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tasksLoaded, setTasksLoaded] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [xpEvents, setXpEvents] = useState<XpEvent[]>([]);
   const [settings, setSettings] = useState<Settings>(loadLocalSettings);
   const [badDayDate, setBadDayDate] = useState<string | null>(() => localStorage.getItem('tempus.diaRuim'));
   const [celebrate, setCelebrate] = useState(0);
-  const [google, setGoogle] = useState<Ctx['google']>({ connected: false, email: null, calendarId: null, error: null, syncedAt: null });
+  const [google, setGoogle] = useState<GoogleState>(GOOGLE_INICIAL);
   const [events, setEvents] = useState<GEvent[]>([]);
   const [dbOk, setDbOk] = useState<boolean | null>(null);
   const [realtime, setRealtime] = useState('conectando');
@@ -198,7 +201,8 @@ export function TempusProvider({ children }: { children: ReactNode }) {
 
   // Hidrata tarefas, XP e compromissos do cache local assim que o usuário entra (instantâneo e 100% offline).
   useEffect(() => {
-    if (!uid) return;
+    if (!uid) { setTasksLoaded(false); return; }
+    setTasksLoaded(false);
     let ativo = true;
     Promise.all([
       lerCache<Task[]>(`${uid}:tasks`),
@@ -206,9 +210,10 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       lerCache<GEvent[]>(`${uid}:events`),
     ]).then(([t, x, ev]) => {
       if (!ativo) return;
-      if (t) setTasks((prev) => (prev.length ? prev : t));
+      if (t) { setTasks((prev) => (prev.length ? prev : t)); setTasksLoaded(true); }
       if (x) setXpEvents((prev) => (prev.length ? prev : x));
       if (ev) setEvents((prev) => (prev.length ? prev : ev));
+      if (estaOffline()) setTasksLoaded(true);
     });
     return () => { ativo = false; };
   }, [uid]);
@@ -218,6 +223,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     if (estaOffline()) {
       setDbOk(false);
       setRealtime('offline');
+      setTasksLoaded(true);
       return;
     }
     if (reloadInFlight.current) return reloadInFlight.current;
@@ -257,6 +263,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       } catch {
         setDbOk(false);
       } finally {
+        setTasksLoaded(true);
         reloadInFlight.current = null;
       }
     })();
@@ -305,19 +312,45 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [uid]);
 
   const reloadGoogle = useCallback(async () => {
-    if (!uid || estaOffline()) return;
+    if (!uid) {
+      setGoogle({ ...GOOGLE_INICIAL, status: 'desconectado', loading: false });
+      return;
+    }
+    if (estaOffline()) {
+      setGoogle((prev) => ({
+        ...prev,
+        status: 'erro',
+        loading: false,
+        error: 'Sem internet. Os eventos do Google não foram consultados.',
+        needsReconnect: false,
+      }));
+      return;
+    }
+    setGoogle((prev) => ({ ...prev, status: prev.connected ? prev.status : 'carregando', loading: true, error: null }));
     try {
-      const { data } = await supabase.from('google_tokens').select('email, calendar_id, refresh_token').maybeSingle();
-      if (!data?.refresh_token) { setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null }); return; }
+      const { data, error } = await supabase.from('google_tokens').select('email, calendar_id, refresh_token').maybeSingle();
+      if (error) {
+        setGoogle({ status: 'erro', connected: false, loading: false, email: null, calendarId: null, error: 'Não foi possível verificar sua conexão com o Google Agenda.', needsReconnect: false, syncedAt: null });
+        return;
+      }
+      if (!data?.refresh_token) {
+        setEvents([]);
+        salvarCache(`${uid}:events`, []);
+        setGoogle({ status: 'desconectado', connected: false, loading: false, email: null, calendarId: null, error: null, needsReconnect: false, syncedAt: null });
+        return;
+      }
       try {
         const ev = await listEvents(new Date(), 8, data.calendar_id);
         setEvents(ev);
         salvarCache(`${uid}:events`, ev);
-        setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: null, syncedAt: Date.now() });
+        setGoogle({ status: 'conectado', connected: true, loading: false, email: data.email, calendarId: data.calendar_id, error: null, needsReconnect: false, syncedAt: Date.now() });
       } catch (e) {
-        setGoogle({ connected: true, email: data.email, calendarId: data.calendar_id, error: (e as Error).message, syncedAt: null });
+        const c = classificarErroGoogle((e as Error).message);
+        setGoogle({ status: c.status, connected: true, loading: false, email: data.email, calendarId: data.calendar_id, error: c.error, needsReconnect: c.needsReconnect, syncedAt: null });
       }
-    } catch { /* sem rede: mantém eventos do cache */ }
+    } catch {
+      setGoogle((prev) => ({ ...prev, status: 'erro', loading: false, error: 'Não foi possível consultar o Google Agenda agora.', needsReconnect: false }));
+    }
   }, [uid]);
 
   useEffect(() => {
@@ -340,7 +373,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     await supabase.from('google_tokens').delete().not('user_id', 'is', null);
     setEvents([]);
     if (uid) salvarCache(`${uid}:events`, []);
-    setGoogle({ connected: false, email: null, calendarId: null, error: null, syncedAt: null });
+    setGoogle({ status: 'desconectado', connected: false, loading: false, email: null, calendarId: null, error: null, needsReconnect: false, syncedAt: null });
   }, [uid]);
 
   // Leva tarefas com horário para a agenda "Dito" no Google.
@@ -638,7 +671,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const xp = useMemo(() => xpEvents.reduce((a, e) => a + e.points, 0), [xpEvents]);
 
   const value: Ctx = {
-    session, loading, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
+    session, loading, tasksLoaded, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
     completeTask, reopenTask, deleteTask, setStatus, postpone, logUnplanned, addXp, celebrate,
     name, setName, google, events, reloadGoogle, recarregar, disconnectGoogle, dbOk, realtime,
   };
@@ -675,9 +708,8 @@ export function lateTasks(tasks: Task[]) {
 
 export function inboxTasks(tasks: Task[]) { return openTasks(tasks).filter((t) => !t.due_date); }
 
-export function doneToday(tasks: Task[]) {
-  const d = today();
-  return tasks.filter((t) => t.done_at && t.done_at.slice(0, 10) <= d && new Date(t.done_at).toDateString() === new Date().toDateString());
+export function doneToday(tasks: Task[], d: string = today()) {
+  return tasks.filter((t) => t.done_at && ymd(new Date(t.done_at)) === d);
 }
 
 export function levelInfo(xp: number) {

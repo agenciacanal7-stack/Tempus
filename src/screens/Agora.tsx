@@ -8,7 +8,7 @@ import { AguaAgora } from '../components/AguaAgora';
 import { TaskView } from '../components/TaskView';
 import { abrirAnsiedade } from '../components/Ansiedade';
 import type { Task } from '../store';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
 import { SaidaDeCasa } from './Rotinas';
 import { ContinuarDepois, useProgresso } from '../components/ContinuarDepois';
@@ -18,19 +18,32 @@ import { Ninho } from '../components/Ninho';
 import { MascoteFala, useMascote } from '../components/Mascote';
 import { HUMORES, ENERGIAS, useHumor, useEnergia, type Energia } from '../humor';
 import { useItens } from '../itens';
-import { useTempus, todayTasks, lateTasks, inboxTasks, doneToday, rank } from '../store';
+import { useTempus, todayTasks, lateTasks, inboxTasks, rank } from '../store';
 import { Help } from '../components/Help';
 import { NextEvent } from '../components/NextEvent';
 import { Travei } from '../components/Travei';
 import { Dump } from '../components/Dump';
 import { toast } from '../components/Toast';
-import { fmtDuration, greeting, shortDate, today, tomorrow } from '../dates';
+import { fmtDuration, greeting, shortDate, tomorrow } from '../dates';
+import { lerDiaEncerrado, marcarDiaEncerrado, progressoDoDia, type ProgressoDia } from '../progressoDia';
+import { useHojeLocal } from '../useHojeLocal';
 import { useFraseAgora } from '../fraseAgora';
 import { useTx } from '../i18n';
 
 export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
   const { tx } = useTx();
-  const { tasks, events, badDay, setBadDay, completeTask, reopenTask, updateTask, name, addXp } = useTempus();
+  const { tasks, tasksLoaded, events, badDay, setBadDay, completeTask, reopenTask, updateTask, name, addXp } = useTempus();
+  const hojeStr = useHojeLocal();
+  const progDia = progressoDoDia(tasks, hojeStr);
+  const diario = useItens<{ dia: string }>('diario');
+  const [encerradoLocal, setEncerradoLocal] = useState(() => lerDiaEncerrado(hojeStr));
+  useEffect(() => {
+    setEncerradoLocal(lerDiaEncerrado(hojeStr));
+    const on = () => setEncerradoLocal(lerDiaEncerrado(hojeStr));
+    window.addEventListener('tempus-dia-encerrado', on);
+    return () => window.removeEventListener('tempus-dia-encerrado', on);
+  }, [hojeStr]);
+  const diaEncerrado = encerradoLocal || diario.itens.some((x) => x.dados.dia === hojeStr);
   const [adiantar, setAdiantar] = useState(false);
   const [skip, setSkip] = useState<string[]>([]);
   const [antecipadaId, setAntecipadaId] = useState<string | null>(null);
@@ -49,10 +62,10 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
   const doDia = [...todayTasks(tasks, badDay), ...(badDay ? [] : lateTasks(tasks))];
   const caixa = badDay ? [] : inboxTasks(tasks);
-  const fimDoDia = doDia.length === 0;
-  const pool = fimDoDia && !adiantar ? [] : [...doDia, ...caixa];
+  const fimDoDia = tasksLoaded && diaEncerrado;
+  const tudoDeHojeFeito = tasksLoaded && progDia.temPlanejado && doDia.length === 0;
+  const pool = !tasksLoaded || (doDia.length === 0 && !adiantar) ? [] : [...doDia, ...caixa];
   const peso = (t: { minutes: number | null; priority?: string | null }) => (t.minutes || 30) + (t.priority === 'essencial' ? 30 : 0);
-  const hojeStr = today();
   const corteMs = Date.now() - 15 * 60 * 1000;
   const corteD = new Date(corteMs);
   const horaCorte = `${String(corteD.getHours()).padStart(2, '0')}:${String(corteD.getMinutes()).padStart(2, '0')}`;
@@ -109,7 +122,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 
       <div className="agora-faixa">
         <AudioDoDia fimDoDia={fimDoDia} />
-        <DiaEmDestaque tarefas={todayTasks(tasks, false)} feitas={doneToday(tasks).filter((t) => t.due_date === today() || !t.due_date).length} eventos={events.filter((e) => e.date === today())} irHoje={() => go('hoje')} />
+        <DiaEmDestaque carregando={!tasksLoaded} progresso={progDia} eventos={events.filter((e) => e.date === hojeStr)} irHoje={() => go('hoje')} />
       </div>
 
       <div className="agora-principal-grid">
@@ -128,7 +141,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               {now.minutes ? <span className="chip">{fmtDuration(now.minutes)}</span> : null}
               <span className="chip">+{10 + (now.postponed > 0 ? 5 : 0)} XP</span>
               {now.list && now.list !== 'Geral' ? <span className="chip">{now.list}</span> : null}
-              {now.due_date && now.due_date < today() ? <span className="chip">De outro dia</span> : null}
+              {now.due_date && now.due_date < hojeStr ? <span className="chip">De outro dia</span> : null}
               {feitaNoMural(now) && <BotaoMural taskId={now.id} className="chip chip-mural" />}
             </div>
             <SubtarefasAgora task={now} onMarcar={async (i) => {
@@ -140,7 +153,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               <button className="btn big primary principal agora-feito" onClick={async () => { if (antecipadaId === now.id) setAntecipadaId(null); const p = await completeTask(now); toast(`Feito! +${p} XP`, { label: tx.desfazer, run: () => reopenTask(now) }); }}>✓ {tx.feito}</button>
               <div className="agora-acoes-2">
                 <button className="btn big" onClick={() => setContinuar(true)}>◐ {tx.continuarDepois}</button>
-                <button className="btn big" onClick={() => { if (antecipadaId === now.id) setAntecipadaId(null); setSkip([...skip, now.id]); if (now.due_date === today()) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ {tx.agoraNao}</button>
+                <button className="btn big" onClick={() => { if (antecipadaId === now.id) setAntecipadaId(null); setSkip([...skip, now.id]); if (now.due_date === hojeStr) updateTask(now.id, { postponed: (now.postponed || 0) + 1 }); }}>↷ {tx.agoraNao}</button>
               </div>
               <div className="agora-ferramentas" role="group" aria-label="Ferramentas da tarefa">
                 <button onClick={() => go('foco', now.id)}><span aria-hidden="true">▶</span>{tx.comecarFoco}</button>
@@ -149,9 +162,23 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
               </div>
             </div>
           </>
+        ) : !tasksLoaded ? (
+          <Vazio desenho="xicara" titulo="Carregando seu dia…" texto="Buscando suas tarefas de hoje." />
+        ) : diaEncerrado ? (
+          <FimDoDia pendentes={progDia.pendentes} extra={caixa.length > 0 ? <button className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdiantar(true)}>Se quiser, adiantar algo da caixa de entrada ({caixa.length})</button> : null} />
+        ) : tudoDeHojeFeito ? (
+          <div className="col" style={{ gap: 12 }}>
+            <Vazio desenho="xicara" titulo="Tudo de hoje feito" texto="Você concluiu todas as tarefas planejadas para hoje." />
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn primary principal" onClick={() => marcarDiaEncerrado(hojeStr)}>Encerrar o dia</button>
+              {caixa.length > 0 && <button type="button" className="btn link" onClick={() => setAdiantar(true)}>Adiantar da caixa de entrada ({caixa.length})</button>}
+            </div>
+          </div>
         ) : (
-          fimDoDia ? <FimDoDia extra={caixa.length > 0 ? <button className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdiantar(true)}>Se quiser, adiantar algo da caixa de entrada ({caixa.length})</button> : null} />
-          : <Vazio desenho="xicara" titulo={tx.nadaPendente} texto={tx.nadaPendenteSub} />
+          <div className="col" style={{ gap: 12 }}>
+            <Vazio desenho="xicara" titulo={!progDia.temPlanejado ? 'Nada planejado para hoje' : tx.nadaPendente} texto={!progDia.temPlanejado ? 'Aproveite o momento. Se quiser, anote algo no + Anotar.' : tx.nadaPendenteSub} />
+            {caixa.length > 0 && <button type="button" className="btn link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdiantar(true)}>Se quiser, puxar algo da caixa de entrada ({caixa.length})</button>}
+          </div>
         )}
         </section>
 
@@ -173,7 +200,7 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
           <div className="label">{tx.proximaAgenda}</div>
           <div className="agora-proximas">
             {proximas.map((t) => {
-              const dia = t.due_date ? (t.due_date === today() ? 'Hoje' : t.due_date === tomorrow() ? 'Amanhã' : shortDate(t.due_date)) : 'Sem data';
+              const dia = t.due_date ? (t.due_date === hojeStr ? 'Hoje' : t.due_date === tomorrow() ? 'Amanhã' : shortDate(t.due_date)) : 'Sem data';
               const hora = t.due_time ? t.due_time.slice(0, 5) : '';
               return (
                 <div key={t.id} className="agora-proxima-card">
@@ -211,19 +238,23 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
 }
 
 // Faixa fixa com o dia de hoje: progresso e compromissos, sempre à vista.
-function DiaEmDestaque({ tarefas, feitas, eventos, irHoje }: { tarefas: Task[]; feitas: number; eventos: { time: string | null; title: string }[]; irHoje: () => void }) {
-  const total = tarefas.length + feitas;
-  const pct = total ? Math.round((feitas / total) * 100) : 100;
+function DiaEmDestaque({ carregando, progresso, eventos, irHoje }: { carregando: boolean; progresso: ProgressoDia; eventos: { time: string | null; title: string }[]; irHoje: () => void }) {
+  const { feitas, total, pct } = progresso;
   const hora = new Date().toTimeString().slice(0, 5);
   const ord = [...eventos].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const data = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const textoNum = carregando
+    ? 'Carregando…'
+    : total === 0
+      ? 'Nada planejado para hoje'
+      : `${feitas} de ${total} feitas`;
   return (
     <button type="button" className="dia-destaque" onClick={irHoje} aria-label="Ver o dia de hoje">
       <div className="dia-destaque-topo">
         <span className="dia-destaque-data">Hoje, {data.charAt(0).toUpperCase() + data.slice(1)}</span>
-        <span className="dia-destaque-num">{feitas} de {total} feitas</span>
+        <span className="dia-destaque-num">{textoNum}</span>
       </div>
-      <div className="dia-destaque-barra"><i style={{ width: `${pct}%` }} /></div>
+      <div className="dia-destaque-barra"><i style={{ width: `${carregando || total === 0 ? 0 : pct}%` }} /></div>
       {ord.length > 0 && (
         <div className="dia-destaque-eventos">
           {ord.slice(0, 4).map((e, i) => <span key={i} className={`dia-evento ${e.time && e.time < hora ? 'passou' : ''}`}><b>{e.time || 'Dia todo'}</b> {e.title}</span>)}

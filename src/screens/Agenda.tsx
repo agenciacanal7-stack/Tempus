@@ -8,25 +8,29 @@ import { TaskRow } from '../components/TaskRow';
 import { TaskView } from '../components/TaskView';
 import { toast } from '../components/Toast';
 import { listaVisual } from '../listas';
-import { addDays, shortDate, today, ymd } from '../dates';
+import { addDays, shortDate, ymd } from '../dates';
 import { useItens } from '../itens';
 import { type Aniversario, faltam, proximo, salvarAniversario } from '../aniversarios';
 import { useAssistente, type RespostaIA } from '../ia';
 import { trabalhar } from '../iaTrabalho';
 import { Vazio } from '../components/Vazio';
 import { remediosDoDia } from '../cuidados';
+import { estadoAgendaGoogle } from '../agendaEstado';
+import { connectGoogle } from '../google';
+import { useHojeLocal } from '../useHojeLocal';
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export function Agenda() {
-  const { tasks, events, google, updateTask, settings } = useTempus();
+  const { tasks, events, google, reloadGoogle, updateTask, settings } = useTempus();
   const open = openTasks(tasks);
   const [vista, setVistaState] = useState<string>(() => localStorage.getItem('tempus.agenda') || 'lista');
   const setVista = (v: string) => { setVistaState(v); localStorage.setItem('tempus.agenda', v); };
   const [base, setBase] = useState(() => new Date());
   const [editar, setEditar] = useState<Task | null>(null);
   const [sobre, setSobre] = useState('');
-  const d0 = today();
+  const d0 = useHojeLocal();
+  const agendaGoogle = estadoAgendaGoogle(google);
 
   const mover = async (id: string, dia: string) => {
     const t = tasks.find((x) => x.id === id);
@@ -50,7 +54,11 @@ export function Agenda() {
   // Os do Google com o mesmo nome não aparecem duas vezes.
   // Remédios de cada dia (pelos dias da semana escolhidos em Ajustes).
   const remDia = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return remediosDoDia(settings.remedios || [], new Date(y, m - 1, dd)); };
-  const evDia = (d: string) => { const n = niver(d); return [...n, ...events.filter((e) => e.date === d && !n.some((x) => e.title.includes(x.title.slice(3))))]; };
+  const evDia = (d: string) => {
+    const n = niver(d);
+    if (!agendaGoogle.eventosConsultados) return n;
+    return [...n, ...events.filter((e) => e.date === d && !n.some((x) => e.title.includes(x.title.slice(3))))];
+  };
 
   // Semana começando no domingo da data base; mês com semanas completas.
   const inicioSemana = addDays(base, -base.getDay());
@@ -63,7 +71,17 @@ export function Agenda() {
 
   return (
     <>
-      <Titulo id="agenda" extra={<>{google.connected ? 'Com os eventos do seu Google Agenda.' : 'Conecte o Google Agenda em Ajustes para ver seus eventos aqui.'} {vista !== 'lista' && 'Arraste uma tarefa para mudar o dia.'}</>} />
+      <Titulo id="agenda" extra={<>{agendaGoogle.status === 'conectado' ? 'Com os eventos do seu Google Agenda.' : 'Mostrando sua agenda salva no Dito.'} {vista !== 'lista' && 'Arraste uma tarefa para mudar o dia.'}</>} />
+      {agendaGoogle.status !== 'conectado' && (
+        <div className="row card" style={{ gap: 10, padding: '10px 14px', alignItems: 'center' }}>
+          <span className={agendaGoogle.status === 'erro' || agendaGoogle.status === 'expirado' ? 'warn grow' : 'muted grow'}>
+            {agendaGoogle.titulo}{agendaGoogle.status === 'desconectado' ? ' · seus compromissos do Dito continuam salvos aqui.' : ''}
+          </span>
+          {agendaGoogle.acao === 'ajustes' && <a className="btn link" href="#ajustes/agenda">Conectar em Ajustes</a>}
+          {agendaGoogle.acao === 'reconectar' && <button type="button" className="btn link" onClick={() => connectGoogle().catch((e) => toast(e.message))}>Reconectar</button>}
+          {agendaGoogle.acao === 'tentar' && <button type="button" className="btn link" onClick={() => reloadGoogle()}>Tentar novamente</button>}
+        </div>
+      )}
       <div className="row" style={{ gap: 8 }}>
         <div className="segmentos">{[['lista', 'Próximos dias'], ['semana', 'Semana'], ['mes', 'Mês']].map(([v, n]) => <button key={v} type="button" className={vista === v ? 'on' : ''} onClick={() => setVista(v)}>{n}</button>)}</div>
         {vista !== 'lista' && (
@@ -97,7 +115,11 @@ export function Agenda() {
                   </a>
                 ))}
                 {ts.map((t) => <TaskRow key={t.id} task={t} />)}
-                {!ts.length && !evDia(d).length && !remDia(d).length && <div className="muted small">Livre</div>}
+                {!ts.length && !evDia(d).length && !remDia(d).length && (
+                  <div className="muted small">
+                    {agendaGoogle.podeMostrarLivre ? 'Dia livre de horários' : agendaGoogle.status === 'carregando' ? 'Carregando compromissos…' : 'Sem compromissos no Dito'}
+                  </div>
+                )}
               </section>
             );
           })}

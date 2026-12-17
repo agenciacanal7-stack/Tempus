@@ -29,8 +29,9 @@ import { Tour } from './components/Tour';
 import { CheckIn } from './components/CheckIn';
 import { AcessoRestrito } from './components/AcessoRestrito';
 import { CaixaFeedback } from './components/CaixaFeedback';
-import { atualizarBadge } from './badge';
+import { atualizarBadge, calcularBadge } from './badge';
 import { useCuidados } from './cuidados';
+import { useHojeLocal } from './useHojeLocal';
 
 const Hoje = lazy(() => import('./screens/Hoje').then((m) => ({ default: m.Hoje })));
 const Tarefas = lazy(() => import('./screens/Tarefas').then((m) => ({ default: m.Tarefas })));
@@ -71,16 +72,28 @@ export function App() {
   const { doses } = useCuidados();
   // App de Mac: leva o som e o destaque escolhidos em Ajustes.
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
+  const hojeLocal = useHojeLocal();
   // Atualiza o contador no ícone do app (Mac Dock, iPhone e Web/PWA).
   useEffect(() => {
-    if (!session) { atualizarBadge(0); return; }
-    const modo = lerPrefs(settings?.prefs).notif.badge_icone || 'atividades';
-    if (modo === 'nao') { atualizarBadge(0); return; }
-    if (modo === 'atividades') { atualizarBadge(todayTasks(tasks, badDay).length); return; }
-    const d = new Date();
-    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    atualizarBadge(doses.filter((x) => !x.tomado && x.hora <= hm).length);
-  }, [session, tasks, badDay, doses, settings?.prefs]);
+    const sync = (forcar = false) => {
+      if (!session) { atualizarBadge(0, forcar); return; }
+      const modo = lerPrefs(settings?.prefs).notif.badge_icone;
+      atualizarBadge(calcularBadge(modo, tasks, doses, badDay), forcar);
+    };
+    sync();
+    const id = setInterval(() => sync(false), 60000);
+    const onVis = () => { if (!document.hidden) sync(true); };
+    const onPerm = () => sync(true);
+    window.addEventListener('focus', onPerm);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('tempus-permissao-ios', onPerm);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onPerm);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('tempus-permissao-ios', onPerm);
+    };
+  }, [session, tasks, badDay, doses, settings?.prefs, hojeLocal]);
   // App de iPhone: o próprio aparelho agenda os lembretes, para chegarem com o app fechado.
   useEffect(() => { if (isIOSApp()) permissaoIOS(); }, []);
   const alertas = useAlertas();

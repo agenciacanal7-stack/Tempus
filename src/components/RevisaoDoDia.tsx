@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useTempus, doneToday, openTasks } from '../store';
 import { useItens } from '../itens';
 import { today, tomorrow } from '../dates';
+import { marcarDiaEncerrado } from '../progressoDia';
 import { toast } from './Toast';
 
 type Diario = { dia: string; como: string; primeira?: string };
@@ -23,6 +24,7 @@ export function RevisaoDoDia() {
   const amanha = openTasks(tasks).filter((t) => !t.due_date || t.due_date <= tomorrow()).slice(0, 6);
   const fechar = async (primeira?: string) => {
     await diario.criar({ dia: today(), como, primeira });
+    marcarDiaEncerrado(today());
     if (primeira) { const t = tasks.find((x) => x.id === primeira); if (t) await updateTask(t.id, { due_date: tomorrow(), due_time: t.due_time || '09:00' }); }
     await addXp(5, 'Revisão do dia');
     setAberta(false);

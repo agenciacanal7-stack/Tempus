@@ -8,7 +8,6 @@ import { Avisos } from '../components/Avisos';
 import { ListaArrastavel } from '../components/ListaArrastavel';
 import { useOrdem } from '../ordem';
 import { Help } from '../components/Help';
-import { TaskRow } from '../components/TaskRow';
 import { CuidadosHoje } from '../components/Cuidados';
 import { AjudaDoDia } from '../components/AjudaDoDia';
 import { Surpresas } from '../components/Surpresas';
@@ -19,7 +18,12 @@ import { useLeitura } from '../leitura';
 import { useMare } from '../humor';
 import { Caminho } from '../components/Caminho';
 import { RevisaoDoDia } from '../components/RevisaoDoDia';
-import { longDate, today, tomorrow } from '../dates';
+import { longDate, tomorrow } from '../dates';
+import { lerDiaEncerrado, marcarDiaEncerrado, progressoDoDia } from '../progressoDia';
+import { useHojeLocal } from '../useHojeLocal';
+import { estadoAgendaGoogle } from '../agendaEstado';
+import { connectGoogle } from '../google';
+import { useItens } from '../itens';
 
 // Linha do tempo do dia: o que já passou fica clarinho e uma linha marca o "agora".
 function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: string; google: boolean; mural?: boolean }[] }) {
@@ -46,7 +50,18 @@ function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: str
 }
 
 export function Hoje() {
-  const { tasks, settings, badDay, postpone, events, google, updateTask } = useTempus();
+  const { tasks, tasksLoaded, settings, badDay, postpone, events, google, reloadGoogle, updateTask } = useTempus();
+  const hojeStr = useHojeLocal();
+  const progDia = progressoDoDia(tasks, hojeStr);
+  const diario = useItens<{ dia: string }>('diario');
+  const [encerradoLocal, setEncerradoLocal] = useState(() => lerDiaEncerrado(hojeStr));
+  useEffect(() => {
+    setEncerradoLocal(lerDiaEncerrado(hojeStr));
+    const on = () => setEncerradoLocal(lerDiaEncerrado(hojeStr));
+    window.addEventListener('tempus-dia-encerrado', on);
+    return () => window.removeEventListener('tempus-dia-encerrado', on);
+  }, [hojeStr]);
+  const diaEncerrado = encerradoLocal || diario.itens.some((x) => x.dados.dia === hojeStr);
   const { leitura } = useLeitura();
   const conta = leitura.contagem;
   const { mare, limite: limiteMare } = useMare();
@@ -58,13 +73,15 @@ export function Hoje() {
   const proximo = ordenadas[0];
   const resto = ordenadas.slice(1);
   const late = lateTasks(tasks);
-  const done = doneToday(tasks);
+  const done = doneToday(tasks, hojeStr);
   const limit = limiteMare(settings.daily_limit);
   const total = list.length + done.filter((t) => t.planned).length;
-  const timed = [
-    ...openTasks(tasks).filter((t) => t.due_date === today() && t.due_time).map((t) => ({ id: t.id, title: t.title, time: (t.due_time as string).slice(0, 5), google: false, mural: feitaNoMural(t) })),
-    ...events.filter((e) => e.date === today()).map((e) => ({ id: e.id, title: e.title, time: e.time || 'Dia todo', google: true })),
-  ].sort((a, b) => a.time.localeCompare(b.time));
+  const agendaGoogle = estadoAgendaGoogle(google);
+  const localTimed = openTasks(tasks)
+    .filter((t) => t.due_date === hojeStr && (t.due_time || t.kind === 'compromisso'))
+    .map((t) => ({ id: t.id, title: t.title, time: t.due_time ? t.due_time.slice(0, 5) : 'Dia todo', google: false, mural: feitaNoMural(t) }));
+  const googleTimed = agendaGoogle.eventosConsultados ? events.filter((e) => e.date === hojeStr).map((e) => ({ id: e.id, title: e.title, time: e.time || 'Dia todo', google: true })) : [];
+  const timed = [...localTimed, ...googleTimed].sort((a, b) => a.time.localeCompare(b.time));
 
   const moveExtra = async () => {
     const extra = list.filter((t) => !t.essential).slice(Math.max(0, limit - (total - list.length)));
@@ -79,7 +96,7 @@ export function Hoje() {
         {late.length > 0 && !badDay ? (
           <div className="row revisar">
             <span className="grow" style={{ minWidth: 220 }}><Ic e="🗂️" /> <strong>Para revisar:</strong> {late.length === 1 ? 'uma tarefa de outro dia.' : 'algumas tarefas de outros dias.'} Quer trazer para hoje ou deixar para amanhã?</span>
-            <button className="btn" style={{ background: 'var(--card)' }} onClick={async () => { for (const t of late) await postpone(t, today()); toast('Trouxe para hoje'); }}>Hoje</button>
+            <button className="btn" style={{ background: 'var(--card)' }} onClick={async () => { for (const t of late) await postpone(t, hojeStr); toast('Trouxe para hoje'); }}>Hoje</button>
             <button className="btn" style={{ background: 'var(--card)' }} onClick={async () => { for (const t of late) await postpone(t, tomorrow()); toast('Remarcado para amanhã'); }}>Amanhã</button>
           </div>
         ) : null}
@@ -96,8 +113,19 @@ export function Hoje() {
 
       <div className="hoje-blocos">
         <div className="col" style={{ gap: 20, minWidth: 0 }}>
-          {list.length === 0 && guardadasMare === 0 && (
-            <section className="card col" aria-label="Dia concluído"><FimDoDia /></section>
+          {!tasksLoaded ? (
+            <section className="card col" aria-label="Carregando dia"><Vazio desenho="xicara" titulo="Carregando seu dia…" texto="Buscando suas tarefas de hoje." /></section>
+          ) : list.length === 0 && guardadasMare === 0 && (
+            diaEncerrado ? (
+              <section className="card col" aria-label="Dia concluído"><FimDoDia pendentes={progDia.pendentes} /></section>
+            ) : progDia.temPlanejado ? (
+              <section className="card col" aria-label="Tudo de hoje feito">
+                <Vazio desenho="xicara" titulo="Tudo de hoje feito" texto="Você concluiu todas as tarefas planejadas para hoje." />
+                <button type="button" className="btn primary principal" style={{ alignSelf: 'flex-start' }} onClick={() => marcarDiaEncerrado(hojeStr)}>Encerrar o dia</button>
+              </section>
+            ) : (
+              <section className="card col" aria-label="Nada planejado"><Vazio desenho="xicara" titulo="Nada planejado para hoje" texto="Se lembrar de algo, toque em + Anotar." /></section>
+            )
           )}
           {proximo && (
             <section className="card col hoje-proximo" aria-label="Próxima tarefa">
@@ -113,24 +141,64 @@ export function Hoje() {
             </div>
             {guardadasMare > 0 && <div className="small muted"><Ic e="🌊" /> Maré vazia: {guardadasMare === 1 ? 'uma tarefa está esperando' : 'algumas tarefas estão esperando'} a maré subir.</div>}
             {conta && <div className="bar"><div style={{ width: `${Math.min(100, (total / limit) * 100)}%`, background: 'var(--primary)' }} /></div>}
-            <ListaArrastavel chave="hoje-lista" chaveOrdem="hoje" tarefas={resto} ordenada antes={proximo ? [proximo.id] : []} entrar={async (t) => { if (t.due_date !== today()) await updateTask(t.id, { due_date: today() }); }} vazio={<Vazio desenho="xicara" titulo={proximo ? 'Só essa por agora.' : 'Nada para hoje.'} texto={proximo ? 'Uma de cada vez já está ótimo. Arraste pela alça ⠿ para mudar a ordem.' : 'Aproveite. Se lembrar de algo, toque em + Anotar.'} />} />
+            <ListaArrastavel chave="hoje-lista" chaveOrdem="hoje" tarefas={resto} ordenada antes={proximo ? [proximo.id] : []} entrar={async (t) => { if (t.due_date !== hojeStr) await updateTask(t.id, { due_date: hojeStr }); }} vazio={<Vazio desenho="xicara" titulo={proximo ? 'Só essa por agora.' : 'Nada para hoje.'} texto={proximo ? 'Uma de cada vez já está ótimo. Arraste pela alça ⠿ para mudar a ordem.' : 'Aproveite. Se lembrar de algo, toque em + Anotar.'} />} />
           </section>}
-          <Caminho feitas={done.length} total={done.length + list.length} />
+          {tasksLoaded && <Caminho feitas={progDia.feitas} total={progDia.total} />}
         </div>
 
         <div className="col" style={{ gap: 20, minWidth: 0 }}>
         <CuidadosHoje />
         <section className="card col" aria-label="Agenda de hoje">
           <h2 className="h2"><Ic e="📅" /> Agenda</h2>
-          <div className="small">{google.connected ? (google.error ? <span className="warn">Google Agenda com problema. Veja em Ajustes.</span> : <span className="ok">● Google Agenda conectado</span>) : <span className="muted">Conecte o Google Agenda em Ajustes.</span>}</div>
-          {timed.length ? <LinhaDoTempo itens={timed} /> : <Vazio desenho="sol" titulo="Dia livre de horários." />}
+          <div className="row small" style={{ gap: 8, alignItems: 'center' }}>
+            {agendaGoogle.status === 'carregando' && <span className="muted">{agendaGoogle.titulo}</span>}
+            {agendaGoogle.status === 'desconectado' && (
+              <>
+                <span className="muted">{agendaGoogle.titulo}</span>
+                <a className="btn link" href="#ajustes/agenda">Conectar em Ajustes</a>
+              </>
+            )}
+            {agendaGoogle.status === 'expirado' && (
+              <>
+                <span className="warn">{agendaGoogle.titulo}</span>
+                <button type="button" className="btn link" onClick={() => connectGoogle().catch((e) => toast(e.message))}>Reconectar</button>
+              </>
+            )}
+            {agendaGoogle.status === 'erro' && (
+              <>
+                <span className="warn">{agendaGoogle.titulo}</span>
+                <button type="button" className="btn link" onClick={() => reloadGoogle()}>Tentar novamente</button>
+              </>
+            )}
+            {agendaGoogle.status === 'conectado' && <span className="ok">● {agendaGoogle.titulo}</span>}
+          </div>
+          {timed.length > 0 ? (
+            <>
+              <LinhaDoTempo itens={timed} />
+              {!agendaGoogle.eventosConsultados && agendaGoogle.status !== 'carregando' && (
+                <div className="small muted">Mostrando sua agenda salva no Dito. Os eventos do Google Agenda não foram consultados.</div>
+              )}
+            </>
+          ) : agendaGoogle.podeMostrarLivre ? (
+            <Vazio desenho="sol" titulo="Dia livre de horários." />
+          ) : agendaGoogle.status === 'carregando' ? (
+            <div className="small muted">Carregando compromissos…</div>
+          ) : (
+            <div className="small muted">Sem compromissos salvos no Dito para hoje. Os eventos do Google Agenda não foram consultados.</div>
+          )}
         </section>
         </div>
       </div>
 
       <section className="card row" aria-label="Feito hoje">
         <h2 className="h2" style={{ marginRight: 6 }}>Feito hoje</h2>
-        {done.length ? <div className="mural">{done.map((t, i) => <span key={t.id} style={{ background: ['#E4EEE6', '#E3ECF4', '#F4EBDD', '#EDE6F3', '#F3E5E1'][i % 5], color: '#2C3430' }}>✓ {t.title}</span>)}</div> : <span className="muted">Ainda nada. Tudo bem, o dia ainda está acontecendo.</span>}
+        {!tasksLoaded ? (
+          <span className="muted">Carregando…</span>
+        ) : done.length ? (
+          <div className="mural">{done.map((t, i) => <span key={t.id} style={{ background: ['#E4EEE6', '#E3ECF4', '#F4EBDD', '#EDE6F3', '#F3E5E1'][i % 5], color: '#2C3430' }}>✓ {t.title}</span>)}</div>
+        ) : (
+          <span className="muted">Ainda nada. Tudo bem, o dia ainda está acontecendo.</span>
+        )}
       </section>
     </>
   );
