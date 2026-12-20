@@ -6,9 +6,13 @@ import { chavesGemini, criarClienteServico, verificarAcessoConta, verificarEstad
 import { avaliarConformidadePrivacidade, registrarMetricaIA } from './_provedor_ia.js';
 import { chamarGeminiComRodizio, contextoTempo, normalizarData, normalizarHora } from './_calendario.js';
 
-export const config = { maxDuration: 60 };
+import { processarOrganizar } from './_organizar.js';
 
-type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
+// Uma única função Vercel para as duas rotas públicas. Mantém o limite
+// original do ditado (120 s); o timeout interno do assistente não muda.
+export const config = { maxDuration: 120 };
+
+type Req = { method?: string; url?: string; query?: Record<string, string | string[] | undefined>; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Res = { setHeader?: (k: string, v: string) => void; status: (n: number) => { json: (b: unknown) => void } };
 
 export type DepsAssistente = {
@@ -219,8 +223,32 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
   }
 }
 
+// O rewrite mantém /api/organizar para todos os clientes existentes.
+// O parâmetro de roteamento não altera os controles de autorização,
+// privacidade, cotas ou payload próprios de cada operação.
+export async function processarRotaAssistente(req: Req, res: Res, deps?: DepsAssistente) {
+  const url = new URL(req.url || '/', 'https://dito.invalid');
+  const marcadores = url.searchParams.getAll('rota');
+  const rota = req.query?.rota;
+  // Aceita a representação de URL reescrita ou a rota original, sem
+  // escolher silenciosamente uma operação se o marcador for ambíguo.
+  if (Array.isArray(rota) || marcadores.length > 1 ||
+      (rota !== undefined && marcadores.length === 1 && rota !== marcadores[0]) ||
+      (rota !== undefined && rota !== 'organizar') ||
+      (marcadores.length === 1 && marcadores[0] !== 'organizar')) {
+    res.setHeader?.('Cache-Control', 'no-store');
+    res.setHeader?.('Pragma', 'no-cache');
+    res.setHeader?.('X-Content-Type-Options', 'nosniff');
+    return res.status(400).json({ erro: 'Rota inválida ou ambígua.' });
+  }
+  if (url.pathname === '/api/organizar' || rota === 'organizar' || marcadores[0] === 'organizar') {
+    return processarOrganizar(req, res, deps);
+  }
+  return processarAssistente(req, res, deps);
+}
+
 export default async function handler(req: Req, res: Res) {
-  return processarAssistente(req, res);
+  return processarRotaAssistente(req, res);
 }
 
 

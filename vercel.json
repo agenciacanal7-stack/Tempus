@@ -123,6 +123,10 @@
       "destination": "/api/ia?modo=api"
     },
     {
+      "source": "/api/organizar",
+      "destination": "/api/assistente?rota=organizar"
+    },
+    {
       "source": "/admin",
       "destination": "/index.html"
     }
