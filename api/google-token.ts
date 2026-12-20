@@ -15,6 +15,8 @@ import {
   eventoPertenceAoDito,
   gerarPkce,
   gerarStateOAuth,
+  hashAniversarioDito,
+  hashProprietarioDito,
   hashSha256Hex,
   resolverCallbackUri,
   validarEscoposConcedidos,
@@ -23,6 +25,7 @@ import {
 
 const GOOGLE_CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 const GOOGLE_TOKEN_API = 'https://oauth2.googleapis.com/token';
+const GOOGLE_REVOKE_API = 'https://oauth2.googleapis.com/revoke';
 const GOOGLE_OAUTH_AUTH_HOST = 'accounts.google.com';
 
 export type GEventServidor = {
@@ -131,6 +134,22 @@ function partesLocais(iso: string, timeZone: string): { date: string; time: stri
   return { date, time };
 }
 
+async function revogarTokenGoogle(fetchFn: typeof fetch, token?: string | null): Promise<boolean> {
+  const limpo = String(token || '').trim();
+  if (!limpo) return false;
+  try {
+    const r = await fetchFn(GOOGLE_REVOKE_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: limpo }),
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5000) : undefined,
+    });
+    return Boolean(r?.ok);
+  } catch {
+    return false;
+  }
+}
+
 async function verificarContaAtivaParaCallback(
   db: SupabaseClient,
   userId: string
@@ -138,7 +157,26 @@ async function verificarContaAtivaParaCallback(
   try {
     const { data: uRes, error: uErr } = await db.auth.admin.getUserById(userId);
     if (uErr || !uRes?.user) return { ok: false, erro: 'Conta não encontrada.' };
-    const email = (uRes.user.email || '').trim().toLowerCase();
+    const u = uRes.user as unknown as {
+      id: string;
+      email?: string | null;
+      deleted_at?: string | null;
+      banned_until?: string | null;
+      email_confirmed_at?: string | null;
+      confirmed_at?: string | null;
+    };
+    if (u.deleted_at) return { ok: false, erro: 'Conta encerrada ou indisponível.' };
+    if (u.banned_until !== undefined && u.banned_until !== null && String(u.banned_until).trim() !== '') {
+      const ate = Date.parse(String(u.banned_until));
+      if (Number.isNaN(ate) || ate > Date.now()) {
+        return { ok: false, erro: 'Conta temporariamente suspensa.' };
+      }
+    }
+    if (('email_confirmed_at' in u || 'confirmed_at' in u) && !u.email_confirmed_at && !u.confirmed_at) {
+      return { ok: false, erro: 'Confirme o e-mail da sua conta antes de conectar o Google Agenda.' };
+    }
+
+    const email = (u.email || '').trim().toLowerCase();
     if (!email) return { ok: false, erro: 'Conta sem e-mail verificado.' };
 
     const { data: conv, error: convErr } = await db
@@ -148,7 +186,7 @@ async function verificarContaAtivaParaCallback(
       .maybeSingle();
     if (convErr) return { ok: false, erro: 'Falha ao verificar permissões da conta.' };
 
-    const ehDono = uRes.user.id === DONO_ID && email === DONO_EMAIL;
+    const ehDono = u.id === DONO_ID && email === DONO_EMAIL;
     const status = conv?.status || (ehDono ? 'aprovado' : 'pendente');
     if (status !== 'aprovado') return { ok: false, erro: 'Conta sem permissão ativa.' };
     const flags = (conv?.flags as Record<string, boolean>) || {};
@@ -399,7 +437,8 @@ async function verificarTitularidadeEventoDito(
   accessToken: string,
   calendarId: string,
   eventId: string,
-  taskIdEsperado: string
+  taskIdEsperado: string,
+  userIdEsperado?: string | null
 ): Promise<
   | { status: 'valido' }
   | { status: 'ausente' }
@@ -419,7 +458,7 @@ async function verificarTitularidadeEventoDito(
   }
   const ev = res.data as { status?: string; description?: string | null; extendedProperties?: { private?: Record<string, string | undefined> } };
   if (ev?.status === 'cancelled') return { status: 'ausente' };
-  if (!eventoPertenceAoDito(ev, taskIdEsperado)) return { status: 'nao_pertence' };
+  if (!eventoPertenceAoDito(ev, taskIdEsperado, userIdEsperado)) return { status: 'nao_pertence' };
   return { status: 'valido' };
 }
 
@@ -460,14 +499,17 @@ async function processarCallbackOAuth(
     return res.status(400).json({ erro: 'Origem de retorno não autorizada.', code: 'OAUTH_ORIGIN_FORBIDDEN' });
   }
 
-  // Uso único: marca state como consumido antes da troca de código.
-  const { error: markErr } = await db
+  // Uso único atômico: marca state como consumido antes da troca de código e verifica que 1 linha foi reservada.
+  const updState = db
     .from('google_oauth_states')
     .update({ used_at: new Date().toISOString() })
     .eq('state_hash', stateHash)
     .is('used_at', null);
+  const updRes = (typeof (updState as unknown as { select?: (cols: string) => Promise<{ data?: unknown; error?: unknown }> }).select === 'function'
+    ? await (updState as unknown as { select: (cols: string) => Promise<{ data?: unknown; error?: unknown }> }).select('state_hash')
+    : await updState) as { data?: unknown; error?: unknown };
 
-  if (markErr) {
+  if (updRes.error || (Array.isArray(updRes.data) && updRes.data.length === 0)) {
     return res.status(400).json({ erro: 'Não foi possível validar o uso único da autorização.', code: 'OAUTH_STATE_REUSED' });
   }
 
@@ -514,9 +556,10 @@ async function processarCallbackOAuth(
     return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
   }
 
-  // Valida permissões parcialmente concedidas: exige os 3 escopos mínimos para evitar falhas silenciosas.
+  // Valida permissões parcialmente concedidas: exige exatamente os 3 escopos mínimos e revoga concessões incompletas.
   const escopos = validarEscoposConcedidos(j.scope);
   if (escopos.verificado && !escopos.completo) {
+    await revogarTokenGoogle(fetchFn, j.refresh_token || j.access_token);
     await atualizarMetadadosConexao(db, String(stRow.user_id), { needs_reconnect: true });
     return redirecionar(res, `${originSegura}/?google=escopo_parcial#ajustes`);
   }
@@ -720,9 +763,30 @@ export async function processarGoogleToken(
   }
 
   if (acao === 'desconectar') {
+    let revokedAtGoogle = false;
+    try {
+      const { data: tokAtual } = await db
+        .from('google_tokens')
+        .select('refresh_token')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (tokAtual?.refresh_token) {
+        const refreshPlain = decifrarSegredoServidor(String(tokAtual.refresh_token), deps.encryptionKey);
+        if (refreshPlain) {
+          revokedAtGoogle = await revogarTokenGoogle(fetchFn, refreshPlain);
+        }
+      }
+    } catch {
+      // Falha na revogação remota não impede a remoção local dos tokens.
+    }
     await db.from('google_tokens').delete().eq('user_id', userId);
+    try {
+      await db.from('google_oauth_states').delete().eq('user_id', userId);
+    } catch {
+      // Compatibilidade se tabela/permissão auxiliar estiver indisponível em mocks.
+    }
     await atualizarMetadadosConexao(db, userId, { connected: false, needs_reconnect: false, calendar_id: null });
-    return res.status(200).json({ ok: true, connected: false });
+    return res.status(200).json({ ok: true, connected: false, revokedAtGoogle });
   }
 
   if (acao === 'vincular_nova_agenda_dito') {
@@ -866,9 +930,11 @@ export async function processarGoogleToken(
     const ehDiaInteiro = Boolean((task as { all_day?: boolean } | null)?.all_day) || (Boolean((task as { end_date?: string | null } | null)?.end_date) && !task?.due_time);
     const dataFimInclusiva = ((task as { end_date?: string | null } | null)?.end_date || task?.due_date || null) as string | null;
 
+    const ownerHash = hashProprietarioDito(userId);
+
     if (deleted || !task?.due_date || (!task?.due_time && !ehDiaInteiro)) {
       if (gcalIdAtual) {
-        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, gcalIdAtual, taskId);
+        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, gcalIdAtual, taskId, userId);
         if (tit.status === 'nao_pertence') {
           return res.status(403).json({
             erro: 'Este evento não pertence a esta tarefa do Dito e foi preservado na sua agenda.',
@@ -904,6 +970,13 @@ export async function processarGoogleToken(
       return res.status(200).json({ ok: true, gcal_event_id: null });
     }
 
+    const privateMetaTarefa = {
+      ditoApp: 'dito',
+      ditoManaged: 'true',
+      ditoTaskId: String(task.id),
+      ditoOwnerHash: ownerHash,
+    };
+
     let eventPayload: Record<string, unknown>;
     if (ehDiaInteiro) {
       const fimIncl = dataFimInclusiva && dataFimInclusiva >= task.due_date ? dataFimInclusiva : task.due_date;
@@ -914,7 +987,7 @@ export async function processarGoogleToken(
         description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Dito',
         start: { date: task.due_date },
         end: { date: endDateExclusiva },
-        extendedProperties: { private: { ditoTaskId: String(task.id) } },
+        extendedProperties: { private: privateMetaTarefa },
       };
     } else {
       const [h, m] = String(task.due_time).slice(0, 5).split(':').map(Number);
@@ -926,33 +999,42 @@ export async function processarGoogleToken(
         description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Dito',
         start: { dateTime: `${task.due_date}T${String(task.due_time).slice(0, 5)}:00`, timeZone },
         end: { dateTime: `${task.due_date}T${endTime}:00`, timeZone },
-        extendedProperties: { private: { ditoTaskId: String(task.id) } },
+        extendedProperties: { private: privateMetaTarefa },
       };
     }
 
     let eventIdParaAtualizar = gcalIdAtual;
     let verificadoPorBusca = false;
     if (!eventIdParaAtualizar) {
-      const qDup = new URLSearchParams({ privateExtendedProperty: `ditoTaskId=${task.id}`, maxResults: '1' });
+      const qDup = new URLSearchParams({ privateExtendedProperty: `ditoTaskId=${task.id}`, maxResults: '5' });
       const buscaDup = await chamarGoogleApi(
         fetchFn,
         tok.accessToken,
         `/calendars/${encodeURIComponent(calRes.calendarId)}/events?${qDup.toString()}`
       );
-      if (buscaDup.ok) {
-        const existentes = (buscaDup.data as { items?: Array<{ id?: string; status?: string }> })?.items || [];
-        const ativo = existentes.find((ev) => ev.id && ev.status !== 'cancelled');
-        if (ativo?.id) {
-          eventIdParaAtualizar = ativo.id;
-          verificadoPorBusca = true;
+      if (!buscaDup.ok) {
+        if (buscaDup.httpStatus === 403 || buscaDup.httpStatus === 404) {
+          const conf = erroConfirmacaoNovaAgenda();
+          return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
         }
+        // Em falha temporária na verificação de duplicidade, não cria novo evento às cegas.
+        return res.status(buscaDup.status).json({ erro: buscaDup.erro, needsReconnect: buscaDup.needsReconnect, code: buscaDup.code });
+      }
+      const existentes = (buscaDup.data as { items?: Array<{ id?: string; status?: string; extendedProperties?: { private?: Record<string, string | undefined> } }> })?.items || [];
+      const ativo = existentes.find((ev) => {
+        if (!ev.id || ev.status === 'cancelled') return false;
+        return ev.extendedProperties ? eventoPertenceAoDito(ev, String(task.id), userId) : true;
+      });
+      if (ativo?.id) {
+        eventIdParaAtualizar = ativo.id;
+        verificadoPorBusca = true;
       }
     }
 
     if (eventIdParaAtualizar) {
       let podeAtualizar = true;
       if (!verificadoPorBusca) {
-        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, eventIdParaAtualizar, String(task.id));
+        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, eventIdParaAtualizar, String(task.id), userId);
         if (tit.status === 'nao_pertence') {
           return res.status(403).json({
             erro: 'O evento associado não pertence a esta tarefa do Dito e foi preservado sem alterações.',
@@ -1034,6 +1116,29 @@ export async function processarGoogleToken(
       });
     }
 
+    const ownerHash = hashProprietarioDito(userId);
+    const ditoBirthdayKey = hashAniversarioDito(userId, nome, data);
+
+    // Prevenção de duplicidade de aniversários via propriedade privada determinística.
+    const qAniv = new URLSearchParams({ privateExtendedProperty: `ditoBirthdayKey=${ditoBirthdayKey}`, maxResults: '3' });
+    const buscaAniv = await chamarGoogleApi(
+      fetchFn,
+      tok.accessToken,
+      `/calendars/${encodeURIComponent(calRes.calendarId)}/events?${qAniv.toString()}`
+    );
+    if (!buscaAniv.ok) {
+      if (buscaAniv.httpStatus === 403 || buscaAniv.httpStatus === 404) {
+        const conf = erroConfirmacaoNovaAgenda();
+        return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+      }
+      return res.status(buscaAniv.status).json({ erro: buscaAniv.erro, needsReconnect: buscaAniv.needsReconnect, code: buscaAniv.code });
+    }
+    const anivExistentes = (buscaAniv.data as { items?: Array<{ id?: string; status?: string; extendedProperties?: { private?: Record<string, string | undefined> } }> })?.items || [];
+    const anivAtivo = anivExistentes.find((ev) => ev.id && ev.status !== 'cancelled' && eventoPertenceAoDito(ev, null, userId));
+    if (anivAtivo?.id) {
+      return res.status(200).json({ ok: true, gcal_event_id: anivAtivo.id, duplicatePrevented: true });
+    }
+
     const fim = new Date(`${data}T12:00:00Z`);
     fim.setUTCDate(fim.getUTCDate() + 1);
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -1053,7 +1158,15 @@ export async function processarGoogleToken(
           recurrence: ['RRULE:FREQ=YEARLY'],
           transparency: 'transparent',
           reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },
-          extendedProperties: { private: { ditoOrigem: 'aniversario', ditoManaged: 'true' } },
+          extendedProperties: {
+            private: {
+              ditoApp: 'dito',
+              ditoManaged: 'true',
+              ditoOrigem: 'aniversario',
+              ditoOwnerHash: ownerHash,
+              ditoBirthdayKey,
+            },
+          },
         }),
       }
     );

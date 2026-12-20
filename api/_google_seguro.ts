@@ -46,8 +46,12 @@ export function validarOrigemRetorno(origin?: string | null): string | null {
     const u = new URL(limpo);
     if (!PROTOCOLOS_AUTORIZADOS.has(u.protocol)) return null;
     const canonico = `${u.protocol}//${u.host}`.toLowerCase();
-    if (origensExtrasEnv().includes(canonico)) return canonico;
     const host = u.hostname.toLowerCase();
+    const ehLocal = host === 'localhost' || host === '127.0.0.1';
+    if (origensExtrasEnv().includes(canonico)) {
+      if (!ehLocal && u.protocol !== 'https:') return null;
+      return canonico;
+    }
     if (!HOSTS_ORIGEM_AUTORIZADOS.has(host)) return null;
     if (host === 'tempus-mu-three.vercel.app' && u.protocol !== 'https:') return null;
     return canonico;
@@ -82,6 +86,28 @@ export function hashSha256Hex(valor: string): string {
   return crypto.createHash('sha256').update(valor, 'utf8').digest('hex');
 }
 
+export function compararSeguro(a: string, b: string): boolean {
+  const ba = Buffer.from(String(a), 'utf8');
+  const bb = Buffer.from(String(b), 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+/**
+ * Identificador opaco (sem PII) que vincula eventos criados pelo Dito à conta autenticada.
+ */
+export function hashProprietarioDito(userId: string): string {
+  return hashSha256Hex(`dito:owner:v1:${String(userId || '').trim()}`).slice(0, 32);
+}
+
+/**
+ * Chave determinística para evitar duplicidade ao criar aniversários na agenda dedicada do Dito.
+ */
+export function hashAniversarioDito(userId: string, nome: string, data: string): string {
+  const normNome = String(nome || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return hashSha256Hex(`dito:bday:v1:${String(userId || '').trim()}:${normNome}:${String(data || '').trim()}`).slice(0, 24);
+}
+
 export function gerarStateOAuth(): { state: string; stateHash: string } {
   const state = crypto.randomBytes(32).toString('base64url');
   return { state, stateHash: hashSha256Hex(state) };
@@ -94,8 +120,8 @@ export function gerarPkce(): { codeVerifier: string; codeChallenge: string } {
 }
 
 /**
- * Valida se os escopos efetivamente concedidos pelo Google cobrem os 3 escopos mínimos necessários.
- * Também detecta concessões parciais (quando o usuário desmarca permissões na tela de consentimento).
+ * Valida se os escopos efetivamente concedidos pelo Google cobrem exatamente os 3 escopos mínimos necessários.
+ * Detecta concessões parciais (inclusive string vazia) e escopos amplos legados.
  */
 export function validarEscoposConcedidos(scopeRaw?: string | null): {
   verificado: boolean;
@@ -103,19 +129,22 @@ export function validarEscoposConcedidos(scopeRaw?: string | null): {
   faltantes: string[];
   possuiEscopoAmploLegado: boolean;
 } {
-  if (typeof scopeRaw !== 'string' || !scopeRaw.trim()) {
+  if (scopeRaw === undefined || scopeRaw === null) {
     return { verificado: false, completo: true, faltantes: [], possuiEscopoAmploLegado: false };
   }
-  const concedidos = new Set(scopeRaw.trim().split(/\s+/).filter(Boolean));
-  const temLista = concedidos.has(`${SCOPE_CALENDAR_BASE}.calendarlist.readonly`)
-    || concedidos.has(`${SCOPE_CALENDAR_BASE}.readonly`)
-    || concedidos.has(SCOPE_CALENDAR_BASE);
-  const temLeituraEventos = concedidos.has(`${SCOPE_CALENDAR_BASE}.events.readonly`)
-    || concedidos.has(`${SCOPE_CALENDAR_BASE}.events`)
-    || concedidos.has(`${SCOPE_CALENDAR_BASE}.readonly`)
-    || concedidos.has(SCOPE_CALENDAR_BASE);
-  const temAgendaApp = concedidos.has(`${SCOPE_CALENDAR_BASE}.app.created`)
-    || concedidos.has(SCOPE_CALENDAR_BASE);
+  const texto = String(scopeRaw).trim();
+  if (!texto) {
+    return {
+      verificado: true,
+      completo: false,
+      faltantes: [...ESCOPOS_MINIMOS_GOOGLE_AGENDA_LISTA],
+      possuiEscopoAmploLegado: false,
+    };
+  }
+  const concedidos = new Set(texto.split(/\s+/).filter(Boolean));
+  const temLista = concedidos.has(`${SCOPE_CALENDAR_BASE}.calendarlist.readonly`);
+  const temLeituraEventos = concedidos.has(`${SCOPE_CALENDAR_BASE}.events.readonly`);
+  const temAgendaApp = concedidos.has(`${SCOPE_CALENDAR_BASE}.app.created`);
 
   const faltantes: string[] = [];
   if (!temLista) faltantes.push(`${SCOPE_CALENDAR_BASE}.calendarlist.readonly`);
@@ -144,8 +173,8 @@ export function ehCalendarioProibidoEscrita(calendarId?: string | null, emailUsu
 }
 
 /**
- * Confirma que uma agenda secundária pertence legitimamente ao Dito pelo marcador explícito,
- * sem confiar apenas no título "Dito" ou "Tempus".
+ * Confirma que uma agenda secundária pertence legitimamente ao Dito pelo marcador estrutural e papel de proprietário,
+ * sem confiar apenas no título "Dito" ou "Tempus". A escrita ainda depende do escopo calendar.app.created no Google.
  */
 export function agendaGerenciadaConfirmada(
   cal: { id?: string; primary?: boolean; accessRole?: string; description?: string | null },
@@ -158,24 +187,36 @@ export function agendaGerenciadaConfirmada(
 }
 
 /**
- * Valida titularidade de um evento antes de editar ou excluir:
- * - Se houver ditoTaskId, deve corresponder exatamente à tarefa esperada.
- * - Para eventos legados sem ditoTaskId, exige assinatura textual do Dito e rejeita eventos manuais pessoais.
+ * Valida titularidade estrutural de um evento antes de editar ou excluir:
+ * - Nunca confia em título, descrição ou marcadores textuais públicos.
+ * - Exige metadados privados estruturados (extendedProperties.private) vinculados à tarefa e, quando presente, ao hash da conta.
  */
 export function eventoPertenceAoDito(
   ev: { description?: string | null; extendedProperties?: { private?: Record<string, string | undefined> } } | null | undefined,
-  taskIdEsperado?: string | null
+  taskIdEsperado?: string | null,
+  userIdEsperado?: string | null
 ): boolean {
   if (!ev || typeof ev !== 'object') return false;
-  const priv = ev.extendedProperties?.private || {};
-  const taskIdEvento = priv.ditoTaskId ? String(priv.ditoTaskId).trim() : '';
-  if (taskIdEvento) {
-    if (!taskIdEsperado) return true;
-    return taskIdEvento === String(taskIdEsperado).trim();
+  const priv = ev.extendedProperties?.private;
+  if (!priv || typeof priv !== 'object') return false;
+
+  if (priv.ditoApp && String(priv.ditoApp).trim() !== 'dito') return false;
+  if (priv.ditoManaged && String(priv.ditoManaged).trim() !== 'true') return false;
+
+  const ownerHashEvento = priv.ditoOwnerHash ? String(priv.ditoOwnerHash).trim() : '';
+  if (ownerHashEvento && userIdEsperado) {
+    const ownerEsperado = hashProprietarioDito(userIdEsperado);
+    if (!compararSeguro(ownerHashEvento, ownerEsperado)) return false;
   }
-  if (!taskIdEsperado && priv.ditoOrigem === 'aniversario') return true;
-  const desc = String(ev.description || '').trim();
-  return desc === 'Criado pelo Dito' || desc.startsWith('Primeiro passo:');
+
+  const taskIdEvento = priv.ditoTaskId ? String(priv.ditoTaskId).trim() : '';
+  if (taskIdEsperado) {
+    if (!taskIdEvento) return false;
+    return compararSeguro(taskIdEvento, String(taskIdEsperado).trim());
+  }
+
+  if (taskIdEvento) return true;
+  return priv.ditoOrigem === 'aniversario' && String(priv.ditoManaged || '').trim() === 'true';
 }
 
 function derivarChaveAes256(keyMaterial?: string): Buffer | null {
