@@ -4,15 +4,20 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { criarClienteServico, criarClienteUsuarioJWT, DONO_EMAIL, DONO_ID, verificarAcessoConta } from './_controle.js';
 import { somarDiasISO } from './_calendario.js';
 import {
+  DESCRICAO_AGENDA_DITO,
   ESCOPOS_MINIMOS_GOOGLE_AGENDA,
   OAUTH_STATE_TTL_MS,
+  agendaGerenciadaConfirmada,
   cifrarSegredoServidor,
   decifrarSegredoServidor,
+  ehCalendarioProibidoEscrita,
   erroGoogleSeguro,
+  eventoPertenceAoDito,
   gerarPkce,
   gerarStateOAuth,
   hashSha256Hex,
   resolverCallbackUri,
+  validarEscoposConcedidos,
   validarOrigemRetorno,
 } from './_google_seguro.js';
 
@@ -270,12 +275,36 @@ async function obterAccessTokenServidor(
   };
 }
 
+type RespostaGoogleApi =
+  | { ok: true; data: unknown }
+  | { ok: false; status: number; httpStatus?: number; erro: string; needsReconnect: boolean; needsCalendarConfirm?: boolean; code: string };
+
+function erroConfirmacaoNovaAgenda(motivo?: string): {
+  ok: false;
+  status: number;
+  erro: string;
+  needsReconnect: false;
+  needsCalendarConfirm: true;
+  code: string;
+} {
+  return {
+    ok: false,
+    status: 409,
+    erro:
+      motivo
+      || 'Encontramos uma agenda antiga que não pode ser editada por esta conexão. Confirme em Ajustes se deseja criar uma nova agenda dedicada "Dito" (seus registros antigos serão preservados).',
+    needsReconnect: false,
+    needsCalendarConfirm: true,
+    code: 'GOOGLE_LEGACY_CALENDAR_CONFIRM',
+  };
+}
+
 async function chamarGoogleApi(
   fetchFn: typeof fetch,
   accessToken: string,
   caminho: string,
   init: RequestInit = {}
-): Promise<{ ok: true; data: unknown } | { ok: false; status: number; erro: string; needsReconnect: boolean; code: string }> {
+): Promise<RespostaGoogleApi> {
   try {
     const r = await fetchFn(`${GOOGLE_CALENDAR_API}${caminho}`, {
       ...init,
@@ -289,12 +318,33 @@ async function chamarGoogleApi(
     const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
     if (!r.ok) {
       const seg = erroGoogleSeguro(j?.error?.message || String(r.status));
-      return { ok: false, status: seg.needsReconnect ? 401 : 502, ...seg };
+      return { ok: false, status: seg.needsReconnect ? 401 : 502, httpStatus: r.status, ...seg };
     }
     return { ok: true, data: j };
   } catch {
     return { ok: false, status: 503, ...erroGoogleSeguro('network') };
   }
+}
+
+async function criarAgendaDedicadaDito(
+  db: SupabaseClient,
+  fetchFn: typeof fetch,
+  userId: string,
+  accessToken: string,
+  timeZone: string
+): Promise<{ ok: true; calendarId: string } | { ok: false; status: number; erro: string; needsReconnect: boolean; needsCalendarConfirm?: boolean; code: string }> {
+  const criado = await chamarGoogleApi(fetchFn, accessToken, '/calendars', {
+    method: 'POST',
+    body: JSON.stringify({ summary: 'Dito', description: DESCRICAO_AGENDA_DITO, timeZone }),
+  });
+  if (!criado.ok) return criado;
+  const novoId = String((criado.data as { id?: string })?.id || '');
+  if (!novoId || ehCalendarioProibidoEscrita(novoId)) {
+    return { ok: false, status: 502, ...erroGoogleSeguro('calendar_create_failed') };
+  }
+  await db.from('google_tokens').update({ calendar_id: novoId, updated_at: new Date().toISOString() }).eq('user_id', userId);
+  await atualizarMetadadosConexao(db, userId, { calendar_id: novoId, connected: true, needs_reconnect: false });
+  return { ok: true, calendarId: novoId };
 }
 
 async function garantirCalendarioDito(
@@ -303,39 +353,74 @@ async function garantirCalendarioDito(
   userId: string,
   accessToken: string,
   calendarIdAtual: string | null,
-  timeZone: string
-): Promise<{ ok: true; calendarId: string } | { ok: false; status: number; erro: string; needsReconnect: boolean; code: string }> {
-  if (calendarIdAtual) return { ok: true, calendarId: calendarIdAtual };
+  timeZone: string,
+  emailUsuario: string | null = null
+): Promise<{ ok: true; calendarId: string } | { ok: false; status: number; erro: string; needsReconnect: boolean; needsCalendarConfirm?: boolean; code: string }> {
+  if (calendarIdAtual) {
+    if (ehCalendarioProibidoEscrita(calendarIdAtual, emailUsuario)) {
+      return erroConfirmacaoNovaAgenda(
+        'A agenda vinculada não é uma agenda secundária exclusiva do Dito. Confirme em Ajustes para criar uma nova agenda dedicada "Dito" sem alterar sua agenda pessoal.'
+      );
+    }
+    return { ok: true, calendarId: calendarIdAtual };
+  }
 
+  // Em falhas temporárias ou de permissão na listagem, nunca cria agendas duplicadas automaticamente.
   const lista = await chamarGoogleApi(fetchFn, accessToken, '/users/me/calendarList?minAccessRole=owner');
   if (!lista.ok) return lista;
 
-  const items = ((lista.data as { items?: Array<{ id: string; summary?: string }> })?.items || []);
-  const existente = items.find((c) => c.summary === 'Dito' || c.summary === 'Tempus');
-  if (existente) {
-    if (existente.summary === 'Tempus') {
-      await chamarGoogleApi(fetchFn, accessToken, `/calendars/${encodeURIComponent(existente.id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ summary: 'Dito' }),
-      });
-    }
-    await db.from('google_tokens').update({ calendar_id: existente.id, updated_at: new Date().toISOString() }).eq('user_id', userId);
-    await atualizarMetadadosConexao(db, userId, { calendar_id: existente.id, connected: true, needs_reconnect: false });
-    return { ok: true, calendarId: existente.id };
+  const items = ((lista.data as { items?: Array<{ id: string; summary?: string; primary?: boolean; accessRole?: string; description?: string | null }> })?.items || []);
+
+  // 1. Reutiliza somente agenda secundária comprovadamente gerenciada pelo Dito (marcador explícito).
+  const confirmada = items.find((c) => agendaGerenciadaConfirmada(c, emailUsuario));
+  if (confirmada) {
+    await db.from('google_tokens').update({ calendar_id: confirmada.id, updated_at: new Date().toISOString() }).eq('user_id', userId);
+    await atualizarMetadadosConexao(db, userId, { calendar_id: confirmada.id, connected: true, needs_reconnect: false });
+    return { ok: true, calendarId: confirmada.id };
   }
 
-  const criado = await chamarGoogleApi(fetchFn, accessToken, '/calendars', {
-    method: 'POST',
-    body: JSON.stringify({ summary: 'Dito', timeZone }),
-  });
-  if (!criado.ok) return criado;
-  const novoId = String((criado.data as { id?: string })?.id || '');
-  if (!novoId) {
-    return { ok: false, status: 502, ...erroGoogleSeguro('calendar_create_failed') };
+  // 2. Se existe agenda legada/manual chamada "Dito" ou "Tempus" sem marcador confirmado,
+  // NÃO grava nela pelo nome e NÃO cria agenda duplicada automaticamente — solicita confirmação do usuário.
+  const legadaMesmoNome = items.find(
+    (c) => !c.primary && !ehCalendarioProibidoEscrita(c.id, emailUsuario) && (c.summary === 'Dito' || c.summary === 'Tempus')
+  );
+  if (legadaMesmoNome) {
+    return erroConfirmacaoNovaAgenda(
+      `Encontramos uma agenda existente ("${legadaMesmoNome.summary}") sem vínculo confirmado com esta conexão. Para preservar seus registros antigos sem duplicar agendas, confirme em Ajustes para criar uma nova agenda dedicada "Dito".`
+    );
   }
-  await db.from('google_tokens').update({ calendar_id: novoId, updated_at: new Date().toISOString() }).eq('user_id', userId);
-  await atualizarMetadadosConexao(db, userId, { calendar_id: novoId, connected: true, needs_reconnect: false });
-  return { ok: true, calendarId: novoId };
+
+  // 3. Nenhuma agenda anterior encontrada: cria agenda secundária dedicada do Dito.
+  return criarAgendaDedicadaDito(db, fetchFn, userId, accessToken, timeZone);
+}
+
+async function verificarTitularidadeEventoDito(
+  fetchFn: typeof fetch,
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  taskIdEsperado: string
+): Promise<
+  | { status: 'valido' }
+  | { status: 'ausente' }
+  | { status: 'nao_pertence' }
+  | { status: 'sem_permissao_agenda' }
+  | { status: 'erro'; erro: string; httpStatus: number; needsReconnect: boolean; code: string }
+> {
+  const res = await chamarGoogleApi(
+    fetchFn,
+    accessToken,
+    `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`
+  );
+  if (!res.ok) {
+    if (res.httpStatus === 404 || res.httpStatus === 410) return { status: 'ausente' };
+    if (res.httpStatus === 403) return { status: 'sem_permissao_agenda' };
+    return { status: 'erro', erro: res.erro, httpStatus: res.status, needsReconnect: res.needsReconnect, code: res.code };
+  }
+  const ev = res.data as { status?: string; description?: string | null; extendedProperties?: { private?: Record<string, string | undefined> } };
+  if (ev?.status === 'cancelled') return { status: 'ausente' };
+  if (!eventoPertenceAoDito(ev, taskIdEsperado)) return { status: 'nao_pertence' };
+  return { status: 'valido' };
 }
 
 async function processarCallbackOAuth(
@@ -424,9 +509,16 @@ async function processarCallbackOAuth(
     return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
   }
 
-  const j = (await r.json().catch(() => ({}))) as { refresh_token?: string; access_token?: string };
+  const j = (await r.json().catch(() => ({}))) as { refresh_token?: string; access_token?: string; scope?: string };
   if (!r.ok || !j.access_token) {
     return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
+  }
+
+  // Valida permissões parcialmente concedidas: exige os 3 escopos mínimos para evitar falhas silenciosas.
+  const escopos = validarEscoposConcedidos(j.scope);
+  if (escopos.verificado && !escopos.completo) {
+    await atualizarMetadadosConexao(db, String(stRow.user_id), { needs_reconnect: true });
+    return redirecionar(res, `${originSegura}/?google=escopo_parcial#ajustes`);
   }
 
   // Valida que o novo access_token realmente consegue consultar o Google Agenda antes de confirmar.
@@ -617,7 +709,7 @@ export async function processarGoogleToken(
       scope: ESCOPOS_MINIMOS_GOOGLE_AGENDA,
       access_type: 'offline',
       prompt: reconectar ? 'select_account consent' : 'consent',
-      include_granted_scopes: 'true',
+      include_granted_scopes: 'false',
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
@@ -631,6 +723,29 @@ export async function processarGoogleToken(
     await db.from('google_tokens').delete().eq('user_id', userId);
     await atualizarMetadadosConexao(db, userId, { connected: false, needs_reconnect: false, calendar_id: null });
     return res.status(200).json({ ok: true, connected: false });
+  }
+
+  if (acao === 'vincular_nova_agenda_dito') {
+    if (body.confirmar !== true) {
+      return res.status(400).json({
+        erro: 'Confirmação explícita obrigatória para criar uma nova agenda dedicada "Dito".',
+        code: 'CONFIRMATION_REQUIRED',
+      });
+    }
+    const timeZone = fusoSeguro(body.timeZone);
+    const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
+    if (!tok.ok) return res.status(tok.status).json({ erro: tok.erro, needsReconnect: tok.needsReconnect, code: tok.code });
+
+    const criada = await criarAgendaDedicadaDito(db, fetchFn, userId, tok.accessToken, timeZone);
+    if (!criada.ok) {
+      return res.status(criada.status).json({
+        erro: criada.erro,
+        needsReconnect: criada.needsReconnect,
+        needsCalendarConfirm: Boolean(criada.needsCalendarConfirm),
+        code: criada.code,
+      });
+    }
+    return res.status(200).json({ ok: true, calendarId: criada.calendarId });
   }
 
   if (acao === 'listar_eventos') {
@@ -737,8 +852,15 @@ export async function processarGoogleToken(
     const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
     if (!tok.ok) return res.status(tok.status).json({ erro: tok.erro, needsReconnect: tok.needsReconnect, code: tok.code });
 
-    const calRes = await garantirCalendarioDito(db, fetchFn, userId, tok.accessToken, tok.calendarId, timeZone);
-    if (!calRes.ok) return res.status(calRes.status).json({ erro: calRes.erro, needsReconnect: calRes.needsReconnect, code: calRes.code });
+    const calRes = await garantirCalendarioDito(db, fetchFn, userId, tok.accessToken, tok.calendarId, timeZone, tok.email);
+    if (!calRes.ok) {
+      return res.status(calRes.status).json({
+        erro: calRes.erro,
+        needsReconnect: calRes.needsReconnect,
+        needsCalendarConfirm: Boolean(calRes.needsCalendarConfirm),
+        code: calRes.code,
+      });
+    }
 
     const gcalIdAtual = (task?.gcal_event_id as string | null) || (deleted && typeof body.gcalEventId === 'string' ? body.gcalEventId : null);
     const ehDiaInteiro = Boolean((task as { all_day?: boolean } | null)?.all_day) || (Boolean((task as { end_date?: string | null } | null)?.end_date) && !task?.due_time);
@@ -746,9 +868,35 @@ export async function processarGoogleToken(
 
     if (deleted || !task?.due_date || (!task?.due_time && !ehDiaInteiro)) {
       if (gcalIdAtual) {
-        await chamarGoogleApi(fetchFn, tok.accessToken, `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(gcalIdAtual)}`, {
-          method: 'DELETE',
-        });
+        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, gcalIdAtual, taskId);
+        if (tit.status === 'nao_pertence') {
+          return res.status(403).json({
+            erro: 'Este evento não pertence a esta tarefa do Dito e foi preservado na sua agenda.',
+            code: 'GOOGLE_EVENT_NOT_OWNED',
+          });
+        }
+        if (tit.status === 'sem_permissao_agenda') {
+          const conf = erroConfirmacaoNovaAgenda();
+          return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+        }
+        if (tit.status === 'erro') {
+          return res.status(tit.httpStatus).json({ erro: tit.erro, needsReconnect: tit.needsReconnect, code: tit.code });
+        }
+        if (tit.status === 'valido') {
+          const delRes = await chamarGoogleApi(
+            fetchFn,
+            tok.accessToken,
+            `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(gcalIdAtual)}`,
+            { method: 'DELETE' }
+          );
+          if (!delRes.ok && delRes.httpStatus === 403) {
+            const conf = erroConfirmacaoNovaAgenda();
+            return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+          }
+          if (!delRes.ok && delRes.httpStatus !== 404 && delRes.httpStatus !== 410) {
+            return res.status(delRes.status).json({ erro: delRes.erro, needsReconnect: delRes.needsReconnect, code: delRes.code });
+          }
+        }
       }
       if (task) {
         await userDb.from('tasks').update({ gcal_event_id: null }).eq('id', task.id).eq('user_id', userId);
@@ -783,6 +931,7 @@ export async function processarGoogleToken(
     }
 
     let eventIdParaAtualizar = gcalIdAtual;
+    let verificadoPorBusca = false;
     if (!eventIdParaAtualizar) {
       const qDup = new URLSearchParams({ privateExtendedProperty: `ditoTaskId=${task.id}`, maxResults: '1' });
       const buscaDup = await chamarGoogleApi(
@@ -793,22 +942,55 @@ export async function processarGoogleToken(
       if (buscaDup.ok) {
         const existentes = (buscaDup.data as { items?: Array<{ id?: string; status?: string }> })?.items || [];
         const ativo = existentes.find((ev) => ev.id && ev.status !== 'cancelled');
-        if (ativo?.id) eventIdParaAtualizar = ativo.id;
+        if (ativo?.id) {
+          eventIdParaAtualizar = ativo.id;
+          verificadoPorBusca = true;
+        }
       }
     }
 
     if (eventIdParaAtualizar) {
-      const upd = await chamarGoogleApi(
-        fetchFn,
-        tok.accessToken,
-        `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(eventIdParaAtualizar)}`,
-        { method: 'PATCH', body: JSON.stringify(eventPayload) }
-      );
-      if (upd.ok) {
-        if (eventIdParaAtualizar !== gcalIdAtual) {
-          await userDb.from('tasks').update({ gcal_event_id: eventIdParaAtualizar }).eq('id', task.id).eq('user_id', userId);
+      let podeAtualizar = true;
+      if (!verificadoPorBusca) {
+        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, eventIdParaAtualizar, String(task.id));
+        if (tit.status === 'nao_pertence') {
+          return res.status(403).json({
+            erro: 'O evento associado não pertence a esta tarefa do Dito e foi preservado sem alterações.',
+            code: 'GOOGLE_EVENT_NOT_OWNED',
+          });
         }
-        return res.status(200).json({ ok: true, gcal_event_id: eventIdParaAtualizar });
+        if (tit.status === 'sem_permissao_agenda') {
+          const conf = erroConfirmacaoNovaAgenda();
+          return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+        }
+        if (tit.status === 'erro') {
+          return res.status(tit.httpStatus).json({ erro: tit.erro, needsReconnect: tit.needsReconnect, code: tit.code });
+        }
+        if (tit.status === 'ausente') {
+          podeAtualizar = false;
+        }
+      }
+
+      if (podeAtualizar) {
+        const upd = await chamarGoogleApi(
+          fetchFn,
+          tok.accessToken,
+          `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(eventIdParaAtualizar)}`,
+          { method: 'PATCH', body: JSON.stringify(eventPayload) }
+        );
+        if (upd.ok) {
+          if (eventIdParaAtualizar !== gcalIdAtual) {
+            await userDb.from('tasks').update({ gcal_event_id: eventIdParaAtualizar }).eq('id', task.id).eq('user_id', userId);
+          }
+          return res.status(200).json({ ok: true, gcal_event_id: eventIdParaAtualizar });
+        }
+        if (upd.httpStatus === 403) {
+          const conf = erroConfirmacaoNovaAgenda();
+          return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+        }
+        if (upd.httpStatus !== 404 && upd.httpStatus !== 410) {
+          return res.status(upd.status).json({ erro: upd.erro, needsReconnect: upd.needsReconnect, code: upd.code });
+        }
       }
     }
 
@@ -818,7 +1000,13 @@ export async function processarGoogleToken(
       `/calendars/${encodeURIComponent(calRes.calendarId)}/events`,
       { method: 'POST', body: JSON.stringify(eventPayload) }
     );
-    if (!criado.ok) return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
+    if (!criado.ok) {
+      if (criado.httpStatus === 403 || criado.httpStatus === 404) {
+        const conf = erroConfirmacaoNovaAgenda();
+        return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+      }
+      return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
+    }
 
     const novoEventId = String((criado.data as { id?: string })?.id || '') || null;
     await userDb.from('tasks').update({ gcal_event_id: novoEventId }).eq('id', task.id).eq('user_id', userId);
@@ -836,8 +1024,15 @@ export async function processarGoogleToken(
     const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
     if (!tok.ok) return res.status(tok.status).json({ erro: tok.erro, needsReconnect: tok.needsReconnect, code: tok.code });
 
-    const calRes = await garantirCalendarioDito(db, fetchFn, userId, tok.accessToken, tok.calendarId, timeZone);
-    if (!calRes.ok) return res.status(calRes.status).json({ erro: calRes.erro, needsReconnect: calRes.needsReconnect, code: calRes.code });
+    const calRes = await garantirCalendarioDito(db, fetchFn, userId, tok.accessToken, tok.calendarId, timeZone, tok.email);
+    if (!calRes.ok) {
+      return res.status(calRes.status).json({
+        erro: calRes.erro,
+        needsReconnect: calRes.needsReconnect,
+        needsCalendarConfirm: Boolean(calRes.needsCalendarConfirm),
+        code: calRes.code,
+      });
+    }
 
     const fim = new Date(`${data}T12:00:00Z`);
     fim.setUTCDate(fim.getUTCDate() + 1);
@@ -851,17 +1046,24 @@ export async function processarGoogleToken(
       {
         method: 'POST',
         body: JSON.stringify({
-          summary: `🎂 Aniversário de ${nome}`,
+          summary: `Aniversário de ${nome}`,
           description: 'Criado pelo Dito',
           start: { date: data },
           end: { date: fimStr },
           recurrence: ['RRULE:FREQ=YEARLY'],
           transparency: 'transparent',
           reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },
+          extendedProperties: { private: { ditoOrigem: 'aniversario', ditoManaged: 'true' } },
         }),
       }
     );
-    if (!criado.ok) return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
+    if (!criado.ok) {
+      if (criado.httpStatus === 403 || criado.httpStatus === 404) {
+        const conf = erroConfirmacaoNovaAgenda();
+        return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+      }
+      return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
+    }
     return res.status(200).json({ ok: true, gcal_event_id: String((criado.data as { id?: string })?.id || '') || null });
   }
 

@@ -8,6 +8,7 @@ export type GoogleState = {
   calendarId: string | null;
   error: string | null;
   needsReconnect: boolean;
+  needsCalendarConfirm?: boolean;
   syncedAt: number | null;
 };
 
@@ -19,6 +20,7 @@ export const GOOGLE_INICIAL: GoogleState = {
   calendarId: null,
   error: null,
   needsReconnect: false,
+  needsCalendarConfirm: false,
   syncedAt: null,
 };
 

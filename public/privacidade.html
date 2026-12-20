@@ -1,14 +1,72 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dito – Privacidade</title>
-<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6;color:#2a2638}</style></head>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dito – Política de Privacidade</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; line-height: 1.65; color: #2a2638; background: #faf8f4; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+    header img { height: 36px; width: auto; }
+    h1 { font-size: 1.6rem; margin: 0 0 8px; }
+    h2 { font-size: 1.15rem; margin: 24px 0 8px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    a { color: #3b4cca; }
+    .meta { font-size: 0.9rem; color: #645e75; }
+    footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #e2ddd3; font-size: 0.95rem; }
+  </style>
+</head>
 <body>
-<h1>Dito – Política de Privacidade</h1>
-<p>O Dito é um app de produtividade de uso pessoal.</p>
-<ul>
-<li>Suas tarefas e ajustes ficam guardados na sua conta, só para você.</li>
-<li>Quando você conecta o Google Agenda, o Dito lê seus eventos para mostrá-los no app e cria uma agenda chamada "Dito" para suas tarefas com horário. Nada é vendido ou compartilhado com terceiros.</li>
-<li>Você pode desconectar o Google Agenda a qualquer momento em Ajustes, ou em myaccount.google.com/permissions.</li>
-<li>O uso de dados recebidos das APIs do Google segue a Política de Dados do Usuário dos Serviços de API do Google, incluindo os requisitos de uso limitado.</li>
-</ul>
-<p><a href="/">Voltar ao Dito</a></p>
-</body></html>
+  <header>
+    <img src="/logo-claro.png" alt="Dito">
+  </header>
+
+  <h1>Política de Privacidade do Dito</h1>
+  <p class="meta">Última atualização: 20 de dezembro de 2026 · Aplicativo Dito (anteriormente Tempus), disponível em <a href="https://tempus-mu-three.vercel.app">tempus-mu-three.vercel.app</a>.</p>
+
+  <p>O <strong>Dito</strong> é um aplicativo pessoal de produtividade para organizar tarefas, rotinas, hábitos, cuidados diários e compromissos. Esta política descreve de forma transparente como coletamos, usamos, armazenamos, protegemos e excluímos seus dados, incluindo informações obtidas por meio das APIs do Google.</p>
+
+  <h2>1. Dados da conta e uso do aplicativo</h2>
+  <ul>
+    <li><strong>Identificação de conta:</strong> e-mail e identificador de autenticação para manter sua conta isolada e sincronizada entre seus aparelhos.</li>
+    <li><strong>Conteúdo criado por você:</strong> tarefas, subtarefas, rotinas, hábitos, notas, registros de cuidados e preferências ficam vinculados exclusivamente à sua conta, protegidos por controle de acesso por usuário (Row Level Security).</li>
+  </ul>
+
+  <h2>2. Integração opcional com o Google Agenda</h2>
+  <p>A conexão com o Google Agenda é totalmente opcional e só ocorre mediante sua autorização explícita na tela de consentimento do Google. Solicitamos exclusivamente os escopos mínimos necessários:</p>
+  <ul>
+    <li><strong><code>calendar.calendarlist.readonly</code> (leitura da lista de agendas):</strong> identifica quais agendas estão marcadas na sua conta Google para exibir seus compromissos no Dito.</li>
+    <li><strong><code>calendar.events.readonly</code> (somente leitura de eventos):</strong> lê compromissos das agendas selecionadas para exibi-los na visualização de Agenda do Dito, sem permissão para alterar ou apagar eventos de suas agendas pessoais ou compartilhadas.</li>
+    <li><strong><code>calendar.app.created</code> (agenda secundária dedicada do app):</strong> cria uma agenda secundária exclusiva chamada <strong>"Dito"</strong> e gerencia (cria, atualiza e remove) somente eventos vinculados às suas tarefas e aniversários do Dito nessa agenda dedicada.</li>
+  </ul>
+
+  <h2>3. Armazenamento e proteção dos dados do Google</h2>
+  <ul>
+    <li>Os tokens OAuth do Google Agenda são trocados e armazenados <strong>exclusivamente no servidor</strong>, com acesso restrito ao backend e proteção contra acesso direto pelo navegador. O fluxo de autorização utiliza <code>state</code> de uso único e PKCE (<code>S256</code>).</li>
+    <li>O Dito nunca altera nem exclui eventos de suas agendas pessoais ou compartilhadas e valida a titularidade dos eventos vinculados antes de qualquer atualização ou exclusão na agenda dedicada "Dito".</li>
+    <li>Os compromissos consultados são usados apenas para exibição no seu aplicativo e podem permanecer em cache local temporário no seu aparelho (isolado por conta) para funcionamento offline.</li>
+  </ul>
+
+  <h2>4. Compartilhamento e conformidade com Uso Limitado (Google API)</h2>
+  <ul>
+    <li><strong>Não vendemos, não alugamos e não compartilhamos</strong> seus dados do Google Agenda ou da sua conta com terceiros para fins comerciais ou publicitários.</li>
+    <li>Os dados do Google Agenda não são utilizados para anúncios nem enviados para treinamento de modelos externos de inteligência artificial.</li>
+    <li>O uso e a transferência para qualquer outro aplicativo das informações recebidas das APIs do Google pelo Dito obedecem integralmente à <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Política de Dados do Usuário dos Serviços de API do Google</a> (<em>Google API Services User Data Policy</em>), incluindo os requisitos de <strong>Uso Limitado (Limited Use)</strong>.</li>
+  </ul>
+
+  <h2>5. Retenção, revogação e exclusão de dados</h2>
+  <ul>
+    <li><strong>Desconectar o Google Agenda:</strong> você pode desconectar a qualquer momento em <strong>Ajustes → Google Agenda → Desconectar</strong>. Essa ação remove imediatamente o token armazenado no servidor e limpa o cache local de eventos no aparelho.</li>
+    <li><strong>Revogar diretamente no Google:</strong> você também pode revogar o acesso do Dito a qualquer momento em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</li>
+    <li><strong>Seus dados de conta:</strong> você pode consultar, exportar ou solicitar a exclusão dos seus dados diretamente em <strong>Ajustes → Privacidade</strong> dentro do aplicativo, ou entrando em contato pelo e-mail de suporte abaixo.</li>
+  </ul>
+
+  <h2>6. Contato e suporte</h2>
+  <p>Em caso de dúvidas sobre privacidade, segurança ou exclusão de dados, escreva para <a href="mailto:agenciacanal7@gmail.com">agenciacanal7@gmail.com</a>.</p>
+
+  <footer>
+    <a href="/">Voltar ao Dito</a> · <a href="/termos.html">Termos de Uso</a>
+  </footer>
+</body>
+</html>

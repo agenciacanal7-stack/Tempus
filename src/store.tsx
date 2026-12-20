@@ -7,7 +7,7 @@ import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today, ymd } from './dates';
 import { bonusAntes, marcarGanho, MOTIVO_ANTES } from './bonusAntes';
 import { parseTask } from './parse';
-import { desconectarGoogle, lerHashRetornoGoogle, listEvents, obterStatusGoogle, syncTask, type GEvent } from './google';
+import { desconectarGoogle, lerHashRetornoGoogle, listEvents, obterStatusGoogle, syncTask, vincularNovaAgendaDito, type ErroGoogleBackend, type GEvent } from './google';
 import { GOOGLE_INICIAL, classificarErroGoogle, type GoogleState } from './agendaEstado';
 import { registrarTempo } from './estimativa';
 import {
@@ -127,6 +127,7 @@ type Ctx = {
   reloadGoogle: () => Promise<void>;
   recarregar: () => Promise<void>;
   disconnectGoogle: () => Promise<void>;
+  confirmarNovaAgendaGoogle: () => Promise<void>;
   dbOk: boolean | null;
   realtime: string;
   recuperandoSenha: boolean;
@@ -634,6 +635,8 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       reloadGoogle().then(() => avisar('Google Agenda conectado!'));
     } else if (statusRetorno === 'cancelado') {
       avisar('Conexão com o Google Agenda cancelada.');
+    } else if (statusRetorno === 'escopo_parcial') {
+      avisar('Faltou autorizar todas as permissões do Google Agenda. Conecte novamente e confirme os 3 acessos.');
     } else if (statusRetorno === 'sem_refresh') {
       avisar('O Google não liberou uma nova permissão permanente. Tente reconectar e confirme o acesso.');
     } else if (statusRetorno === 'bloqueado') {
@@ -656,9 +659,22 @@ export function TempusProvider({ children }: { children: ReactNode }) {
     } finally {
       setEvents([]);
       if (uid) salvarCache(`${uid}:events`, [], { sincronizadoComServidor: true, tabela: 'events' });
-      setGoogle({ status: 'desconectado', connected: false, loading: false, email: null, calendarId: null, error: null, needsReconnect: false, syncedAt: null });
+      setGoogle({ status: 'desconectado', connected: false, loading: false, email: null, calendarId: null, error: null, needsReconnect: false, needsCalendarConfirm: false, syncedAt: null });
     }
   }, [uid]);
+
+  const confirmarNovaAgendaGoogle = useCallback(async () => {
+    const res = await vincularNovaAgendaDito();
+    setGoogle((g) => ({
+      ...g,
+      calendarId: res.calendarId || g.calendarId,
+      error: null,
+      needsCalendarConfirm: false,
+      needsReconnect: false,
+      status: 'conectado',
+    }));
+    await reloadGoogle();
+  }, [reloadGoogle]);
 
   // Leva tarefas com horário ou compromissos de dia inteiro/vários dias para a agenda "Dito" no Google.
   const pushToGoogle = useCallback(async (t: Task, deleted = false) => {
@@ -675,7 +691,15 @@ export function TempusProvider({ children }: { children: ReactNode }) {
         });
         await supabase.from('tasks').update({ gcal_event_id: id }).eq('id', t.id);
       }
-    } catch (e) { setGoogle((g) => ({ ...g, error: (e as Error).message })); }
+    } catch (e) {
+      const err = e as ErroGoogleBackend;
+      setGoogle((g) => ({
+        ...g,
+        error: err.message,
+        needsReconnect: Boolean(err.needsReconnect || g.needsReconnect),
+        needsCalendarConfirm: Boolean(err.needsCalendarConfirm),
+      }));
+    }
   }, [google.connected, uid]);
 
   // Quando alterações offline sobem para o Supabase, sincroniza também com o Google Agenda.
@@ -1073,7 +1097,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     session, loading, tasksLoaded, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
     completeTask, reopenTask, deleteTask, setStatus, postpone, logUnplanned, addXp, celebrate,
-    name, setName, google, events, reloadGoogle, recarregar, disconnectGoogle, dbOk, realtime,
+    name, setName, google, events, reloadGoogle, recarregar, disconnectGoogle, confirmarNovaAgendaGoogle, dbOk, realtime,
     recuperandoSenha, erroRecuperacao, concluirRecuperacaoSenha, sairDaConta,
   };
   return <TempusCtx.Provider value={value}>{children}</TempusCtx.Provider>;

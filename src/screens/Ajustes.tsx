@@ -59,7 +59,7 @@ function abaInicial(): string {
 }
 
 export function Ajustes() {
-  const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks, sairDaConta } = useTempus();
+  const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, confirmarNovaAgendaGoogle, dbOk, realtime, tasks, sairDaConta } = useTempus();
   const { prefs, salvarNotif, salvarPerfil } = usePrefs();
   const notifPrefs = prefs.notif;
   const [perm, setPerm] = useState(canNotify());
@@ -853,11 +853,36 @@ export function Ajustes() {
           )}
           {sub === 'agenda' && (
             <section className="card col">
-              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">Suas tarefas com hora vão para o Google Agenda e eventos de lá aparecem aqui.</Help></div>
+              <div className="row" style={{ gap: 8 }}><h2 className="h2 grow">Google Agenda</h2><Help label="Como funciona o Google Agenda?">O Dito lê os compromissos das agendas marcadas no seu Google e grava suas tarefas e aniversários somente em uma agenda secundária chamada "Dito".</Help></div>
+              <div className="small muted">O Dito nunca altera suas agendas pessoais ou compartilhadas: apenas lê seus compromissos e sincroniza tarefas em uma agenda dedicada "Dito".</div>
               {google.connected ? (
                 <>
-                  <div>{google.error ? <span className="warn">Conectado, mas com problema: {google.error}</span> : <span className="ok">● Conectado{google.email ? ` como ${google.email}` : ''}</span>}</div>
+                  <div>{google.error ? <span className="warn">Conectado, mas com aviso: {google.error}</span> : <span className="ok">Conectado{google.email ? ` como ${google.email}` : ''}</span>}</div>
                   {!google.error && <div className="small muted">{todayEvents} {todayEvents === 1 ? 'evento' : 'eventos'} hoje · {events.length} nos próximos 7 dias{google.syncedAt ? ` · atualizado às ${new Date(google.syncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</div>}
+                  {google.needsCalendarConfirm && (
+                    <div className="helpbox col" style={{ gap: 8 }}>
+                      <div className="small">Sua agenda antiga será preservada intacta no Google Calendar. Confirme abaixo se deseja criar uma nova agenda dedicada "Dito" vinculada a esta conexão.</div>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        style={{ alignSelf: 'flex-start' }}
+                        disabled={busy === 'g-cal'}
+                        onClick={async () => {
+                          setBusy('g-cal');
+                          try {
+                            await confirmarNovaAgendaGoogle();
+                            toast('Nova agenda dedicada "Dito" criada e vinculada!');
+                          } catch (e) {
+                            toast((e as Error).message || 'Não foi possível criar a nova agenda agora.');
+                          } finally {
+                            setBusy('');
+                          }
+                        }}
+                      >
+                        {busy === 'g-cal' ? 'Criando agenda…' : 'Criar nova agenda Dito'}
+                      </button>
+                    </div>
+                  )}
                   <div className="row">
                     <button className="btn" onClick={async () => { setBusy('g'); await reloadGoogle(); setBusy(''); toast('Agenda atualizada'); }} disabled={busy === 'g'}>Atualizar agora</button>
                     <button className="btn ghost" onClick={() => connectGoogle({ forcarConsentimento: true }).then((r) => { if (r === 'conectado' || r === 'renovado') toast('Google Agenda reconectado!'); else if (r === 'cancelado') toast('Conexão cancelada.'); }).catch((e) => toast(e.message))}>Conectar de novo</button>

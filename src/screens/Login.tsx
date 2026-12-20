@@ -302,6 +302,16 @@ export function Login({ modoInicial = 'entrar', erroInicial = null, aoConcluirRe
             Link expirado? Pedir novo link
           </button>
         )}
+
+        <div className="col" style={{ gap: 6, marginTop: 6, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+          <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }}>
+            O Dito organiza tarefas, rotinas, hábitos e compromissos do dia em um só lugar, com sincronização opcional em uma agenda dedicada no Google Agenda.
+          </p>
+          <div className="row small muted" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <a href="/privacidade.html" style={{ color: 'inherit', textDecoration: 'underline' }}>Política de Privacidade</a>
+            <a href="/termos.html" style={{ color: 'inherit', textDecoration: 'underline' }}>Termos de Uso</a>
+          </div>
+        </div>
       </form>
     </div>
   );

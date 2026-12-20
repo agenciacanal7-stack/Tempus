@@ -59,6 +59,12 @@ export function lerHashRetornoGoogle(): string {
   return '#ajustes/agenda';
 }
 
+export type ErroGoogleBackend = Error & {
+  code?: string;
+  needsReconnect?: boolean;
+  needsCalendarConfirm?: boolean;
+};
+
 async function chamarGoogleBackend<T>(body: Record<string, unknown>): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -71,9 +77,18 @@ async function chamarGoogleBackend<T>(body: Record<string, unknown>): Promise<T>
     },
     body: JSON.stringify(body),
   });
-  const j = (await r.json().catch(() => ({}))) as { erro?: string } & T;
+  const j = (await r.json().catch(() => ({}))) as {
+    erro?: string;
+    code?: string;
+    needsReconnect?: boolean;
+    needsCalendarConfirm?: boolean;
+  } & T;
   if (!r.ok) {
-    throw new Error(j.erro || 'Não foi possível comunicar com o Google Agenda.');
+    const err = new Error(j.erro || 'Não foi possível comunicar com o Google Agenda.') as ErroGoogleBackend;
+    err.code = j.code;
+    err.needsReconnect = Boolean(j.needsReconnect);
+    err.needsCalendarConfirm = Boolean(j.needsCalendarConfirm);
+    throw err;
   }
   return j;
 }
@@ -152,6 +167,9 @@ export async function connectGoogle(opcoes?: { forcarConsentimento?: boolean }):
           return 'conectado';
         }
         if (status === 'cancelado') return 'cancelado';
+        if (status === 'escopo_parcial') {
+          throw new Error('Faltou autorizar todas as permissões do Google Agenda. Conecte novamente e confirme os 3 acessos.');
+        }
         if (status === 'sem_refresh') {
           throw new Error('O Google não liberou uma nova permissão permanente. Tente reconectar e confirme o acesso.');
         }
@@ -183,6 +201,14 @@ export async function obterStatusGoogle(): Promise<StatusConexaoGoogle> {
 
 export async function desconectarGoogle(): Promise<void> {
   await chamarGoogleBackend<{ ok: boolean }>({ acao: 'desconectar' });
+}
+
+export async function vincularNovaAgendaDito(): Promise<{ ok: boolean; calendarId: string }> {
+  return chamarGoogleBackend<{ ok: boolean; calendarId: string }>({
+    acao: 'vincular_nova_agenda_dito',
+    confirmar: true,
+    timeZone: tz(),
+  });
 }
 
 // Eventos de todas as agendas marcadas no Google, consultados exclusivamente via servidor.

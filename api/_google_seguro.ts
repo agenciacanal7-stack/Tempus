@@ -5,11 +5,16 @@ import crypto from 'node:crypto';
 const SCOPE_CALENDAR_BASE = 'https://www.googleapis.com/auth/calendar';
 const ORIGEM_PADRAO = 'https://tempus-mu-three.vercel.app';
 
-export const ESCOPOS_MINIMOS_GOOGLE_AGENDA = [
+export const MARCADOR_AGENDA_DITO = 'dito:managed:v1';
+export const DESCRICAO_AGENDA_DITO = 'Agenda gerenciada pelo Dito (dito:managed:v1) para suas tarefas e compromissos.';
+
+export const ESCOPOS_MINIMOS_GOOGLE_AGENDA_LISTA = [
   `${SCOPE_CALENDAR_BASE}.calendarlist.readonly`,
-  `${SCOPE_CALENDAR_BASE}.events`,
+  `${SCOPE_CALENDAR_BASE}.events.readonly`,
   `${SCOPE_CALENDAR_BASE}.app.created`,
-].join(' ');
+] as const;
+
+export const ESCOPOS_MINIMOS_GOOGLE_AGENDA = ESCOPOS_MINIMOS_GOOGLE_AGENDA_LISTA.join(' ');
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 const PREFIXO_CIFRADO = 'enc:v1:';
@@ -86,6 +91,91 @@ export function gerarPkce(): { codeVerifier: string; codeChallenge: string } {
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
   return { codeVerifier, codeChallenge };
+}
+
+/**
+ * Valida se os escopos efetivamente concedidos pelo Google cobrem os 3 escopos mínimos necessários.
+ * Também detecta concessões parciais (quando o usuário desmarca permissões na tela de consentimento).
+ */
+export function validarEscoposConcedidos(scopeRaw?: string | null): {
+  verificado: boolean;
+  completo: boolean;
+  faltantes: string[];
+  possuiEscopoAmploLegado: boolean;
+} {
+  if (typeof scopeRaw !== 'string' || !scopeRaw.trim()) {
+    return { verificado: false, completo: true, faltantes: [], possuiEscopoAmploLegado: false };
+  }
+  const concedidos = new Set(scopeRaw.trim().split(/\s+/).filter(Boolean));
+  const temLista = concedidos.has(`${SCOPE_CALENDAR_BASE}.calendarlist.readonly`)
+    || concedidos.has(`${SCOPE_CALENDAR_BASE}.readonly`)
+    || concedidos.has(SCOPE_CALENDAR_BASE);
+  const temLeituraEventos = concedidos.has(`${SCOPE_CALENDAR_BASE}.events.readonly`)
+    || concedidos.has(`${SCOPE_CALENDAR_BASE}.events`)
+    || concedidos.has(`${SCOPE_CALENDAR_BASE}.readonly`)
+    || concedidos.has(SCOPE_CALENDAR_BASE);
+  const temAgendaApp = concedidos.has(`${SCOPE_CALENDAR_BASE}.app.created`)
+    || concedidos.has(SCOPE_CALENDAR_BASE);
+
+  const faltantes: string[] = [];
+  if (!temLista) faltantes.push(`${SCOPE_CALENDAR_BASE}.calendarlist.readonly`);
+  if (!temLeituraEventos) faltantes.push(`${SCOPE_CALENDAR_BASE}.events.readonly`);
+  if (!temAgendaApp) faltantes.push(`${SCOPE_CALENDAR_BASE}.app.created`);
+
+  const possuiEscopoAmploLegado = concedidos.has(`${SCOPE_CALENDAR_BASE}.events`) || concedidos.has(SCOPE_CALENDAR_BASE);
+  return {
+    verificado: true,
+    completo: faltantes.length === 0,
+    faltantes,
+    possuiEscopoAmploLegado,
+  };
+}
+
+/**
+ * Impede qualquer gravação na agenda principal ("primary") ou no e-mail pessoal do usuário.
+ */
+export function ehCalendarioProibidoEscrita(calendarId?: string | null, emailUsuario?: string | null): boolean {
+  const id = String(calendarId || '').trim().toLowerCase();
+  if (!id) return true;
+  if (id === 'primary') return true;
+  const email = String(emailUsuario || '').trim().toLowerCase();
+  if (email && id === email) return true;
+  return false;
+}
+
+/**
+ * Confirma que uma agenda secundária pertence legitimamente ao Dito pelo marcador explícito,
+ * sem confiar apenas no título "Dito" ou "Tempus".
+ */
+export function agendaGerenciadaConfirmada(
+  cal: { id?: string; primary?: boolean; accessRole?: string; description?: string | null },
+  emailUsuario?: string | null
+): boolean {
+  if (!cal?.id || cal.primary) return false;
+  if (cal.accessRole && cal.accessRole !== 'owner') return false;
+  if (ehCalendarioProibidoEscrita(cal.id, emailUsuario)) return false;
+  return String(cal.description || '').includes(MARCADOR_AGENDA_DITO);
+}
+
+/**
+ * Valida titularidade de um evento antes de editar ou excluir:
+ * - Se houver ditoTaskId, deve corresponder exatamente à tarefa esperada.
+ * - Para eventos legados sem ditoTaskId, exige assinatura textual do Dito e rejeita eventos manuais pessoais.
+ */
+export function eventoPertenceAoDito(
+  ev: { description?: string | null; extendedProperties?: { private?: Record<string, string | undefined> } } | null | undefined,
+  taskIdEsperado?: string | null
+): boolean {
+  if (!ev || typeof ev !== 'object') return false;
+  const priv = ev.extendedProperties?.private || {};
+  const taskIdEvento = priv.ditoTaskId ? String(priv.ditoTaskId).trim() : '';
+  if (taskIdEvento) {
+    if (!taskIdEsperado) return true;
+    return taskIdEvento === String(taskIdEsperado).trim();
+  }
+  if (!taskIdEsperado && priv.ditoOrigem === 'aniversario') return true;
+  const desc = String(ev.description || '').trim();
+  return desc === 'Criado pelo Dito' || desc.startsWith('Primeiro passo:');
 }
 
 function derivarChaveAes256(keyMaterial?: string): Buffer | null {
