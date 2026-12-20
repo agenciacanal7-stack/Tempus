@@ -3,7 +3,7 @@ import { BotaoMural } from '../components/BotaoMural';
 import { eventoDoMural } from '../mural';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
-import { useTempus, openTasks, type Task } from '../store';
+import { useTempus, openTasks, tarefaNoDia, eventoGoogleNoDia, contarDiasPeriodo, type Task } from '../store';
 import { TaskRow } from '../components/TaskRow';
 import { TaskView } from '../components/TaskView';
 import { toast } from '../components/Toast';
@@ -35,8 +35,14 @@ export function Agenda() {
   const mover = async (id: string, dia: string) => {
     const t = tasks.find((x) => x.id === id);
     if (!t || t.due_date === dia) return;
-    await updateTask(id, { due_date: dia });
-    toast(`Movida para ${shortDate(dia).toLowerCase()}`, { label: 'Desfazer', run: () => updateTask(id, { due_date: t.due_date }) });
+    let novoEnd = t.end_date || null;
+    if (t.due_date && t.end_date && t.end_date > t.due_date) {
+      const span = contarDiasPeriodo(t.due_date, t.end_date) - 1;
+      const [y, m, dd] = dia.split('-').map(Number);
+      novoEnd = ymd(addDays(new Date(y, m - 1, dd, 12, 0, 0), span));
+    }
+    await updateTask(id, { due_date: dia, ...(t.end_date ? { end_date: novoEnd } : {}) });
+    toast(`Movida para ${shortDate(dia).toLowerCase()}`, { label: 'Desfazer', run: () => updateTask(id, { due_date: t.due_date, ...(t.end_date ? { end_date: t.end_date } : {}) }) });
   };
   const alvo = (dia: string) => ({
     onDragOver: (e: React.DragEvent) => { e.preventDefault(); setSobre(dia); },
@@ -45,10 +51,10 @@ export function Agenda() {
   });
   const Chip = ({ t }: { t: Task }) => (
     <button type="button" className="chip-tarefa" draggable onDragStart={(e) => e.dataTransfer.setData('text/tempus', t.id)} onClick={() => setEditar(t)} style={{ borderLeftColor: listaVisual(t.list).cor }} title="Arraste para outro dia ou toque para ver">
-      {t.due_time ? <b>{t.due_time.slice(0, 5)} </b> : null}{t.title}
+      {t.all_day ? <b>Dia </b> : t.due_time ? <b>{t.due_time.slice(0, 5)} </b> : null}{t.title}
     </button>
   );
-  const doDia = (d: string) => open.filter((t) => t.due_date === d).sort((a, b) => (a.due_time || '99').localeCompare(b.due_time || '99'));
+  const doDia = (d: string) => open.filter((t) => tarefaNoDia(t, d)).sort((a, b) => (a.all_day ? '00:00' : a.due_time || '99').localeCompare(b.all_day ? '00:00' : b.due_time || '99'));
   const anivs = useItens<Aniversario>('aniversario');
   const niver = (d: string) => anivs.itens.filter((a) => a.dados.dia === d.slice(5)).map((a) => ({ id: 'niver-' + a.id, title: `🎂 ${a.dados.nome}`, time: null as string | null }));
   // Os do Google com o mesmo nome não aparecem duas vezes.
@@ -57,7 +63,7 @@ export function Agenda() {
   const evDia = (d: string) => {
     const n = niver(d);
     if (!agendaGoogle.eventosConsultados) return n;
-    return [...n, ...events.filter((e) => e.date === d && !n.some((x) => e.title.includes(x.title.slice(3))))];
+    return [...n, ...events.filter((e) => eventoGoogleNoDia(e, d) && !n.some((x) => e.title.includes(x.title.slice(3))))];
   };
 
   // Semana começando no domingo da data base; mês com semanas completas.
@@ -78,7 +84,7 @@ export function Agenda() {
             {agendaGoogle.titulo}{agendaGoogle.status === 'desconectado' ? ' · seus compromissos do Dito continuam salvos aqui.' : ''}
           </span>
           {agendaGoogle.acao === 'ajustes' && <a className="btn link" href="#ajustes/agenda">Conectar em Ajustes</a>}
-          {agendaGoogle.acao === 'reconectar' && <button type="button" className="btn link" onClick={() => connectGoogle().catch((e) => toast(e.message))}>Reconectar</button>}
+          {agendaGoogle.acao === 'reconectar' && <button type="button" className="btn link" onClick={() => connectGoogle().then((r) => { if (r === 'renovado' || r === 'conectado') toast('Google Agenda reconectado!'); else if (r === 'cancelado') toast('Conexão cancelada.'); }).catch((e) => toast(e.message))}>Reconectar</button>}
           {agendaGoogle.acao === 'tentar' && <button type="button" className="btn link" onClick={() => reloadGoogle()}>Tentar novamente</button>}
         </div>
       )}

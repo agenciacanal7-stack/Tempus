@@ -1,26 +1,16 @@
 import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useItens } from '../itens';
 import { Vazio } from '../components/Vazio';
 import { toast } from '../components/Toast';
 import { useTempus } from '../store';
 import { useAssistente, type RespostaIA } from '../ia';
 import { trabalhar } from '../iaTrabalho';
+import { lerItemConta, salvarItemConta } from '../storageConta';
 
-export type CoisaGaveta = { categoria: string; texto: string; feito?: boolean; nota?: string };
-export type Ideia = { texto: string; foto?: string };
+import { fotoPequena, type CoisaGaveta, type Ideia } from '../gavetaMidia';
 const CATS = [{ id: 'filme', nome: '🎬 Filmes e séries' }, { id: 'livro', nome: '📚 Livros' }, { id: 'lugar', nome: '📍 Lugares' }, { id: 'outro', nome: '✨ Outras vontades' }];
-
-// Reduz a foto para caber no banco (lado maior 900px, JPEG).
-export async function fotoPequena(f: File): Promise<string> {
-  const img = await createImageBitmap(f);
-  const k = Math.min(1, 900 / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.7);
-}
 
 // Minha Gaveta: coisas para curtir sem prazo nem cobrança. E o Baú de ideias.
 export function Gaveta() {
@@ -85,14 +75,19 @@ export function Gaveta() {
 
 type Sugestao = NonNullable<RespostaIA['sugestoes']>[number];
 const CAT_NOME: Record<string, string> = { filme: '🎬', livro: '📚', lugar: '📍', outro: '✨' };
-const lerSug = (): { data: string; texto: string; lista: Sugestao[]; recusadas: string[] } => { try { return { data: '', texto: '', lista: [], recusadas: [], ...JSON.parse(localStorage.getItem('tempus.gaveta.ia') || '{}') }; } catch { return { data: '', texto: '', lista: [], recusadas: [] }; } };
+const lerSug = (): { data: string; texto: string; lista: Sugestao[]; recusadas: string[] } => { try { return { data: '', texto: '', lista: [], recusadas: [], ...JSON.parse(lerItemConta('tempus.gaveta.ia') || '{}') }; } catch { return { data: '', texto: '', lista: [], recusadas: [] }; } };
 
 // A IA olha o que você guarda e sugere lançamentos e lugares. Você decide o que entra.
 function SugestoesIA({ gaveta, guardar }: { gaveta: CoisaGaveta[]; guardar: (cat: string, texto: string) => Promise<void> }) {
   const pedir = useAssistente();
   const [st, setSt] = useState(lerSug);
   const [buscando, setBuscando] = useState(false);
-  const mudar = (n: typeof st) => { localStorage.setItem('tempus.gaveta.ia', JSON.stringify(n)); setSt(n); };
+  useEffect(() => {
+    const onConta = () => setSt(lerSug());
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => window.removeEventListener('tempus-conta-mudou', onConta);
+  }, []);
+  const mudar = (n: typeof st) => { salvarItemConta('tempus.gaveta.ia', JSON.stringify(n)); setSt(n); };
   const buscar = () => {
     setBuscando(true);
     trabalhar('IA procurando coisas boas', ['Olhando a sua gaveta…', 'Entendendo o seu gosto…', 'Procurando lançamentos e lugares…'],

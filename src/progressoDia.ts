@@ -1,3 +1,5 @@
+import { lerItemConta, salvarItemConta } from './storageConta';
+
 function ymd(d: Date = new Date()): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -44,7 +46,7 @@ const CHAVE_ENCERRADO = 'tempus.diaEncerrado';
 
 export function lerDiaEncerrado(hoje: string = today()): boolean {
   try {
-    return localStorage.getItem(CHAVE_ENCERRADO) === hoje;
+    return lerItemConta(CHAVE_ENCERRADO) === hoje;
   } catch {
     return false;
   }
@@ -52,7 +54,9 @@ export function lerDiaEncerrado(hoje: string = today()): boolean {
 
 export function marcarDiaEncerrado(hoje: string = today()): void {
   try {
-    localStorage.setItem(CHAVE_ENCERRADO, hoje);
-    window.dispatchEvent(new Event('tempus-dia-encerrado'));
+    if (!salvarItemConta(CHAVE_ENCERRADO, hoje)) return;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tempus-dia-encerrado'));
+    }
   } catch { /* ignora */ }
 }

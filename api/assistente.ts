@@ -1,14 +1,23 @@
 // Assistente do Dito: todas as ações de IA que olham o dia/semana da pessoa.
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
-import { createClient } from '@supabase/supabase-js';
-import { chavesGemini, verificarUsoIA } from './_controle.js';
+import { type SupabaseClient } from '@supabase/supabase-js';
+import { chavesGemini, criarClienteServico, verificarAcessoConta, verificarEstadoIAPausada, verificarUsoIA } from './_controle.js';
+import { avaliarConformidadePrivacidade, registrarMetricaIA } from './_provedor_ia.js';
 import { chamarGeminiComRodizio, contextoTempo, normalizarData, normalizarHora } from './_calendario.js';
 
 export const config = { maxDuration: 60 };
 
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
-type Res = { status: (n: number) => { json: (b: unknown) => void } };
+type Res = { setHeader?: (k: string, v: string) => void; status: (n: number) => { json: (b: unknown) => void } };
+
+export type DepsAssistente = {
+  db?: SupabaseClient;
+  chaves?: string[];
+  chamarGeminiFn?: typeof chamarGeminiComRodizio;
+  exigirAssinaturaAtiva?: boolean;
+  agora?: Date;
+};
 
 const ITEM_MUDA = { type: 'OBJECT', properties: { id: { type: 'STRING' }, data: { type: 'STRING', description: 'AAAA-MM-DD ou vazio' }, hora: { type: 'STRING', description: 'HH:MM ou vazio' }, titulo: { type: 'STRING', description: 'novo título, ou vazio para manter' }, motivo: { type: 'STRING' } }, required: ['id', 'data', 'hora', 'titulo', 'motivo'] };
 const ITEM_NOVA = { type: 'OBJECT', properties: { titulo: { type: 'STRING' }, data: { type: 'STRING' }, hora: { type: 'STRING' }, duracao_min: { type: 'INTEGER' }, repetir: { type: 'STRING', enum: ['nao', 'diario', 'dias_uteis', 'semanal'] } }, required: ['titulo', 'data', 'hora', 'duracao_min', 'repetir'] };
@@ -82,30 +91,73 @@ Senão, PERGUNTE: "escolha" = "perguntar"; em "texto", 1 frase curta reagindo à
   passos: (e) => `QUEBRAR EM PASSOS. Tarefa: "${e}". Em "subtarefas", 3 a 6 passos pequenos e concretos, em ordem. Em "texto", 1 frase.`,
 };
 
-export default async function handler(req: Req, res: Res) {
+export async function processarAssistente(req: Req, res: Res, deps?: DepsAssistente) {
+  res.setHeader?.('Cache-Control', 'no-store');
+  res.setHeader?.('Pragma', 'no-cache');
+  res.setHeader?.('X-Content-Type-Options', 'nosniff');
+
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST.' });
-  const chaves = chavesGemini();
-  if (!chaves.length) return res.status(501).json({ erro: 'Falta GEMINI_API_KEY na Vercel.' });
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const sk = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const db = createClient(url, sk, { auth: { persistSession: false } });
-  const { data: u } = await db.auth.getUser(String(req.headers.authorization || '').replace('Bearer ', ''));
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
 
-  const perm = await verificarUsoIA(db, u.user, 'ia');
-  if (!perm.permitido) return res.status(429).json({ erro: perm.erro });
+  const db = deps?.db ?? criarClienteServico();
+  if (!db) {
+    return res.status(503).json({ erro: 'Serviço indisponível no momento. Acesso bloqueado por segurança.' });
+  }
 
-  const b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as {
+  // Autorização centralizada no servidor ANTES de ler contexto/áudio, contar cota ou acionar provedor.
+  const acesso = await verificarAcessoConta(db, req.headers.authorization, {
+    recurso: 'ia',
+    agoraMs: deps?.agora?.getTime(),
+    exigirAssinaturaAtiva: deps?.exigirAssinaturaAtiva,
+  });
+  if (!acesso.ok) {
+    return res.status(acesso.httpStatus).json({ erro: acesso.erro });
+  }
+
+  let b: {
     acao?: string; entrada?: string; contexto?: string; nome?: string; personalidade?: string;
     glossario?: string; limite?: number; audio?: string; mime?: string;
     hoje_local?: string; hora_local?: string; fuso?: string;
   };
-  if (b?.acao === 'desenhar') return desenhar(chaves[0], String(b.entrada || '').slice(0, 1500), res);
+  try {
+    b = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as typeof b;
+  } catch {
+    return res.status(400).json({ erro: 'Corpo da requisição inválido.' });
+  }
+
+  if (b?.acao === 'desenhar') return res.status(501).json({ erro: 'Geração de imagens externas desativada nesta fase para preservar sua privacidade. Suas imagens já salvas no Mural dos Sonhos permanecem intactas.' });
   const acao = ACOES[String(b?.acao || '')];
   if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
+
+  // Bloqueios globais de pausa e conformidade de privacidade antes de verificar chave ou consumir cota.
+  const estadoPausaInicial = await verificarEstadoIAPausada(db);
+  if (estadoPausaInicial.pausada) {
+    registrarMetricaIA({ modalidade: 'texto', bloqueioPausa: true });
+    return res.status(503).json({ erro: estadoPausaInicial.erro });
+  }
+  const confPriv = avaliarConformidadePrivacidade();
+  if (!confPriv.autorizado) {
+    registrarMetricaIA({ modalidade: 'texto', bloqueioPrivacidade: true });
+    return res.status(403).json({ erro: confPriv.motivo });
+  }
+
+  const chaves = deps?.chaves ?? chavesGemini();
+  if (!chaves.length) return res.status(501).json({ erro: 'Assistente de IA ainda não configurado.' });
+
+  const requestIdRaw = Array.isArray(req.headers['x-request-id']) ? req.headers['x-request-id'][0] : req.headers['x-request-id'];
+  const plataformaRaw = Array.isArray(req.headers['x-dito-plataforma']) ? req.headers['x-dito-plataforma'][0] : req.headers['x-dito-plataforma'];
+
+  const perm = await verificarUsoIA(db, acesso.user, 'ia', {
+    contemDadosPessoais: true,
+    requestId: requestIdRaw ? String(requestIdRaw).slice(0, 120) : null,
+    plataforma: plataformaRaw ? String(plataformaRaw).slice(0, 40) : null,
+    agora: deps?.agora,
+    exigirAssinaturaAtiva: deps?.exigirAssinaturaAtiva,
+  });
+  if (!perm.permitido) return res.status(perm.status || 429).json({ erro: perm.erro });
+
   const tempo = contextoTempo({ hojeLocal: b?.hoje_local, horaLocal: b?.hora_local, fuso: b?.fuso });
   const entrada = String(b.entrada || '').slice(0, 4000);
-  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}, que tem TDAH e ansiedade.
+  const prompt = `Você é o assistente do app Dito, para ${b.nome || 'a pessoa'}. O Dito é um assistente de produtividade inclusivo, pensado para ser acolhedor, claro e acessível a qualquer pessoa (inclusive quem prefere passos simples, previsibilidade e baixo ruído mental). Nunca diagnostique nem presuma condições clínicas; adapte-se ao ritmo e às preferências individuais com comunicação acolhedora, organização clara e divisão de tarefas.
 Agora é ${tempo.agoraTexto} (hoje = ${tempo.hoje}, hora atual = ${tempo.horaAtual}, fuso ${tempo.fuso}). Português do Brasil.
 Calendário de referência (use estas datas exatas, nunca calcule de cabeça):
 ${tempo.tabela14Dias}
@@ -134,15 +186,17 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
     ? ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest']
     : [process.env.GEMINI_MODEL || 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-flash-latest'];
   const modelos = Array.from(new Set(baseModelos));
+  const chamarGemini = deps?.chamarGeminiFn ?? chamarGeminiComRodizio;
 
   const t0 = Date.now();
-  const resIA = await chamarGeminiComRodizio({
+  const resIA = await chamarGemini({
     chaves,
     modelos,
     parts,
     generationConfig: { temperature: criativo ? 1 : 0.3, responseMimeType: 'application/json', responseSchema: SCHEMA },
     thinkingPreferido: 'off',
     timeoutMs: 40000,
+    checarPausa: async () => (await verificarEstadoIAPausada(db)).pausada,
   });
 
   if (!resIA.ok) return res.status(resIA.status).json({ erro: resIA.erro });
@@ -165,26 +219,8 @@ ${String(b.contexto || '(vazio)').slice(0, 14000)}`;
   }
 }
 
-// Desenho do sonho: uma ilustração feita pelo modelo de imagem do Gemini (Nano Banana).
-// Tenta os modelos do mais novo ao mais antigo; se nenhum responder, devolve o motivo e o app mostra só a cena escrita.
-async function desenhar(gkey: string, descricao: string, res: Res) {
-  if (!descricao) return res.status(400).json({ erro: 'Falta a descrição do desenho.' });
-  const modelos = [process.env.GEMINI_IMAGE_MODEL, 'gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-2.5-flash-image'].filter(Boolean) as string[];
-  const texto = `Create a soft painted illustration, wide 16:9 composition, warm golden light, hopeful and cozy mood, rich but gentle colors. No text, no letters, no logos, no watermarks. Scene: ${descricao}`;
-  const erros: string[] = [];
-  for (const m of Array.from(new Set(modelos))) {
-    for (const cfg of [{ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '16:9' } }, { responseModalities: ['TEXT', 'IMAGE'] }]) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: cfg }),
-      }).catch(() => null);
-      const j = r ? await r.json().catch(() => ({})) : {};
-      const parte = (j?.candidates?.[0]?.content?.parts || []).find((p: { inlineData?: { data?: string } }) => p.inlineData?.data);
-      if (r?.ok && parte) return res.status(200).json({ imagem: `data:${parte.inlineData.mimeType || 'image/png'};base64,${parte.inlineData.data}`, modelo: m });
-      erros.push(`${m}: ${j?.error?.message || r?.status || 'sem resposta'}`);
-      if (r?.status !== 400) break; // 400 = configuração não aceita: tenta sem ela; outros erros: próximo modelo
-    }
-  }
-  return res.status(502).json({ erro: `Não deu para desenhar agora. ${erros.slice(-1)[0] || ''}`, detalhes: erros });
+export default async function handler(req: Req, res: Res) {
+  return processarAssistente(req, res);
 }
+
+

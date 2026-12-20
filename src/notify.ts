@@ -4,6 +4,8 @@ import { isDesktop, desktopNotify } from './desktop';
 import { isIOSApp, iosNotify, permissaoIOS, agendadoNoIOS } from './ios';
 import { prefsLocais, type NotifPrefs } from './prefs';
 import { tocarSomAviso } from './sons';
+import { obterContaAtivaNotificacoes, sanitizarTextoNotificacao } from './notificacoesSeguras';
+import { lerItemConta, obterUidStorageConta, salvarItemConta } from './storageConta';
 
 const hm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 // Diz se o tipo de aviso (pelo tag) está ligado nas preferências e fora do horário de silêncio.
@@ -33,23 +35,32 @@ export function canNotify() { return isDesktop() || isIOSApp() || 'Notification'
 
 export async function notify(title: string, body: string, tag?: string) {
   if (!permitido(tag)) return;
-  if (isDesktop()) { desktopNotify(title, body); return; }
+  const tituloSeguro = sanitizarTextoNotificacao(title, 120) || 'Dito';
+  const corpoSeguro = sanitizarTextoNotificacao(body, 280);
+  if (isDesktop()) { desktopNotify(tituloSeguro, corpoSeguro); return; }
   tocarSomAviso(prefsLocais().notif.som);
-  if (isIOSApp()) { if (!agendadoNoIOS(tag)) iosNotify(title, body); return; }
+  if (isIOSApp()) { if (!agendadoNoIOS(tag)) iosNotify(tituloSeguro, corpoSeguro); return; }
   if (!canNotify()) return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) { await reg.showNotification(title, { body, tag, icon: '/icon-192.png' }); return; }
+    if (reg) { await reg.showNotification(tituloSeguro, { body: corpoSeguro, tag, icon: '/icon-192.png' }); return; }
   } catch { /* tenta do jeito simples */ }
-  try { new Notification(title, { body, tag, icon: '/icon-192.png' }); } catch { /* ignora */ }
+  try { new Notification(tituloSeguro, { body: corpoSeguro, tag, icon: '/icon-192.png' }); } catch { /* ignora */ }
 }
 
-// Guarda o que já foi avisado hoje, para não repetir.
+// Guarda o que já foi avisado hoje, estritamente isolado por conta validada (sem fallback 'anon').
 export function once(key: string): boolean {
+  const uid = obterContaAtivaNotificacoes() || obterUidStorageConta();
+  if (!uid) return false;
   const k = `tempus.avisado.${new Date().toDateString()}`;
-  const seen: string[] = JSON.parse(localStorage.getItem(k) || '[]');
+  let seen: string[] = [];
+  try {
+    seen = JSON.parse(lerItemConta(k, uid) || '[]');
+  } catch {
+    seen = [];
+  }
   if (seen.includes(key)) return false;
   seen.push(key);
-  localStorage.setItem(k, JSON.stringify(seen));
+  salvarItemConta(k, JSON.stringify(seen), uid);
   return true;
 }

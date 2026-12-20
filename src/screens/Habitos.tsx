@@ -2,7 +2,7 @@ import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
 import { useItens } from '../itens';
-import { viagemAtiva, type Viagem } from './Rotinas';
+import { viagemAtiva, type Viagem } from '../rotinasBase';
 import { useTempus } from '../store';
 import { addDays, today, ymd } from '../dates';
 import { Vazio } from '../components/Vazio';

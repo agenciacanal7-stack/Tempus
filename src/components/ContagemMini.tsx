@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTempus } from '../store';
 import { useAlertas, destaque, relogio } from '../alertas';
 import { fecharJanelaContagem } from '../desktop';
+import { salvarItemConta } from '../storageConta';
 
 // Janelinha flutuante do Mac (#contagem-mini): só o relógio grande, por cima de tudo.
 export function ContagemMini() {
@@ -25,7 +26,7 @@ export function ContagemMini() {
       <div className="mini-linha" data-tauri-drag-region>
         <span className="mini-ponto" aria-hidden="true" data-tauri-drag-region />
         <span className="mini-titulo" data-tauri-drag-region>{c.titulo}{c.hora ? ` · ${c.foco ? 'até ' : ''}${c.hora}` : ''}</span>
-        <button type="button" className="mini-fechar" aria-label="Fechar a janelinha" title="Fechar (a contagem continua no app e na barra de menus)" onClick={() => { localStorage.setItem('tempus.mini.fechada', c.chave); fecharJanelaContagem(); }}>✕</button>
+        <button type="button" className="mini-fechar" aria-label="Fechar a janelinha" title="Fechar (a contagem continua no app e na barra de menus)" onClick={() => { salvarItemConta('tempus.mini.fechada', c.chave); fecharJanelaContagem(); }}>✕</button>
       </div>
       <div className="mini-relogio" data-tauri-drag-region>{c.falta > 0 ? relogio(c.falta) : c.foco ? 'Tempo!' : 'Agora!'}</div>
       <span className="contagem-barra mini-barra-progresso" data-tauri-drag-region><span style={{ width: `${pct}%` }} /></span>

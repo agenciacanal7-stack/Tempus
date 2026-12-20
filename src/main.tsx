@@ -7,27 +7,34 @@ import './styles.css';
 import { aplicarLeitura, lerLeitura } from './leitura';
 import { aplicarHumor, lerHumor } from './humor';
 import { aplicarFavicon, lerCorIcone } from './iconeApp';
+import { tratarRetornoPopupGoogle } from './google';
+
+const ehPopupOAuth = tratarRetornoPopupGoogle();
 
 const Admin = lazy(() => import('./screens/Admin').then((m) => ({ default: m.Admin })));
 const ehAdmin = window.location.pathname.startsWith('/admin');
 
-aplicarLeitura(lerLeitura());
-aplicarHumor(lerHumor());
-aplicarFavicon(lerCorIcone());
+if (!ehPopupOAuth) {
+  aplicarLeitura(lerLeitura());
+  aplicarHumor(lerHumor());
+  aplicarFavicon(lerCorIcone());
+}
 
-createRoot(document.getElementById('root') as HTMLElement).render(
-  <StrictMode>
-    {ehAdmin ? (
-      <Suspense fallback={null}>
-        <Admin />
-      </Suspense>
-    ) : (
-      <TempusProvider>
-        {window.location.hash.startsWith('#contagem-mini') ? <ContagemMini /> : <App />}
-      </TempusProvider>
-    )}
-  </StrictMode>
-);
+if (!ehPopupOAuth) {
+  createRoot(document.getElementById('root') as HTMLElement).render(
+    <StrictMode>
+      {ehAdmin ? (
+        <Suspense fallback={null}>
+          <Admin />
+        </Suspense>
+      ) : (
+        <TempusProvider>
+          {window.location.hash.startsWith('#contagem-mini') ? <ContagemMini /> : <App />}
+        </TempusProvider>
+      )}
+    </StrictMode>
+  );
+}
 
 // Liga o modo offline e as notificações. A cada abertura, o navegador busca a versão nova e aquece o cache.
 if ('serviceWorker' in navigator && !window.location.hash.startsWith('#contagem-mini') && !ehAdmin) {

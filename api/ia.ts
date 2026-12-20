@@ -1,9 +1,9 @@
 // Porta das IAs: Claude, ChatGPT e Siri criam, listam e concluem tarefas no Dito.
 // - /api/mcp      → servidor MCP (Claude, ChatGPT conectores)
 // - /api/tarefas  → API simples (ChatGPT GPT com Ações e Atalho da Siri)
-// A chave pessoal vem em ?k=..., ou no cabeçalho Authorization: Bearer ...
+// Autenticação obrigatória via cabeçalho Authorization: Bearer <chave> (chaves na URL são rejeitadas).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { chavesGemini } from './_controle.js';
+import { chavesGemini, planoIAPrivadoVerificado, verificarContaElegivelPorUserId, verificarEstadoIAPausada } from './_controle.js';
 import {
   ajustarSugestaoPassada, chamarGeminiComRodizio, contextoTempo, normalizarData, normalizarHora, somarDiasISO,
 } from './_calendario.js';
@@ -29,7 +29,10 @@ export const config = { maxDuration: 60 };
 const ehTextoCru = (lista: NovaTarefa[]) => lista.length === 1 && !!(lista[0].titulo || lista[0].title) &&
   !lista[0].data && !lista[0].hora && !lista[0].prioridade && !lista[0].tipo && !lista[0].subtarefas && !lista[0].tags;
 
-async function entenderTexto(texto: string, agenda = ''): Promise<{ itens: NovaTarefa[] | null; erro?: string }> {
+async function entenderTexto(db: SupabaseClient, texto: string, agenda = ''): Promise<{ itens: NovaTarefa[] | null; erro?: string }> {
+  const estadoPausa = await verificarEstadoIAPausada(db);
+  if (estadoPausa.pausada) return { itens: null, erro: estadoPausa.erro || 'IA pausada' };
+  if (!planoIAPrivadoVerificado()) return { itens: null, erro: 'IA externa pausada por privacidade; tarefa salva sem processamento externo.' };
   const chaves = chavesGemini();
   if (!chaves.length) return { itens: null, erro: 'sem GEMINI_API_KEY' };
   const tempo = contextoTempo();
@@ -53,7 +56,7 @@ async function entenderTexto(texto: string, agenda = ''): Promise<{ itens: NovaT
       required: ['tipo', 'titulo', 'data', 'hora', 'duracao_min', 'repetir', 'prioridade', 'subtarefas', 'tags', 'notas', 'sugerido'],
     },
   };
-  const prompt = `Você organiza as tarefas do Micael no app Dito.
+  const prompt = `Você organiza as tarefas no app Dito, um assistente de produtividade inclusivo com comunicação acolhedora, organização clara e divisão em passos simples (sem diagnosticar ninguém).
 Agora é ${tempo.agoraTexto} (hoje = ${tempo.hoje}, hora atual = ${tempo.horaAtual}, fuso de Brasília).
 
 Calendário de referência (USE ESTA TABELA EXATA para qualquer data relativa — nunca chute o dia da semana):
@@ -83,6 +86,7 @@ ${agenda || '(nada marcado)'}`;
     generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema },
     thinkingPreferido: 'off',
     timeoutMs: 30000,
+    checarPausa: async () => (await verificarEstadoIAPausada(db)).pausada,
   });
 
   if (!resIA.ok) return { itens: null, erro: resIA.erro.slice(0, 200) };
@@ -214,7 +218,7 @@ function tools() {
   const tempo = contextoTempo();
   const quando = `Hoje é ${diaSemanaSP()} (${hojeSP()}), fuso de Brasília. Próximos dias:\n${tempo.tabela14Dias}`;
   return [
-    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Dito, o app de tarefas do Micael. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando}\nConverta datas relativas ("sexta", "dia 20") para AAAA-MM-DD usando a tabela acima. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com folgas (ela tem TDAH: dias leves, coisas difíceis de manhã).`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
+    { name: 'criar_tarefas', description: `Cria uma ou mais tarefas no Dito. Elas aparecem na hora no site, no Mac e no iPhone, e as que têm horário vão para o Google Agenda. ${quando}\nConverta datas relativas ("sexta", "dia 20") para AAAA-MM-DD usando a tabela acima. Quando a pessoa passar várias coisas, separe cada uma em uma tarefa e, se ela pedir para organizar, use listar_tarefas antes para ver a agenda e distribua com comunicação acolhedora, dias equilibrados e folgas realistas adaptadas ao ritmo da pessoa.`, inputSchema: { type: 'object', properties: { tarefas: { type: 'array', items: TAREFA_SCHEMA, description: 'Lista de tarefas a criar.' } }, required: ['tarefas'] } },
     { name: 'listar_tarefas', description: `Lista as tarefas abertas do Dito. Hoje é ${diaSemanaSP()} (${hojeSP()}).`, inputSchema: { type: 'object', properties: { periodo: { type: 'string', enum: ['hoje', 'semana', 'atrasadas', 'sem_data', 'todas'], description: 'Quais tarefas mostrar.' } } } },
     { name: 'concluir_tarefa', description: 'Marca uma tarefa como feita (use o id de listar_tarefas).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   ];
@@ -266,37 +270,169 @@ async function mcp(db: SupabaseClient, uid: string, msg: { jsonrpc: string; id?:
   }
 }
 
-function header(req: Req, k: string) { const v = req.headers[k]; return Array.isArray(v) ? v[0] : v; }
+function header(req: Req, k: string) {
+  const target = k.toLowerCase();
+  for (const [hk, hv] of Object.entries(req.headers || {})) {
+    if (hk.toLowerCase() === target) return Array.isArray(hv) ? hv[0] : hv;
+  }
+  return undefined;
+}
 
-export default async function handler(req: Req, res: Res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, mcp-session-id, mcp-protocol-version');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+const HOSTS_HTTPS_PERMITIDOS = new Set([
+  'tempus-mu-three.vercel.app',
+  'claude.ai',
+  'chatgpt.com',
+  'chat.openai.com',
+]);
+
+const PARAMS_CREDENCIAL_PROIBIDOS = ['k', 'key', 'token', 'access_token', 'api_key'];
+
+export function origemPermitida(origin: string | undefined): boolean {
+  if (!origin) return false;
+  const limpa = origin.trim();
+  const extras = (process.env.DITO_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (extras.includes(limpa)) return true;
+  try {
+    const u = new URL(limpa);
+    if (u.protocol === 'https:' && !u.port && HOSTS_HTTPS_PERMITIDOS.has(u.hostname.toLowerCase())) {
+      return true;
+    }
+    if ((u.protocol === 'tauri:' || u.protocol === 'capacitor:') && u.hostname.toLowerCase() === 'localhost') {
+      return true;
+    }
+    if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1') && u.port === '5173') {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function extrairBearer(authHeader: string | undefined): string | null {
+  if (!authHeader) return null;
+  const m = authHeader.trim().match(/^Bearer\s+(\S+)$/i);
+  if (!m) return null;
+  const token = m[1].trim();
+  return token.length >= 20 ? token : null;
+}
+
+export type IADeps = {
+  db?: SupabaseClient;
+  entenderTextoFn?: typeof entenderTexto;
+};
+
+async function validarContaIntegracao(
+  db: SupabaseClient,
+  key: string
+): Promise<{ ok: true; uid: string; permitirIA: boolean } | { ok: false; status: number; erro: string }> {
+  try {
+    const { data: row, error: keyErr } = await db
+      .from('ai_keys')
+      .select('user_id')
+      .eq('key', key)
+      .maybeSingle();
+
+    if (keyErr) {
+      return { ok: false, status: 503, erro: 'Falha ao verificar credencial. Acesso negado por segurança.' };
+    }
+    if (!row?.user_id) {
+      return { ok: false, status: 401, erro: 'Chave inválida ou revogada. Gere uma nova em Ajustes › Conectar IAs.' };
+    }
+
+    const uid = String(row.user_id);
+    const eleg = await verificarContaElegivelPorUserId(db, uid);
+    if (!eleg.ok) {
+      if (eleg.motivo === 'erro_verificacao') {
+        return { ok: false, status: 503, erro: 'Falha ao verificar permissões da conta. Acesso negado por segurança.' };
+      }
+      if (eleg.motivo === 'conta_inexistente') {
+        return { ok: false, status: 401, erro: 'Conta não encontrada.' };
+      }
+      return { ok: false, status: 403, erro: 'Conta sem permissão ativa para integrações.' };
+    }
+
+    if (!eleg.permitirIntegracoes) {
+      return { ok: false, status: 403, erro: 'Integrações externas desativadas para esta conta.' };
+    }
+
+    return { ok: true, uid, permitirIA: eleg.permitirIA };
+  } catch {
+    return { ok: false, status: 503, erro: 'Falha de conexão ao validar acesso. Acesso negado por segurança.' };
+  }
+}
+
+export async function processarIA(req: Req, res: Res, deps: IADeps = {}) {
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  const origin = header(req, 'origin')?.trim();
+  if (origin) {
+    if (!origemPermitida(origin)) {
+      return res.status(403).json({ erro: 'Origem não autorizada.' });
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, mcp-session-id, mcp-protocol-version');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  }
+
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   const url = new URL(req.url || '/', 'https://x');
   const modo = url.searchParams.get('modo') || 'mcp';
-  const key = url.searchParams.get('k') || (header(req, 'authorization') || '').replace(/^Bearer\s+/i, '').trim();
 
-  const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  if (!sbUrl || !sbKey) return res.status(500).json({ erro: 'Servidor sem configuração.' });
-  if (!key || key.length < 20) return res.status(401).json({ erro: 'Falta a chave do Dito (veja Ajustes › Conectar IAs).' });
-  const db = createClient(sbUrl, sbKey, { auth: { persistSession: false } });
-  const { data: row } = await db.from('ai_keys').select('user_id').eq('key', key).maybeSingle();
-  if (!row) return res.status(401).json({ erro: 'Chave inválida. Gere uma nova em Ajustes › Conectar IAs.' });
-  const uid = row.user_id as string;
+  // Rejeita credenciais na URL para impedir vazamento em logs, histórico e proxies.
+  for (const p of PARAMS_CREDENCIAL_PROIBIDOS) {
+    if (url.searchParams.has(p)) {
+      return res.status(400).json({ erro: 'Chave na URL não é aceita por segurança. Envie apenas no cabeçalho Authorization: Bearer.' });
+    }
+  }
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || 'null') : req.body;
+  const key = extrairBearer(header(req, 'authorization'));
+  if (!key) {
+    res.setHeader('WWW-Authenticate', 'Bearer realm="dito"');
+    return res.status(401).json({ erro: 'Autenticação ausente ou inválida. Use Authorization: Bearer <sua_chave>.' });
+  }
+
+  let db = deps.db;
+  if (!db) {
+    const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    if (!sbUrl || !sbKey) return res.status(500).json({ erro: 'Servidor sem configuração.' });
+    db = createClient(sbUrl, sbKey, { auth: { persistSession: false } });
+  }
+
+  const acesso = await validarContaIntegracao(db, key);
+  if (!acesso.ok) {
+    if (acesso.status === 401) res.setHeader('WWW-Authenticate', 'Bearer realm="dito", error="invalid_token"');
+    return res.status(acesso.status).json({ erro: acesso.erro });
+  }
+
+  const { uid, permitirIA } = acesso;
+
+  let body: unknown = req.body;
+  if (typeof req.body === 'string') {
+    try {
+      body = JSON.parse(req.body || 'null');
+    } catch {
+      return res.status(400).json({ erro: 'Corpo JSON inválido.' });
+    }
+  }
 
   if (modo === 'mcp') {
     if (req.method === 'GET') return res.status(405).json({ erro: 'Use POST.' });
     if (req.method === 'DELETE') return res.status(200).end();
+    if (!body || typeof body !== 'object') return res.status(400).json({ erro: 'Requisição MCP inválida.' });
     if (Array.isArray(body)) {
-      const out = (await Promise.all(body.map((m) => mcp(db, uid, m)))).filter(Boolean);
+      const out = (await Promise.all(body.map((m) => mcp(db!, uid, m)))).filter(Boolean);
       return out.length ? res.status(200).json(out) : res.status(202).end();
     }
-    const out = await mcp(db, uid, body);
+    const out = await mcp(db, uid, body as { jsonrpc: string; id?: string | number; method: string; params?: Record<string, unknown> });
     return out ? res.status(200).json(out) : res.status(202).end();
   }
 
@@ -307,13 +443,18 @@ export default async function handler(req: Req, res: Res) {
       return res.status(200).json({ hoje: hojeSP(), tarefas: l });
     }
     if (req.method === 'POST') {
-      let lista: NovaTarefa[] = Array.isArray(body?.tarefas) ? body.tarefas : [body || {}];
+      const bodyObj = (body && typeof body === 'object' ? body : {}) as { tarefas?: NovaTarefa[] };
+      let lista: NovaTarefa[] = Array.isArray(bodyObj.tarefas) ? bodyObj.tarefas : [bodyObj as NovaTarefa];
       let ia: string | undefined;
       if (ehTextoCru(lista)) {
-        const sem = await listar(db, uid, 'semana').catch(() => []);
-        const ag = sem.map((t: { due_date: string | null; due_time: string | null; minutes?: number | null; title: string }) => `${t.due_date || ''} ${t.due_time ? String(t.due_time).slice(0, 5) : 'sem hora'}${t.minutes ? ` (${t.minutes}min)` : ''} - ${t.title}`).join('\n');
-        const r = await entenderTexto(String(lista[0].titulo || lista[0].title), ag);
-        if (r.itens) { lista = r.itens; ia = 'ok'; } else ia = r.erro;
+        if (!permitirIA) {
+          ia = 'IA desativada para esta conta; tarefa salva sem processamento externo.';
+        } else {
+          const sem = await listar(db, uid, 'semana').catch(() => []);
+          const ag = sem.map((t: { due_date: string | null; due_time: string | null; minutes?: number | null; title: string }) => `${t.due_date || ''} ${t.due_time ? String(t.due_time).slice(0, 5) : 'sem hora'}${t.minutes ? ` (${t.minutes}min)` : ''} - ${t.title}`).join('\n');
+          const r = await (deps.entenderTextoFn || entenderTexto)(db, String(lista[0].titulo || lista[0].title), ag);
+          if (r.itens) { lista = r.itens; ia = 'ok'; } else ia = r.erro;
+        }
       }
       const feitas = await criar(db, uid, lista);
       return res.status(200).json({ criadas: feitas.length, tarefas: feitas, ia, mensagem: `Anotado no Dito: ${feitas.map(resumo).join('; ')}` });
@@ -322,4 +463,8 @@ export default async function handler(req: Req, res: Res) {
   } catch (e) {
     return res.status(400).json({ erro: (e as Error).message });
   }
+}
+
+export default async function handler(req: Req, res: Res) {
+  return processarIA(req, res);
 }

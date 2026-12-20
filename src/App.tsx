@@ -47,7 +47,7 @@ const Sonhos = lazy(() => import('./screens/Sonhos').then((m) => ({ default: m.S
 const Visoes = lazy(() => import('./screens/Visoes').then((m) => ({ default: m.Visoes })));
 const Rotinas = lazy(() => import('./screens/Rotinas').then((m) => ({ default: m.Rotinas })));
 import { isDesktop, setTray, trayText, onTrayAction, sincronizarAlerta, janelaContagem } from './desktop';
-import { isIOSApp, agendarIOS, permissaoIOS, contagemAoVivoIOS } from './ios';
+import { isIOSApp, agendarIOS, permissaoIOS, contagemAoVivoIOS, pararLiveActivityIOS } from './ios';
 import { lerPrefs } from './prefs';
 import { todayTasks } from './store';
 import { ContagemTarefa } from './components/ContagemTarefa';
@@ -55,6 +55,9 @@ import { AtualizacaoApp } from './components/AtualizacaoApp';
 import { RemedioFaixa } from './components/Cuidados';
 import { OfflineFaixa } from './components/OfflineFaixa';
 import { estaOffline } from './offline';
+import { limparGrantOffline, salvarGrantOfflineAssinado, verificarGrantOfflineSeguro, type EstadoAcesso } from './acessoOffline';
+import { lerItemConta, salvarItemConta } from './storageConta';
+import { obterGeracaoSessaoItens, obterUidSessaoItens } from './sessaoItens';
 import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes, destaque } from './alertas';
 
 const SCREENS = TELAS;
@@ -68,7 +71,7 @@ function readHash() {
 
 export function App() {
   const { idioma, tx } = useTx();
-  const { session, loading, tasks, xp, settings, badDay } = useTempus();
+  const { session, loading, tasks, xp, settings, badDay, recuperandoSenha, erroRecuperacao, concluirRecuperacaoSenha } = useTempus();
   const { doses } = useCuidados();
   // App de Mac: leva o som e o destaque escolhidos em Ajustes.
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
@@ -98,15 +101,7 @@ export function App() {
   useEffect(() => { if (isIOSApp()) permissaoIOS(); }, []);
   const alertas = useAlertas();
   useEffect(() => { if (isIOSApp() && session && settings) agendarIOS(tasks, settings, alertas); }, [tasks, settings, session, alertas]);
-  // iPhone: contagem regressiva grande e correndo na tela bloqueada.
-  useEffect(() => {
-    if (!isIOSApp() || !session) return;
-    const f = () => contagemAoVivoIOS(tasks, alertas);
-    f();
-    const id = setInterval(f, 3000);
-    document.addEventListener('visibilitychange', f);
-    return () => { clearInterval(id); document.removeEventListener('visibilitychange', f); };
-  }, [tasks, alertas, session]);
+
   const [route, setRoute] = useState(readHash);
   const [quick, setQuick] = useState<false | 'texto' | 'voz'>(false);
   const [busca, setBusca] = useState(false);
@@ -181,14 +176,33 @@ export function App() {
     else if (a === 'ansiedade') window.dispatchEvent(new Event('tempus-ansiedade'));
   }), []);
 
-  const [acesso, setAcesso] = useState<{ verificado: boolean; aprovado: boolean; status: string; feedbackAtivo: boolean; flags: Record<string, boolean> }>({
+  const ACESSO_INICIAL: EstadoAcesso = {
     verificado: false,
-    aprovado: true,
-    status: 'aprovado',
+    aprovado: false,
+    status: 'verificando',
+    plano: 'teste',
     feedbackAtivo: false,
     flags: {},
-  });
+  };
+  const [acesso, setAcesso] = useState<EstadoAcesso>(ACESSO_INICIAL);
   const [feedbackAberto, setFeedbackAberto] = useState(false);
+
+  // iPhone: contagem regressiva grande e correndo na tela bloqueada (privacidade por padrão + parada em logout/troca/expiração).
+  useEffect(() => {
+    if (!isIOSApp()) return;
+    const uid = session?.user?.id ?? null;
+    if (!uid || !acesso.aprovado) {
+      pararLiveActivityIOS().catch(() => {});
+      return;
+    }
+    const geracao = obterGeracaoSessaoItens();
+    const exibirTitulo = Boolean(lerPrefs(settings?.prefs).notif.live_activity_titulo);
+    const f = () => contagemAoVivoIOS(tasks, alertas, { uid, geracao, exibirTitulo });
+    f();
+    const id = setInterval(f, 3000);
+    document.addEventListener('visibilitychange', f);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', f); };
+  }, [tasks, alertas, session?.user?.id, acesso.aprovado, settings?.prefs]);
 
   const aparelhoAtual = () => (isDesktop() ? 'Mac · App' : isIOSApp() ? 'iPhone · App' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Navegador');
 
@@ -202,56 +216,95 @@ export function App() {
   };
 
   const checarAcesso = async () => {
-    if (!session?.access_token) return;
-    const cacheAcesso = () => {
-      try {
-        const c = JSON.parse(localStorage.getItem('tempus.acesso.cache') || 'null');
-        if (c && typeof c.aprovado === 'boolean') return c;
-      } catch { /* nada */ }
-      return { verificado: true, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} };
+    if (!session?.user?.id) return;
+    const uid = session.user.id;
+    const geracaoAntes = obterGeracaoSessaoItens();
+    const aindaMesmaConta = () => obterUidSessaoItens() === uid && obterGeracaoSessaoItens() === geracaoAntes;
+    const email = (session.user.email || '').toLowerCase();
+
+    // Modo offline: só permite acesso limitado aos dados locais da PRÓPRIA conta mediante
+    // comprovante assinado criptograficamente pelo servidor (ES256) dentro de 72h. Sem garantia suficiente, bloqueia.
+    const fallbackOfflineSeguro = async (motivoSemGrant: 'offline_sem_autorizacao' | 'erro_verificacao'): Promise<EstadoAcesso> => {
+      const grant = await verificarGrantOfflineSeguro(uid, email);
+      if (grant) return grant;
+      return {
+        verificado: true,
+        aprovado: false,
+        status: motivoSemGrant,
+        plano: 'teste',
+        feedbackAtivo: false,
+        flags: {},
+      };
     };
-    if (estaOffline()) {
-      setAcesso(cacheAcesso());
+
+    if (estaOffline() || !session.access_token) {
+      const resOff = await fallbackOfflineSeguro('offline_sem_autorizacao');
+      if (aindaMesmaConta()) setAcesso(resOff);
       return;
     }
     try {
       const r = await fetch(`/api/acesso?aparelho=${encodeURIComponent(aparelhoAtual())}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
+      if (!aindaMesmaConta()) return;
+      if (r.status === 401) {
+        limparGrantOffline(uid);
+        setAcesso({ verificado: true, aprovado: false, status: 'sessao_expirada', plano: 'teste', feedbackAtivo: false, flags: {} });
+        return;
+      }
+      if (r.status === 403) {
+        limparGrantOffline(uid);
+        const j = await r.json().catch(() => ({}));
+        if (!aindaMesmaConta()) return;
+        setAcesso({ verificado: true, aprovado: false, status: String(j.status || 'bloqueado'), plano: 'teste', feedbackAtivo: false, flags: {} });
+        return;
+      }
       if (!r.ok) {
-        setAcesso(cacheAcesso());
+        // Falha do servidor/API nunca aprova conta automaticamente.
+        const resErr = await fallbackOfflineSeguro('erro_verificacao');
+        if (aindaMesmaConta()) setAcesso(resErr);
         return;
       }
       const j = await r.json();
+      if (!aindaMesmaConta()) return;
       const aprovado = Boolean(j.aprovado);
-      const novo = {
+      const novo: EstadoAcesso = {
         verificado: true,
         aprovado,
         status: String(j.status || 'sem_convite'),
+        plano: String(j.plano || 'teste'),
         feedbackAtivo: Boolean(j.feedback_ativo),
         flags: (j.flags as Record<string, boolean>) || {},
       };
       setAcesso(novo);
-      try { localStorage.setItem('tempus.acesso.cache', JSON.stringify(novo)); } catch { /* nada */ }
       if (aprovado) {
+        salvarGrantOfflineAssinado(uid, typeof j.offline_grant_token === 'string' ? j.offline_grant_token : null);
         enviarUso({ abertura: true, tela: route.screen });
-        if (j.aviso?.id && localStorage.getItem('tempus.aviso_visto') !== j.aviso.id) {
-          localStorage.setItem('tempus.aviso_visto', j.aviso.id);
+        if (j.aviso?.id && lerItemConta('tempus.aviso_visto', uid) !== String(j.aviso.id)) {
+          salvarItemConta('tempus.aviso_visto', String(j.aviso.id), uid);
           toast(`${j.aviso.titulo}: ${j.aviso.mensagem}`);
         }
+      } else {
+        limparGrantOffline(uid);
       }
     } catch {
-      setAcesso(cacheAcesso());
+      // Falha de conexão nunca aprova conta automaticamente.
+      const resCatch = await fallbackOfflineSeguro(estaOffline() ? 'offline_sem_autorizacao' : 'erro_verificacao');
+      if (aindaMesmaConta()) setAcesso(resCatch);
     }
   };
 
   useEffect(() => {
     if (!session?.access_token) {
-      setAcesso({ verificado: false, aprovado: true, status: 'aprovado', feedbackAtivo: false, flags: {} });
+      setAcesso(ACESSO_INICIAL);
       return;
     }
+    setAcesso(ACESSO_INICIAL);
     checarAcesso();
-  }, [session?.access_token]);
+    const aoReconectar = () => { checarAcesso(); };
+    window.addEventListener('online', aoReconectar);
+    return () => window.removeEventListener('online', aoReconectar);
+  }, [session?.access_token, session?.user?.id]);
 
   useEffect(() => {
     if (!session?.access_token || !acesso.aprovado) return;
@@ -269,17 +322,21 @@ export function App() {
   useEffect(() => {
     if (!session?.access_token) return;
     let enviados = 0;
+    const telaSegura = () => readHash().screen || 'agora';
     const onErr = (ev: ErrorEvent) => {
       if (enviados >= 2 || !ev.message) return;
       enviados += 1;
+      const tipoErro = ev.error && typeof ev.error === 'object' && 'name' in ev.error ? String((ev.error as { name?: string }).name || 'Error') : 'Error';
       fetch('/api/acesso', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({
           acao: 'erro',
-          aparelho: aparelhoAtual(),
-          tela: window.location.hash || 'agora',
-          mensagem: ev.message,
+          codigo: 'ERR_RUNTIME',
+          plataforma: aparelhoAtual(),
+          versao: 'web',
+          tela: telaSegura(),
+          mensagem: tipoErro,
         }),
       }).catch(() => {});
     };
@@ -300,9 +357,11 @@ export function App() {
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
             body: JSON.stringify({
               acao: 'erro',
-              aparelho: aparelhoAtual(),
-              tela: `desempenho:${window.location.hash || 'agora'}`,
-              mensagem: `Travadinha detectada (${Math.round(lento.duration)} ms)`,
+              codigo: 'PERF_LONGTASK',
+              plataforma: aparelhoAtual(),
+              versao: 'web',
+              tela: `perf:${telaSegura()}`,
+              mensagem: `longtask ${Math.round(lento.duration)}ms`,
             }),
           }).catch(() => {});
         });
@@ -317,8 +376,12 @@ export function App() {
   }, [session?.access_token]);
 
   if (loading) return null;
-  if (!session) return <Login />;
-  if (acesso.verificado && !acesso.aprovado) {
+  if (recuperandoSenha) return <Login modoInicial="redefinir" erroInicial={erroRecuperacao} aoConcluirRedefinicao={concluirRecuperacaoSenha} />;
+  if (!session) return <Login erroInicial={erroRecuperacao} />;
+  if (!acesso.verificado) {
+    return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}><div className="card muted">Verificando acesso…</div></div>;
+  }
+  if (!acesso.aprovado) {
     return <AcessoRestrito email={session.user.email || ''} status={acesso.status} aoVerificar={checarAcesso} />;
   }
 

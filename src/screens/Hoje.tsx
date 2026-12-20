@@ -3,7 +3,7 @@ import { BotaoMural } from '../components/BotaoMural';
 import { eventoDoMural, feitaNoMural } from '../mural';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
-import { useTempus, todayTasks, lateTasks, doneToday, openTasks } from '../store';
+import { useTempus, todayTasks, lateTasks, doneToday, openTasks, tarefaNoDia, eventoGoogleNoDia } from '../store';
 import { Avisos } from '../components/Avisos';
 import { ListaArrastavel } from '../components/ListaArrastavel';
 import { useOrdem } from '../ordem';
@@ -24,6 +24,7 @@ import { useHojeLocal } from '../useHojeLocal';
 import { estadoAgendaGoogle } from '../agendaEstado';
 import { connectGoogle } from '../google';
 import { useItens } from '../itens';
+import { CapturaRapida } from '../components/CapturaRapida';
 
 // Linha do tempo do dia: o que já passou fica clarinho e uma linha marca o "agora".
 function LinhaDoTempo({ itens }: { itens: { id: string; title: string; time: string; google: boolean; mural?: boolean }[] }) {
@@ -78,9 +79,9 @@ export function Hoje() {
   const total = list.length + done.filter((t) => t.planned).length;
   const agendaGoogle = estadoAgendaGoogle(google);
   const localTimed = openTasks(tasks)
-    .filter((t) => t.due_date === hojeStr && (t.due_time || t.kind === 'compromisso'))
-    .map((t) => ({ id: t.id, title: t.title, time: t.due_time ? t.due_time.slice(0, 5) : 'Dia todo', google: false, mural: feitaNoMural(t) }));
-  const googleTimed = agendaGoogle.eventosConsultados ? events.filter((e) => e.date === hojeStr).map((e) => ({ id: e.id, title: e.title, time: e.time || 'Dia todo', google: true })) : [];
+    .filter((t) => tarefaNoDia(t, hojeStr) && (t.due_time || t.all_day || t.end_date || t.kind === 'compromisso'))
+    .map((t) => ({ id: t.id, title: t.title, time: t.all_day ? 'Dia todo' : t.due_time ? t.due_time.slice(0, 5) : 'Dia todo', google: false, mural: feitaNoMural(t) }));
+  const googleTimed = agendaGoogle.eventosConsultados ? events.filter((e) => eventoGoogleNoDia(e, hojeStr)).map((e) => ({ id: e.id, title: e.title, time: e.time || 'Dia todo', google: true })) : [];
   const timed = [...localTimed, ...googleTimed].sort((a, b) => a.time.localeCompare(b.time));
 
   const moveExtra = async () => {
@@ -113,6 +114,7 @@ export function Hoje() {
 
       <div className="hoje-blocos">
         <div className="col" style={{ gap: 20, minWidth: 0 }}>
+          <CapturaRapida placeholder="Adicionar tarefa rápida para hoje (Enter)…" />
           {!tasksLoaded ? (
             <section className="card col" aria-label="Carregando dia"><Vazio desenho="xicara" titulo="Carregando seu dia…" texto="Buscando suas tarefas de hoje." /></section>
           ) : list.length === 0 && guardadasMare === 0 && (
@@ -161,7 +163,7 @@ export function Hoje() {
             {agendaGoogle.status === 'expirado' && (
               <>
                 <span className="warn">{agendaGoogle.titulo}</span>
-                <button type="button" className="btn link" onClick={() => connectGoogle().catch((e) => toast(e.message))}>Reconectar</button>
+                <button type="button" className="btn link" onClick={() => connectGoogle().then((r) => { if (r === 'renovado' || r === 'conectado') toast('Google Agenda reconectado!'); else if (r === 'cancelado') toast('Conexão cancelada.'); }).catch((e) => toast(e.message))}>Reconectar</button>
               </>
             )}
             {agendaGoogle.status === 'erro' && (

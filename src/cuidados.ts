@@ -3,6 +3,8 @@ import { supabase } from './supabase';
 import { useTempus, type Remedio } from './store';
 import { ymd } from './dates';
 import { ehErroRede, enfileirar, estaOffline, lerCache, salvarCache, temPendenciasTabela } from './offline';
+import { lerItemConta, salvarItemConta } from './storageConta';
+import { obterGeracaoSessaoItens, obterUidSessaoItens } from './sessaoItens';
 
 export type Log = { id: number; tipo: 'agua' | 'remedio' | 'comida'; ref: string | null; ml: number | null; created_at: string };
 export type Dose = { key: string; nome: string; dose: string; hora: string; tomado: Log | null };
@@ -39,7 +41,7 @@ export function dosesDoDia(remedios: Remedio[], logs: Log[], data = new Date()):
   return out.sort((a, b) => a.hora.localeCompare(b.hora));
 }
 
-// Registro de hoje: água bebida e remédios tomados (com suporte completo offline + sync).
+// Registro de hoje: água bebida e remédios tomados (com suporte completo offline + sync + isolamento por conta).
 export function useCuidados() {
   const { session, settings, addXp } = useTempus();
   const uid = session?.user.id || '';
@@ -50,46 +52,66 @@ export function useCuidados() {
   const atualizarLogs = useCallback((fn: (prev: Log[]) => Log[]) => {
     setLogs((prev) => {
       const next = fn(prev);
-      if (cacheChave) salvarCache(cacheChave, next);
+      if (cacheChave) salvarCache(cacheChave, next, { sincronizadoComServidor: false, tabela: 'cuidados_log' });
       return next;
     });
   }, [cacheChave]);
 
+  // Limpa imediatamente o estado em memória na troca de conta ou logout antes de carregar a nova conta.
   useEffect(() => {
-    if (!cacheChave) return;
+    setLogs([]);
+    if (!cacheChave || !uid) return;
+    const geracao = obterGeracaoSessaoItens();
     let ativo = true;
     lerCache<Log[]>(cacheChave).then((cached) => {
-      if (ativo && cached) setLogs((prev) => (prev.length ? prev : cached));
+      if (!ativo || obterUidSessaoItens() !== uid || obterGeracaoSessaoItens() !== geracao) return;
+      if (cached) setLogs((prev) => (prev.length ? prev : cached));
     });
     return () => { ativo = false; };
-  }, [cacheChave]);
+  }, [cacheChave, uid]);
 
   const carregar = useCallback(async () => {
-    if (!uid) return;
+    if (!uid) {
+      setLogs([]);
+      return;
+    }
+    const geracao = obterGeracaoSessaoItens();
+    const aindaValido = () => obterUidSessaoItens() === uid && obterGeracaoSessaoItens() === geracao;
+
     if (estaOffline()) {
       const cached = await lerCache<Log[]>(cacheChave);
-      if (cached) setLogs(cached);
+      if (aindaValido() && cached) setLogs(cached);
       return;
     }
     try {
       if (await temPendenciasTabela(uid, 'cuidados_log')) {
         const cached = await lerCache<Log[]>(cacheChave);
-        if (cached) setLogs(cached);
+        if (aindaValido() && cached) setLogs(cached);
         return;
       }
-      const { data, error } = await supabase.from('cuidados_log').select('id,tipo,ref,ml,created_at').eq('dia', dia).order('created_at');
+      const { data, error } = await supabase
+        .from('cuidados_log')
+        .select('id,tipo,ref,ml,created_at')
+        .eq('user_id', uid)
+        .eq('dia', dia)
+        .order('created_at');
+      if (!aindaValido()) return;
       if (!error && data) {
         const lista = data as Log[];
         setLogs(lista);
-        salvarCache(cacheChave, lista);
+        salvarCache(cacheChave, lista, { sincronizadoComServidor: true, tabela: 'cuidados_log' });
       }
     } catch {
       const cached = await lerCache<Log[]>(cacheChave);
-      if (cached) setLogs(cached);
+      if (aindaValido() && cached) setLogs(cached);
     }
   }, [uid, dia, cacheChave]);
 
   useEffect(() => {
+    if (!uid) {
+      setLogs([]);
+      return;
+    }
     carregar();
     const on = () => carregar();
     window.addEventListener('focus', on);
@@ -103,9 +125,10 @@ export function useCuidados() {
       window.removeEventListener('tempus-recarregar', on);
       clearInterval(id);
     };
-  }, [carregar]);
+  }, [carregar, uid]);
 
   const registrar = async (tipo: Log['tipo'], ref: string | null, ml: number | null) => {
+    if (!uid) return;
     const tempId = -(Date.now() * 100 + Math.floor(Math.random() * 100));
     const now = new Date().toISOString();
     const local: Log = { id: tempId, tipo, ref, ml, created_at: now };
@@ -113,17 +136,17 @@ export function useCuidados() {
 
     const payload = { user_id: uid, dia, tipo, ref, ml, created_at: now };
     if (estaOffline()) {
-      if (uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: tempId, dados: payload });
+      await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: tempId, dados: payload });
     } else {
       try {
-        const { data, error } = await supabase.from('cuidados_log').insert({ dia, tipo, ref, ml }).select('id,tipo,ref,ml,created_at').single();
+        const { data, error } = await supabase.from('cuidados_log').insert({ user_id: uid, dia, tipo, ref, ml }).select('id,tipo,ref,ml,created_at').single();
         if (error) {
-          if (ehErroRede(error) && uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: tempId, dados: payload });
+          if (ehErroRede(error)) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: tempId, dados: payload });
         } else if (data) {
           atualizarLogs((l) => l.map((x) => (x.id === tempId ? (data as Log) : x)));
         }
       } catch (e) {
-        if (ehErroRede(e) && uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: tempId, dados: payload });
+        if (ehErroRede(e)) await enfileirar({ uid, tabela: 'cuidados_log', op: 'insert', numId: tempId, dados: payload });
       }
     }
     window.dispatchEvent(new Event('tempus-cuidados'));
@@ -131,15 +154,16 @@ export function useCuidados() {
   };
 
   const apagar = async (id: number) => {
+    if (!uid) return;
     atualizarLogs((l) => l.filter((x) => x.id !== id));
     if (id < 0 || estaOffline()) {
-      if (uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'delete', numId: id });
+      await enfileirar({ uid, tabela: 'cuidados_log', op: 'delete', numId: id });
     } else {
       try {
-        const { error } = await supabase.from('cuidados_log').delete().eq('id', id);
-        if (error && ehErroRede(error) && uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'delete', numId: id });
+        const { error } = await supabase.from('cuidados_log').delete().eq('id', id).eq('user_id', uid);
+        if (error && ehErroRede(error)) await enfileirar({ uid, tabela: 'cuidados_log', op: 'delete', numId: id });
       } catch (e) {
-        if (ehErroRede(e) && uid) await enfileirar({ uid, tabela: 'cuidados_log', op: 'delete', numId: id });
+        if (ehErroRede(e)) await enfileirar({ uid, tabela: 'cuidados_log', op: 'delete', numId: id });
       }
     }
     window.dispatchEvent(new Event('tempus-cuidados'));
@@ -147,14 +171,22 @@ export function useCuidados() {
 
   const agua = logs.filter((l) => l.tipo === 'agua').reduce((a, l) => a + (l.ml || 0), 0);
   useEffect(() => {
+    if (!uid) return;
     const ult = [...logs].reverse().find((l) => l.tipo === 'agua');
     const tom = JSON.stringify({ dia, keys: logs.filter((l) => l.tipo === 'remedio').map((l) => l.ref).sort() });
-    if (localStorage.getItem('tempus.remedios.tomados') !== tom) { localStorage.setItem('tempus.remedios.tomados', tom); window.dispatchEvent(new Event('tempus-remedios')); }
-    localStorage.setItem('tempus.agua.hoje', JSON.stringify({ dia, ml: agua, meta: settings.agua_meta_ml || 0, recipiente: settings.agua_copo_ml || 250, ultimo: ult ? ult.created_at : null }));
-  }, [logs, agua, dia, settings.agua_meta_ml, settings.agua_copo_ml]);
+    if (lerItemConta('tempus.remedios.tomados', uid) !== tom) {
+      salvarItemConta('tempus.remedios.tomados', tom, uid);
+      window.dispatchEvent(new Event('tempus-remedios'));
+    }
+    salvarItemConta(
+      'tempus.agua.hoje',
+      JSON.stringify({ dia, ml: agua, meta: settings.agua_meta_ml || 0, recipiente: settings.agua_copo_ml || 250, ultimo: ult ? ult.created_at : null }),
+      uid,
+    );
+  }, [uid, logs, agua, dia, settings.agua_meta_ml, settings.agua_copo_ml]);
   const doses = dosesDoDia(settings.remedios || [], logs);
   const beber = (ml?: number) => registrar('agua', null, ml || settings.agua_copo_ml || 250);
   const desbeber = () => { const ult = [...logs].reverse().find((l) => l.tipo === 'agua'); if (ult) apagar(ult.id); };
   const tomar = (d: Dose) => (d.tomado ? apagar(d.tomado.id) : registrar('remedio', d.key, null));
-  return { logs, agua, meta: settings.agua_meta_ml || 2000, copo: settings.agua_copo_ml || 250, doses, beber, desbeber, tomar };
+  return { logs: uid ? logs : [], agua: uid ? agua : 0, meta: settings.agua_meta_ml || 2000, copo: settings.agua_copo_ml || 250, doses: uid ? doses : [], beber, desbeber, tomar };
 }

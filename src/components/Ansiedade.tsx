@@ -5,14 +5,15 @@ import { falar, pararVoz, useAudio, useAssistente, type RespostaIA } from '../ia
 import { usePrefs } from '../prefs';
 import { today } from '../dates';
 import { Reacoes, reacoesTexto } from './FimDoDia';
+import { lerItemConta, obterGeracaoStorageConta, obterUidStorageConta, salvarItemConta } from '../storageConta';
 
 // "Como você está?": algumas vezes ao dia o Dito pergunta se há ansiedade.
 // Sim: a IA guia uma técnica diferente a cada vez, passo a passo. Não: um incentivo de coach.
 // Os mesmos horários do aviso do celular (api/push-tick.ts), para o computador perguntar junto.
 
 type Registro = { data: string; hora: string; resposta: 'sim' | 'nao'; tecnica?: string; depois?: 'melhor' | 'igual' };
-const lerHist = (): Registro[] => { try { return JSON.parse(localStorage.getItem('tempus.ansiedade') || '[]'); } catch { return []; } };
-const salvarHist = (r: Registro[]) => localStorage.setItem('tempus.ansiedade', JSON.stringify(r.slice(-80)));
+const lerHist = (uid?: string | null): Registro[] => { try { return JSON.parse(lerItemConta('tempus.ansiedade', uid) || '[]'); } catch { return []; } };
+const salvarHist = (r: Registro[], uid?: string | null) => { salvarItemConta('tempus.ansiedade', JSON.stringify(r.slice(-80)), uid); };
 export function ansiedadeTexto() {
   const r = lerHist().slice(-8);
   return r.length ? `\n\nCHECK-INS DE ANSIEDADE (recentes):\n${r.map((x) => `${x.data} ${x.hora}: ${x.resposta === 'sim' ? `com ansiedade${x.tecnica ? `, fez ${x.tecnica}` : ''}${x.depois ? `, depois ficou ${x.depois}` : ''}` : 'sem ansiedade'}`).join('\n')}` : '';
@@ -34,42 +35,78 @@ export function Ansiedade() {
   const [rodada, setRodada] = useState(0);
 
   useEffect(() => {
-    const abrir = () => setFase('pergunta');
+    const onConta = () => {
+      pararVoz();
+      setFase('fechado');
+      setFrase('');
+      setGuia(null);
+      setRodada(0);
+    };
+    window.addEventListener('tempus-conta-mudou', onConta);
+    const abrir = () => { if (obterUidStorageConta()) setFase('pergunta'); };
     window.addEventListener('tempus-ansiedade', abrir);
-    const porHash = () => { if (location.hash.includes('ansiedade')) { setFase('pergunta'); history.replaceState(null, '', '#agora'); } };
+    const porHash = () => { if (obterUidStorageConta() && location.hash.includes('ansiedade')) { setFase('pergunta'); history.replaceState(null, '', '#agora'); } };
     porHash();
     window.addEventListener('hashchange', porHash);
     // No computador: pergunta nos mesmos horários do aviso, se o app estiver aberto.
     const tique = () => {
-      if (!prefs.notif.ansiedade) return;
+      const uid = obterUidStorageConta();
+      if (!uid || !prefs.notif.ansiedade) return;
       const d = new Date(); const min = d.getHours() * 60 + d.getMinutes(); const data = today();
-      const feitos: string[] = JSON.parse(localStorage.getItem('tempus.ansiedade.slots') || '[]');
+      let feitos: string[] = [];
+      try { feitos = JSON.parse(lerItemConta('tempus.ansiedade.slots', uid) || '[]'); } catch { feitos = []; }
       slotsDoDia(data).forEach((m, i) => {
         const k = `${data}-${i}`;
-        if (min >= m && min <= m + 20 && !feitos.includes(k)) { localStorage.setItem('tempus.ansiedade.slots', JSON.stringify([...feitos, k].slice(-30))); setFase((f) => (f === 'fechado' ? 'pergunta' : f)); }
+        if (min >= m && min <= m + 20 && !feitos.includes(k)) {
+          feitos = [...feitos, k].slice(-30);
+          salvarItemConta('tempus.ansiedade.slots', JSON.stringify(feitos), uid);
+          setFase((f) => (f === 'fechado' ? 'pergunta' : f));
+        }
       });
     };
     tique();
     const id = setInterval(tique, 60000);
-    return () => { window.removeEventListener('tempus-ansiedade', abrir); window.removeEventListener('hashchange', porHash); clearInterval(id); };
+    return () => { window.removeEventListener('tempus-conta-mudou', onConta); window.removeEventListener('tempus-ansiedade', abrir); window.removeEventListener('hashchange', porHash); clearInterval(id); };
   }, [prefs.notif.ansiedade]);
 
-  const registrar = (r: Partial<Registro> & { resposta: 'sim' | 'nao' }) => { const h = lerHist(); h.push({ data: today(), hora: new Date().toTimeString().slice(0, 5), ...r }); salvarHist(h); };
+  const registrar = (r: Partial<Registro> & { resposta: 'sim' | 'nao' }, uidOpt?: string | null) => {
+    const uid = uidOpt ?? obterUidStorageConta();
+    if (!uid) return;
+    const h = lerHist(uid); h.push({ data: today(), hora: new Date().toTimeString().slice(0, 5), ...r }); salvarHist(h, uid);
+  };
   const nao = () => {
-    registrar({ resposta: 'nao' });
-    const antigas: string[] = JSON.parse(localStorage.getItem('tempus.ansiedade.frases') || '[]');
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
+    registrar({ resposta: 'nao' }, uid);
+    let antigas: string[] = [];
+    try { antigas = JSON.parse(lerItemConta('tempus.ansiedade.frases', uid) || '[]'); } catch { antigas = []; }
     setFrase(RESERVA_NAO[antigas.length % RESERVA_NAO.length]); setFase('nao');
-    pedir('ansiedade_nao', antigas.slice(-8).join(' | ') + reacoesTexto()).then((r) => { if (r.texto) { setFrase(r.texto); localStorage.setItem('tempus.ansiedade.frases', JSON.stringify([...antigas, r.texto].slice(-20))); } }).catch(() => {});
+    pedir('ansiedade_nao', antigas.slice(-8).join(' | ') + reacoesTexto()).then((r) => {
+      if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) return;
+      if (r.texto) { setFrase(r.texto); salvarItemConta('tempus.ansiedade.frases', JSON.stringify([...antigas, r.texto].slice(-20)), uid); }
+    }).catch(() => {});
   };
   const sim = () => {
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
     setFase('preparando'); setRodada(0);
-    const usadas = lerHist().filter((x) => x.tecnica).slice(-6).map((x) => x.tecnica).join(', ');
+    const usadas = lerHist(uid).filter((x) => x.tecnica).slice(-6).map((x) => x.tecnica).join(', ');
     pedir('ansiedade', usadas + ansiedadeTexto())
-      .then((r) => { setGuia(r); setFase('sim'); registrar({ resposta: 'sim', tecnica: r.titulo }); })
-      .catch(() => { setGuia({ texto: 'Estou aqui com você. Vamos respirar juntos, bem devagar.', titulo: 'Respiração quadrada', subtarefas: ['Solte os ombros e apoie os pés no chão.', 'Inspire contando 1, 2, 3, 4.', 'Segure o ar contando 1, 2, 3, 4.', 'Solte o ar contando 1, 2, 3, 4.', 'Fique sem ar contando 1, 2, 3, 4. Repita 4 vezes.'], carga: '', mudancas: [], novas: [], perguntas: [], escolha: '' }); setFase('sim'); registrar({ resposta: 'sim', tecnica: 'Respiração quadrada' }); });
+      .then((r) => {
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) return;
+        setGuia(r); setFase('sim'); registrar({ resposta: 'sim', tecnica: r.titulo }, uid);
+      })
+      .catch(() => {
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) return;
+        setGuia({ texto: 'Estou aqui com você. Vamos respirar juntos, bem devagar.', titulo: 'Respiração quadrada', subtarefas: ['Solte os ombros e apoie os pés no chão.', 'Inspire contando 1, 2, 3, 4.', 'Segure o ar contando 1, 2, 3, 4.', 'Solte o ar contando 1, 2, 3, 4.', 'Fique sem ar contando 1, 2, 3, 4. Repita 4 vezes.'], carga: '', mudancas: [], novas: [], perguntas: [], escolha: '' }); setFase('sim'); registrar({ resposta: 'sim', tecnica: 'Respiração quadrada' }, uid);
+      });
   };
   const depois = (como: 'melhor' | 'igual') => {
-    const h = lerHist(); const ult = h[h.length - 1]; if (ult) { ult.depois = como; salvarHist(h); }
+    const uid = obterUidStorageConta();
+    if (!uid) return;
+    const h = lerHist(uid); const ult = h[h.length - 1]; if (ult) { ult.depois = como; salvarHist(h, uid); }
     if (como === 'igual') sim(); else setFase('fim');
   };
   const fechar = () => { setFase('fechado'); setGuia(null); };

@@ -5,6 +5,7 @@ import type { Task } from './store';
 import {
   useItensCompartilhado, mexerCompartilhado, criarItemOffline, salvarItemOffline, apagarItemOffline, type Item,
 } from './itens';
+import { lerItemConta } from './storageConta';
 
 export type AlertaTarefa = { task_id: string; antes: number[]; contagem: number | null };
 
@@ -123,7 +124,7 @@ export type Destaque = { chave: string; titulo: string; hora: string; inicio: nu
 type FocoSalvo = { taskId: string | null; length: number; endAt: number | null; leftMs: number };
 export function focoRodando(tasks: Task[], agora = Date.now()): Destaque | null {
   let f: FocoSalvo | null = null;
-  try { f = JSON.parse(localStorage.getItem('tempus.foco') || 'null'); } catch { f = null; }
+  try { f = JSON.parse(lerItemConta('tempus.foco') || 'null'); } catch { f = null; }
   if (!f || !f.endAt || f.endAt <= agora) return null;
   const t = tasks.find((x) => x.id === f!.taskId);
   const d = new Date(f.endAt);

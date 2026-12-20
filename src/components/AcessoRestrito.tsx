@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { supabase } from '../supabase';
+import { useTempus } from '../store';
+import { toast } from './Toast';
 import { Ic } from './Ic';
 
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export function AcessoRestrito({ email, status, aoVerificar }: Props) {
+  const { sairDaConta } = useTempus();
   const [nome, setNome] = useState('');
   const [plataforma, setPlataforma] = useState('android');
   const [enviado, setEnviado] = useState(status === 'pendente');
@@ -50,6 +52,18 @@ export function AcessoRestrito({ email, status, aoVerificar }: Props) {
           <p className="muted">
             O acesso da conta <strong>{email}</strong> está pausado no momento. Fale com quem te enviou o convite.
           </p>
+        ) : status === 'offline_sem_autorizacao' ? (
+          <p className="muted">
+            Você está sem internet e ainda não há autorização local válida para <strong>{email}</strong>. Conecte-se para validar sua conta com segurança.
+          </p>
+        ) : status === 'erro_verificacao' ? (
+          <p className="muted">
+            Não foi possível confirmar as permissões de <strong>{email}</strong> agora. Por segurança, o acesso fica bloqueado até a verificação concluir.
+          </p>
+        ) : status === 'sessao_expirada' ? (
+          <p className="muted">
+            Sua sessão para <strong>{email}</strong> expirou. Saia e entre novamente para continuar.
+          </p>
         ) : enviado ? (
           <p className="muted">
             Seu pedido para <strong>{email}</strong> já está na fila. Assim que for aprovado, toque em verificar abaixo.
@@ -82,12 +96,12 @@ export function AcessoRestrito({ email, status, aoVerificar }: Props) {
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <button
             type="button"
-            className={enviado || status === 'bloqueado' ? 'btn primary' : 'btn ghost'}
+            className={enviado || status === 'bloqueado' || status === 'offline_sem_autorizacao' || status === 'erro_verificacao' || status === 'sessao_expirada' ? 'btn primary' : 'btn ghost'}
             onClick={aoVerificar}
           >
             Verificar novamente
           </button>
-          <button type="button" className="btn link" onClick={() => supabase.auth.signOut()}>
+          <button type="button" className="btn link" onClick={async () => { const r = await sairDaConta(); toast(r.mensagem); }}>
             Sair
           </button>
         </div>

@@ -1,8 +1,8 @@
 import { Ic } from './Ic';
 import { useItens } from '../itens';
 import { today } from '../dates';
-import type { Capsula } from '../screens/Rotinas';
-import type { Ideia } from '../screens/Gaveta';
+import type { Capsula } from '../rotinasBase';
+import type { Ideia } from '../gavetaMidia';
 
 // No Hoje: cartas da cápsula que chegaram e, num dia calmo, uma ideia do baú.
 export function Surpresas({ diaCalmo }: { diaCalmo: boolean }) {

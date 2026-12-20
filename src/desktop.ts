@@ -1,6 +1,15 @@
 // Ponte com o app de desktop (Tauri). No navegador comum, nada disso roda.
 import type { Task } from './store';
 import { relogio, type Contagem, type Destaque } from './alertas';
+import { supabase } from './supabase';
+import { lerItemConta, removerItemConta, salvarItemConta } from './storageConta';
+import { registrarDispositivoNoServidor, validarPayloadPushRecebido } from './notificacoesSeguras';
+import {
+  carregarSessaoNativaSegura,
+  ehAmbienteNativo,
+  limparSessaoNativaSegura,
+  salvarSessaoNativaSegura,
+} from './sessaoSegura';
 
 type TauriWin = { __TAURI__?: { core: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }; event: { listen: (ev: string, cb: (e: { payload: unknown }) => void) => Promise<() => void> } } };
 const T = () => (window as unknown as TauriWin).__TAURI__;
@@ -9,36 +18,92 @@ export const isDesktop = () => !!T();
 
 const call = <R,>(cmd: string, args?: Record<string, unknown>) => (T() ? (T()!.core.invoke(cmd, args) as Promise<R>) : Promise.resolve(null as R));
 
-// Login guardado também no disco do Mac (não sai nem reiniciando o computador).
-// No app de iPhone, guarda no armazenamento do próprio app (não some com o tempo).
-type CapW = { Capacitor?: { isNativePlatform?: () => boolean; nativePromise: <R = unknown>(p: string, m: string, o?: Record<string, unknown>) => Promise<R> } };
-const capNativo = () => { const c = (window as unknown as CapW).Capacitor; return c && c.isNativePlatform?.() ? c : null; };
-export function saveDesktopSession(s: { access_token: string; refresh_token: string } | null) {
-  const cap = capNativo();
-  if (cap) {
-    const p = s ? cap.nativePromise('Preferences', 'set', { key: 'tempus.sessao', value: JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token }) }) : cap.nativePromise('Preferences', 'remove', { key: 'tempus.sessao' });
-    p.catch(() => {});
+// Armazenamento seguro de sessão nas plataformas nativas (Keychain no Mac/iOS, Keystore no Android).
+// Sem fallback para Preferences, estado.json ou localStorage.
+export function saveDesktopSession(
+  s: { access_token: string; refresh_token: string; uid?: string; user?: { id?: string }; expires_at?: number | null } | null,
+) {
+  if (!ehAmbienteNativo()) return;
+  if (!s) {
+    limparSessaoNativaSegura().catch(() => {});
     return;
   }
-  if (!isDesktop()) return;
-  call('save_session', { data: s ? JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token }) : null }).catch(() => {});
+  salvarSessaoNativaSegura({
+    uid: s.uid || s.user?.id,
+    access_token: s.access_token,
+    refresh_token: s.refresh_token,
+    expires_at: s.expires_at ?? null,
+  }).catch(() => {});
 }
-export async function loadDesktopSession(): Promise<{ access_token: string; refresh_token: string } | null> {
-  const cap = capNativo();
-  if (cap) { try { const r = await cap.nativePromise<{ value: string | null }>('Preferences', 'get', { key: 'tempus.sessao' }); return r.value ? JSON.parse(r.value) : null; } catch { return null; } }
-  if (!isDesktop()) return null;
-  try { const raw = await call<string | null>('load_session'); return raw ? JSON.parse(raw) : null; } catch { return null; }
+export async function loadDesktopSession(): Promise<{ access_token: string; refresh_token: string; uid?: string; expires_at?: number | null } | null> {
+  if (!ehAmbienteNativo()) return null;
+  const r = await carregarSessaoNativaSegura();
+  return r.sessao
+    ? {
+        access_token: r.sessao.access_token,
+        refresh_token: r.sessao.refresh_token,
+        uid: r.sessao.uid,
+        expires_at: r.sessao.expires_at,
+      }
+    : null;
 }
 
-// Registra este Mac para receber avisos do servidor, mesmo com a janela fechada.
-export async function registerDesktop(upsert: (endpoint: string) => Promise<boolean>) {
+// Informa ao processo nativo do Desktop apenas a configuração pública do Supabase Auth (URL e anon key)
+// para renovação oficial de sessão em segundo plano quando a janela estiver fechada.
+export function configurarAuthDesktop(url: string, anonKey: string) {
+  if (!isDesktop() || !url || !anonKey) return;
+  call('set_auth_config', { url, anonKey }).catch(() => {});
+}
+
+export type RespostaRenovacaoDesktop = {
+  status: 'refreshed' | 'still_valid' | 'no_session' | 'backoff' | 'network_error' | 'revoked' | 'storage_unavailable' | 'discarded';
+  uid?: string | null;
+  expires_at?: number | null;
+};
+
+export async function renovarSessaoDesktopCoordenada(force = false): Promise<RespostaRenovacaoDesktop> {
+  if (!isDesktop()) return { status: 'no_session' };
+  try {
+    const r = await call<RespostaRenovacaoDesktop>('refresh_session_coordinated', { force });
+    return r || { status: 'network_error' };
+  } catch {
+    return { status: 'network_error' };
+  }
+}
+
+// Registra este Mac para receber avisos do servidor, com ID isolado por conta e rotação em caso de colisão (M3).
+export async function registerDesktop(upsert?: (endpoint: string) => Promise<boolean>) {
   if (!isDesktop()) return false;
-  let id = (await call<string | null>('get_device').catch(() => null)) || localStorage.getItem('tempus.device');
+  let id = lerItemConta('tempus.device');
   if (!id) id = crypto.randomUUID();
-  localStorage.setItem('tempus.device', id);
-  const ok = await upsert(`desktop:${id}`);
-  if (ok) { await call('set_device', { id }).catch(() => {}); localStorage.setItem('tempus.push', '1'); }
-  return ok;
+
+  const tentarRegistrar = async (deviceId: string): Promise<{ ok: boolean; colisao?: boolean }> => {
+    const endpoint = `desktop:${deviceId}`;
+    if (upsert) {
+      return { ok: await upsert(endpoint) };
+    }
+    const { data } = await supabase.auth.getSession();
+    const accessToken = data.session?.access_token || '';
+    if (!accessToken) return { ok: false };
+    const res = await registrarDispositivoNoServidor({ endpoint, p256dh: '-', auth: '-' }, accessToken);
+    return { ok: res.ok, colisao: res.code === 'ENDPOINT_COLLISION' };
+  };
+
+  let res = await tentarRegistrar(id);
+  if (!res.ok && res.colisao) {
+    // Colisão com conta anterior no mesmo Mac: gera novo ID exclusivo para esta conta e tenta uma vez.
+    id = crypto.randomUUID();
+    res = await tentarRegistrar(id);
+  }
+
+  if (res.ok) {
+    salvarItemConta('tempus.device', id);
+    await call('set_device', { id }).catch(() => {});
+    salvarItemConta('tempus.push', '1');
+  } else {
+    removerItemConta('tempus.push');
+  }
+  return res.ok;
 }
 
 // Garante a permissão de notificação do macOS para o app.
@@ -49,20 +114,42 @@ async function permissaoMac() {
   } catch { /* segue */ }
 }
 
+export async function limparDispositivoDesktop(): Promise<void> {
+  if (!isDesktop()) return;
+  await call('clear_device').catch(() => {});
+}
+
 // Segunda via dos avisos: além do vigia do app (Rust), a própria tela também busca a fila.
 // Quem buscar primeiro mostra; a fila é apagada ao ler, então nunca aparece repetido.
+// Verifica titularidade da conta antes e depois do fetch para descartar avisos atrasados em troca de conta/logout.
 let vigiando = false;
 export function vigiarAvisosDesktop() {
   if (!isDesktop() || vigiando) return;
   vigiando = true;
   permissaoMac();
   const buscar = async () => {
-    const id = localStorage.getItem('tempus.device');
+    const id = lerItemConta('tempus.device');
     if (!id) return;
     try {
-      const r = await fetch(`/api/avisos?d=${id}`, { cache: 'no-store' });
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      const uidAntes = data.session?.user?.id;
+      if (!token || !uidAntes) return;
+      const r = await fetch('/api/avisos', {
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Dito-Device': id,
+        },
+      });
+      if (!r.ok) return;
       const j = await r.json();
-      for (const a of (j.avisos || []) as { title: string; body: string }[]) {
+      const { data: depois } = await supabase.auth.getSession();
+      const uidDepois = depois.session?.user?.id;
+      if (!uidDepois || uidDepois !== uidAntes) return;
+      for (const a of (j.avisos || []) as { uid?: string; escopo?: string; title: string; body: string }[]) {
+        const v = validarPayloadPushRecebido({ uid: a.uid, escopo: a.escopo || 'individual', title: a.title, body: a.body }, uidDepois);
+        if (!v.aceitar) continue;
         desktopNotify(a.title, a.body);
       }
     } catch { /* tenta de novo depois */ }
@@ -105,7 +192,7 @@ const short = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' :
 // Calcula o texto da barra de menus: timer do foco ou a próxima tarefa de hoje.
 export function trayText(tasks: Task[], next: Task | null, contagem?: Contagem | null): { title: string; tooltip: string } {
   let timer: Timer | null = null;
-  try { timer = JSON.parse(localStorage.getItem('tempus.foco') || 'null'); } catch { timer = null; }
+  try { timer = JSON.parse(lerItemConta('tempus.foco') || 'null'); } catch { timer = null; }
   if (timer && timer.endAt) {
     const left = timer.endAt - Date.now();
     const task = tasks.find((x) => x.id === timer?.taskId);
@@ -141,7 +228,7 @@ export function janelaContagem(c: Destaque | null) {
   const chave = c ? c.chave : '';
   if (chave === janelaAberta) return;
   janelaAberta = chave;
-  if (!c || localStorage.getItem('tempus.mini.fechada') === chave) { fecharJanelaContagem(); return; }
+  if (!c || lerItemConta('tempus.mini.fechada') === chave) { fecharJanelaContagem(); return; }
   call('janela_contagem', { abrir: true }).catch(() => {});
 }
 

@@ -41,14 +41,16 @@ export function IAs() {
     toast('Chave pronta!');
   };
 
-  const mcpUrl = key ? `${BASE}/api/mcp?k=${key}` : '';
+  const mcpUrl = `${BASE}/api/mcp`;
+  const tarefasUrl = `${BASE}/api/tarefas`;
+  const bearerHeader = key ? `Bearer ${key}` : '';
 
   return (
     <section className="card col">
       <div className="row" style={{ gap: 8 }}>
         <h2 className="h2 grow">Conectar IAs</h2>
         <Help label="Como as IAs entram no Dito?">
-          Fale com o Claude, ChatGPT ou Siri para criar tarefas direto no Dito. A chave é só sua.
+          Fale com o Claude, ChatGPT ou Siri para criar tarefas direto no Dito. A chave é só sua e vai sempre no cabeçalho Authorization (nunca na URL).
         </Help>
       </div>
       {!loaded ? <div className="small muted">Carregando…</div> : !key ? (
@@ -69,29 +71,31 @@ export function IAs() {
           {aba === 'claude' && (
             <div className="col" style={{ gap: 10 }}>
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-                <li>No Claude (site ou app), abra <b>Configurações › Conectores</b>.</li>
-                <li>Clique em <b>Adicionar conector personalizado</b>.</li>
-                <li>Nome: <b>Dito</b>. Cole o link abaixo e clique em <b>Adicionar</b>.</li>
+                <li>No cliente MCP compatível com cabeçalho <b>Authorization</b> (ex.: Claude Desktop / CLI / conector com Bearer), adicione o servidor remoto abaixo.</li>
+                <li>Use a URL limpa (sem chave na URL) e configure o cabeçalho <b>Authorization</b> com o valor Bearer abaixo.</li>
                 <li>Numa conversa, peça: "anota no Dito: …".</li>
               </ol>
-              <Copiar label="Link do conector (MCP)" value={mcpUrl} />
+              <Copiar label="URL do servidor MCP (sem chave)" value={mcpUrl} />
+              <Copiar label="Cabeçalho Authorization" value={bearerHeader} />
+              <div className="small muted">Nota: conectores web que exigem OAuth sem opção de cabeçalho Bearer precisarão de suporte OAuth dedicado em etapa futura.</div>
             </div>
           )}
 
           {aba === 'chatgpt' && (
             <div className="col" style={{ gap: 10 }}>
-              <div className="small"><b>Jeito 1 (se aparecer "Conectores" no seu ChatGPT):</b> Configurações › Aplicativos e conectores › Modo desenvolvedor › Criar. Cole o mesmo link do Claude, sem autenticação.</div>
-              <Copiar label="Link do conector (MCP)" value={mcpUrl} />
-              <div className="small" style={{ marginTop: 6 }}><b>Jeito 2 (GPT próprio, funciona no Plus):</b></div>
+              <div className="small"><b>Jeito 1 (conector MCP com Bearer):</b> use a URL abaixo (sem chave) e envie o cabeçalho <b>Authorization</b> com o valor Bearer.</div>
+              <Copiar label="URL do servidor MCP (sem chave)" value={mcpUrl} />
+              <Copiar label="Cabeçalho Authorization" value={bearerHeader} />
+              <div className="small" style={{ marginTop: 6 }}><b>Jeito 2 (GPT próprio, recomendado no Plus):</b></div>
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
                 <li>Em chatgpt.com, vá em <b>Explorar GPTs › Criar</b> › aba <b>Configurar</b>.</li>
                 <li>Nome: <b>Dito</b>. Em Instruções, cole: "Quando eu pedir para anotar ou agendar algo, use criarTarefas. Fale em português."</li>
                 <li>Em <b>Ações › Criar nova ação › Importar de URL</b>, cole o link do esquema abaixo.</li>
-                <li>Em <b>Autenticação</b>: Chave de API › Bearer › cole a sua chave.</li>
+                <li>Em <b>Autenticação</b>: Chave de API › <b>Bearer</b> › cole apenas a sua chave.</li>
                 <li>Salve como <b>Somente eu</b>.</li>
               </ol>
               <Copiar label="Link do esquema" value={`${BASE}/openapi.json`} />
-              <Copiar label="Sua chave" value={key} />
+              <Copiar label="Sua chave (Bearer)" value={key} />
             </div>
           )}
 
@@ -101,13 +105,16 @@ export function IAs() {
               <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
                 <li>Abra <b>Atalhos</b> › <b>+</b> (novo atalho). Dê o nome <b>Dito</b> (é o que você vai falar para a Siri). Não use "anota" nem "lembra" no nome: a Siri manda essas palavras para as Notas e os Lembretes dela.</li>
                 <li>Adicione a ação <b>Ditar Texto</b> (idioma: Português do Brasil).</li>
-                <li>Adicione <b>Obter Conteúdo do URL</b>. Cole o link abaixo no URL.</li>
-                <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>, Corpo da Requisição <b>JSON</b>, adicione o campo de texto <b>titulo</b> com o valor <b>Texto Ditado</b>.</li>
+                <li>Adicione <b>Obter Conteúdo do URL</b>. Cole a URL abaixo (sem chave na URL).</li>
+                <li>Toque em <b>Mostrar Mais</b>: Método <b>POST</b>.</li>
+                <li>Em <b>Cabeçalhos</b>, adicione a chave <b>Authorization</b> com o valor Bearer abaixo.</li>
+                <li>Em <b>Corpo da Requisição</b>: escolha <b>JSON</b> e adicione o campo de texto <b>titulo</b> com o valor <b>Texto Ditado</b>.</li>
                 <li>(Opcional) Adicione <b>Mostrar Notificação</b> com "Anotado no Dito ✓".</li>
-                <li>Sem falar com a Siri: <b>Ajustes</b> › <b>Acessibilidade</b> › <b>Toque</b> › <b>Tocar Atrás</b> › <b>Toque Duplo</b> › escolha o atalho <b>Dito</b>. Aí é só dar duas batidinhas nas costas do iPhone.</li>
+                <li>Sem falar com a Siri: <b>Ajustes</b> › <b>Acessibilidade</b> › <b>Toque</b> › <b>Tocar Atrás</b> › <b>Toque Duplo</b> › escolha o atalho <b>Dito</b>.</li>
                 <li>Pronto. Teste falando: "E aí Siri, Dito".</li>
               </ol>
-              <Copiar label="Link para o atalho" value={`${BASE}/api/tarefas?k=${key}`} />
+              <Copiar label="URL para o atalho (sem chave)" value={tarefasUrl} />
+              <Copiar label="Cabeçalho Authorization" value={bearerHeader} />
             </div>
           )}
 
@@ -117,7 +124,8 @@ export function IAs() {
             </div>
           )}
 
-          <button className="btn ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => { if (confirm('Gerar uma chave nova? As IAs conectadas vão precisar do link novo.')) gerar(); }}>Trocar chave</button>
+          <div className="small muted">Segurança: se você já usou um link antigo com <code>?k=...</code>, clique em <b>Trocar chave</b> depois de atualizar seus atalhos para invalidar a chave antiga.</div>
+          <button className="btn ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => { if (confirm('Gerar uma chave nova? As IAs e atalhos conectados vão precisar do novo cabeçalho Authorization.')) gerar(); }}>Trocar chave</button>
         </>
       )}
     </section>

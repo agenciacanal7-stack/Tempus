@@ -1,0 +1,410 @@
+-- Dito 3.0 Turbo — Tarefa 1.5.2: Atomicidade de Mutações Administrativas e Auditoria Append-Only (A1 + A2)
+-- Migração SQL incremental, idempotente e reversível (sem perda de dados e sem ativar cobrança).
+-- NÃO aplicar em produção sem autorização explícita.
+--
+-- ============================================================================
+-- ORDEM DE EXECUÇÃO E DEPENDÊNCIAS
+-- ============================================================================
+-- Executar após:
+--   - 013 / 014 / 015 (convites, admin_config, erros_aparelho, feedbacks)
+--   - 018_admin_audit_log_e_protecao.sql (tabela append-only public.admin_audit_log)
+--   - 021_planos_cortesias_limites.sql (planos_catalogo, plano_limites_padrao, assinaturas_conta, conta_permissoes_ferramenta)
+--   - 023_consolidacao_seguranca_banco.sql
+--   - 024_proteger_push_subscriptions.sql
+--
+-- Objetivo:
+--   Garantir atomicidade transacional entre toda mutação crítica do Dito Control Center
+--   e o registro append-only em public.admin_audit_log (A1), além de impedir gravação
+--   parcial de planos/limites em salvar_plano (A2). Se a escrita de auditoria ou
+--   qualquer etapa da mutação falhar, o PostgreSQL reverte automaticamente toda a transação.
+-- ============================================================================
+
+begin;
+
+-- 1. Sanitizador imutável de alvo_id (bloqueia e-mails, espaços e PII na auditoria)
+create or replace function public.admin_sanitizar_alvo_id(p_valor text)
+returns text
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_limpo text;
+begin
+  if p_valor is null then
+    return null;
+  end if;
+  v_limpo := btrim(p_valor);
+  if v_limpo = '' or position('@' in v_limpo) > 0 or v_limpo ~ '\s' then
+    return null;
+  end if;
+  if v_limpo !~ '^[A-Za-z0-9_-]{1,80}$' then
+    return null;
+  end if;
+  return v_limpo;
+end;
+$$;
+
+-- 2. RPC restrita e atômica para mutações administrativas + registro append-only obrigatório
+create or replace function public.admin_executar_mutacao_auditada(
+  p_admin_user_id uuid,
+  p_acao text,
+  p_payload jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_acao text := btrim(coalesce(p_acao, ''));
+  v_alvo_id text := null;
+  v_detalhes_codigo text := null;
+  v_resultado_extra jsonb := '{}'::jsonb;
+  v_email_alvo text;
+  v_dono_email text;
+  v_id_uuid uuid;
+  v_target_user_id uuid;
+  v_codigo text;
+  v_limite_item jsonb;
+  v_assinatura_row public.assinaturas_conta%rowtype;
+  v_agora timestamptz := now();
+begin
+  if p_admin_user_id is null then
+    raise exception 'ADMIN_USER_ID_OBRIGATORIO' using errcode = '22023';
+  end if;
+
+  if p_payload is null or jsonb_typeof(p_payload) <> 'object' then
+    raise exception 'PAYLOAD_INVALIDO' using errcode = '22023';
+  end if;
+
+  -- Verifica existência da tabela de auditoria antes de qualquer mutação (fail-closed)
+  if to_regclass('public.admin_audit_log') is null then
+    raise exception 'AUDIT_TABLE_UNAVAILABLE' using errcode = '42P01';
+  end if;
+
+  if v_acao = 'salvar_config' then
+    update public.admin_config
+    set
+      ia_pausada = case when p_payload ? 'ia_pausada' then (p_payload->>'ia_pausada')::boolean else ia_pausada end,
+      feedback_ativo = case when p_payload ? 'feedback_ativo' then (p_payload->>'feedback_ativo')::boolean else feedback_ativo end,
+      limite_vagas = case when p_payload ? 'limite_vagas' then (p_payload->>'limite_vagas')::integer else limite_vagas end,
+      limite_voz_dia = case when p_payload ? 'limite_voz_dia' then (p_payload->>'limite_voz_dia')::integer else limite_voz_dia end,
+      limite_ia_dia = case when p_payload ? 'limite_ia_dia' then (p_payload->>'limite_ia_dia')::integer else limite_ia_dia end,
+      link_convite = case when p_payload ? 'link_convite' then p_payload->>'link_convite' else link_convite end,
+      updated_at = v_agora
+    where id = 1;
+
+    if not found then
+      raise exception 'REGISTRO_NAO_ENCONTRADO' using errcode = 'P0002';
+    end if;
+
+    v_alvo_id := 'admin_config_1';
+    v_detalhes_codigo := coalesce(nullif(p_payload->>'detalhes_codigo', ''), 'CONFIG_ATUALIZADA');
+
+  elsif v_acao = 'criar_convite' then
+    insert into public.convites (nome, email, plataforma, status, updated_at)
+    values (
+      coalesce(nullif(btrim(p_payload->>'nome'), ''), split_part(lower(btrim(p_payload->>'email')), '@', 1)),
+      lower(btrim(p_payload->>'email')),
+      coalesce(nullif(btrim(p_payload->>'plataforma'), ''), 'android'),
+      coalesce(nullif(btrim(p_payload->>'status'), ''), 'aprovado'),
+      v_agora
+    )
+    on conflict (email) do update
+      set nome = excluded.nome,
+          plataforma = excluded.plataforma,
+          status = excluded.status,
+          updated_at = excluded.updated_at
+    returning id::text into v_alvo_id;
+
+    v_detalhes_codigo := 'STATUS_' || upper(coalesce(nullif(btrim(p_payload->>'status'), ''), 'aprovado'));
+    v_resultado_extra := jsonb_build_object('convite_id', v_alvo_id);
+
+  elsif v_acao = 'status_convite' then
+    v_id_uuid := (p_payload->>'id')::uuid;
+    v_dono_email := lower(btrim(coalesce(p_payload->>'dono_email', '')));
+
+    select lower(coalesce(email, '')) into v_email_alvo
+    from public.convites
+    where id = v_id_uuid;
+
+    if not found then
+      raise exception 'REGISTRO_NAO_ENCONTRADO' using errcode = 'P0002';
+    end if;
+
+    if v_dono_email <> '' and v_email_alvo = v_dono_email and (p_payload->>'status') <> 'aprovado' then
+      raise exception 'BLOQUEIO_DONO_IMPEDIDO' using errcode = '42501';
+    end if;
+
+    update public.convites
+    set status = p_payload->>'status',
+        updated_at = v_agora
+    where id = v_id_uuid;
+
+    v_alvo_id := v_id_uuid::text;
+    v_detalhes_codigo := 'STATUS_' || upper(coalesce(p_payload->>'status', ''));
+
+  elsif v_acao = 'salvar_convite' then
+    v_id_uuid := (p_payload->>'id')::uuid;
+
+    update public.convites
+    set observacao = coalesce(p_payload->>'observacao', ''),
+        flags = coalesce(p_payload->'flags', '{}'::jsonb),
+        plano = coalesce(nullif(p_payload->>'plano', ''), 'teste'),
+        limite_voz_dia = case when p_payload->>'limite_voz_dia' is null then null else (p_payload->>'limite_voz_dia')::integer end,
+        limite_ia_dia = case when p_payload->>'limite_ia_dia' is null then null else (p_payload->>'limite_ia_dia')::integer end,
+        updated_at = v_agora
+    where id = v_id_uuid;
+
+    if not found then
+      raise exception 'REGISTRO_NAO_ENCONTRADO' using errcode = 'P0002';
+    end if;
+
+    v_alvo_id := v_id_uuid::text;
+    v_detalhes_codigo := 'PLANO_' || upper(coalesce(nullif(p_payload->>'plano', ''), 'teste'));
+
+  elsif v_acao = 'apagar_convite' then
+    v_id_uuid := (p_payload->>'id')::uuid;
+    v_dono_email := lower(btrim(coalesce(p_payload->>'dono_email', '')));
+
+    select lower(coalesce(email, '')) into v_email_alvo
+    from public.convites
+    where id = v_id_uuid;
+
+    if not found then
+      raise exception 'REGISTRO_NAO_ENCONTRADO' using errcode = 'P0002';
+    end if;
+
+    if v_dono_email <> '' and v_email_alvo = v_dono_email then
+      raise exception 'REMOCAO_DONO_IMPEDIDA' using errcode = '42501';
+    end if;
+
+    delete from public.convites where id = v_id_uuid;
+
+    v_alvo_id := v_id_uuid::text;
+    v_detalhes_codigo := 'CONVITE_REMOVIDO';
+
+  elsif v_acao = 'resolver_erro' then
+    v_id_uuid := (p_payload->>'id')::uuid;
+
+    update public.erros_aparelho
+    set resolvido = coalesce((p_payload->>'resolvido')::boolean, false)
+    where id = v_id_uuid;
+
+    if not found then
+      raise exception 'REGISTRO_NAO_ENCONTRADO' using errcode = 'P0002';
+    end if;
+
+    v_alvo_id := v_id_uuid::text;
+    v_detalhes_codigo := case when coalesce((p_payload->>'resolvido')::boolean, false) then 'ERRO_RESOLVIDO' else 'ERRO_REABERTO' end;
+
+  elsif v_acao = 'ler_feedback' then
+    v_id_uuid := (p_payload->>'id')::uuid;
+
+    update public.feedbacks
+    set lido = coalesce((p_payload->>'lido')::boolean, false)
+    where id = v_id_uuid;
+
+    if not found then
+      raise exception 'REGISTRO_NAO_ENCONTRADO' using errcode = 'P0002';
+    end if;
+
+    v_alvo_id := v_id_uuid::text;
+    v_detalhes_codigo := case when coalesce((p_payload->>'lido')::boolean, false) then 'FEEDBACK_LIDO' else 'FEEDBACK_NAO_LIDO' end;
+
+  elsif v_acao = 'salvar_plano' then
+    v_codigo := lower(btrim(coalesce(p_payload->'plano'->>'codigo', '')));
+    if v_codigo = '' then
+      raise exception 'PLANO_CODIGO_INVALIDO' using errcode = '22023';
+    end if;
+
+    insert into public.planos_catalogo (
+      codigo, familia, nome, modalidade_cobranca, duracao_dias, plataformas,
+      ferramentas_padrao, preco_centavos, moeda, ativo, ordem, updated_at
+    ) values (
+      v_codigo,
+      coalesce(nullif(p_payload->'plano'->>'familia', ''), 'personalizado'),
+      p_payload->'plano'->>'nome',
+      p_payload->'plano'->>'modalidade_cobranca',
+      case when p_payload->'plano'->>'duracao_dias' is null then null else (p_payload->'plano'->>'duracao_dias')::integer end,
+      coalesce(
+        (select array_agg(x) from jsonb_array_elements_text(p_payload->'plano'->'plataformas') as t(x)),
+        array['web', 'pwa']::text[]
+      ),
+      coalesce(p_payload->'plano'->'ferramentas_padrao', '{}'::jsonb),
+      case when p_payload->'plano'->>'preco_centavos' is null then null else (p_payload->'plano'->>'preco_centavos')::integer end,
+      nullif(p_payload->'plano'->>'moeda', ''),
+      coalesce((p_payload->'plano'->>'ativo')::boolean, true),
+      coalesce((p_payload->'plano'->>'ordem')::integer, 100),
+      v_agora
+    )
+    on conflict (codigo) do update
+      set familia = excluded.familia,
+          nome = excluded.nome,
+          modalidade_cobranca = excluded.modalidade_cobranca,
+          duracao_dias = excluded.duracao_dias,
+          plataformas = excluded.plataformas,
+          ferramentas_padrao = excluded.ferramentas_padrao,
+          preco_centavos = excluded.preco_centavos,
+          moeda = excluded.moeda,
+          ativo = excluded.ativo,
+          ordem = excluded.ordem,
+          updated_at = excluded.updated_at;
+
+    -- A2: Todos os limites padrão são gravados na mesma transação; qualquer erro reverte o plano inteiro.
+    if jsonb_typeof(p_payload->'limites') = 'array' then
+      for v_limite_item in select value from jsonb_array_elements(p_payload->'limites')
+      loop
+        insert into public.plano_limites_padrao (
+          plano_codigo, ferramenta, habilitada, visivel, quantidade,
+          unidade, periodo_renovacao, ilimitado, updated_at
+        ) values (
+          v_codigo,
+          v_limite_item->>'ferramenta',
+          coalesce((v_limite_item->>'habilitada')::boolean, true),
+          coalesce((v_limite_item->>'visivel')::boolean, true),
+          case when v_limite_item->>'quantidade' is null then null else (v_limite_item->>'quantidade')::integer end,
+          coalesce(nullif(v_limite_item->>'unidade', ''), 'requisicoes'),
+          coalesce(nullif(v_limite_item->>'periodo_renovacao', ''), 'diario'),
+          coalesce((v_limite_item->>'ilimitado')::boolean, false),
+          v_agora
+        )
+        on conflict (plano_codigo, ferramenta) do update
+          set habilitada = excluded.habilitada,
+              visivel = excluded.visivel,
+              quantidade = excluded.quantidade,
+              unidade = excluded.unidade,
+              periodo_renovacao = excluded.periodo_renovacao,
+              ilimitado = excluded.ilimitado,
+              updated_at = excluded.updated_at;
+      end loop;
+    end if;
+
+    v_alvo_id := v_codigo;
+    v_detalhes_codigo := 'PLANO_' || upper(coalesce(p_payload->'plano'->>'modalidade_cobranca', ''));
+    v_resultado_extra := jsonb_build_object('codigo', v_codigo);
+
+  elsif v_acao = 'salvar_assinatura_conta' then
+    v_target_user_id := (p_payload->>'user_id')::uuid;
+
+    insert into public.assinaturas_conta (
+      user_id, plano_codigo, modalidade_cobranca, origem, status,
+      cortesia, cortesia_permanente, cortesia_motivo,
+      vigencia_inicio, vigencia_fim, restricoes_comerciais_ativas,
+      concede_admin, updated_at
+    ) values (
+      v_target_user_id,
+      lower(btrim(p_payload->>'plano_codigo')),
+      p_payload->>'modalidade_cobranca',
+      p_payload->>'origem',
+      coalesce(nullif(p_payload->>'status', ''), 'ativa'),
+      coalesce((p_payload->>'cortesia')::boolean, false),
+      coalesce((p_payload->>'cortesia_permanente')::boolean, false),
+      nullif(p_payload->>'cortesia_motivo', ''),
+      coalesce((p_payload->>'vigencia_inicio')::timestamptz, v_agora),
+      case when p_payload->>'vigencia_fim' is null then null else (p_payload->>'vigencia_fim')::timestamptz end,
+      coalesce((p_payload->>'restricoes_comerciais_ativas')::boolean, false),
+      false,
+      v_agora
+    )
+    on conflict (user_id) do update
+      set plano_codigo = excluded.plano_codigo,
+          modalidade_cobranca = excluded.modalidade_cobranca,
+          origem = excluded.origem,
+          status = excluded.status,
+          cortesia = excluded.cortesia,
+          cortesia_permanente = excluded.cortesia_permanente,
+          cortesia_motivo = excluded.cortesia_motivo,
+          vigencia_inicio = excluded.vigencia_inicio,
+          vigencia_fim = excluded.vigencia_fim,
+          restricoes_comerciais_ativas = excluded.restricoes_comerciais_ativas,
+          concede_admin = false,
+          updated_at = excluded.updated_at
+    returning * into v_assinatura_row;
+
+    v_alvo_id := v_target_user_id::text;
+    v_detalhes_codigo := coalesce(nullif(p_payload->>'detalhes_codigo', ''), 'ASSINATURA_ATUALIZADA');
+    v_resultado_extra := jsonb_build_object('assinatura', to_jsonb(v_assinatura_row));
+
+  elsif v_acao = 'salvar_excecao_ferramenta' then
+    v_target_user_id := (p_payload->>'user_id')::uuid;
+
+    insert into public.conta_permissoes_ferramenta (
+      user_id, ferramenta, habilitada, visivel, quantidade,
+      unidade, periodo_renovacao, ilimitado, motivo, updated_at
+    ) values (
+      v_target_user_id,
+      p_payload->>'ferramenta',
+      case when p_payload->>'habilitada' is null then null else (p_payload->>'habilitada')::boolean end,
+      case when p_payload->>'visivel' is null then null else (p_payload->>'visivel')::boolean end,
+      case when p_payload->>'quantidade' is null then null else (p_payload->>'quantidade')::integer end,
+      nullif(p_payload->>'unidade', ''),
+      nullif(p_payload->>'periodo_renovacao', ''),
+      case when p_payload->>'ilimitado' is null then null else (p_payload->>'ilimitado')::boolean end,
+      nullif(p_payload->>'motivo', ''),
+      v_agora
+    )
+    on conflict (user_id, ferramenta) do update
+      set habilitada = excluded.habilitada,
+          visivel = excluded.visivel,
+          quantidade = excluded.quantidade,
+          unidade = excluded.unidade,
+          periodo_renovacao = excluded.periodo_renovacao,
+          ilimitado = excluded.ilimitado,
+          motivo = excluded.motivo,
+          updated_at = excluded.updated_at;
+
+    v_alvo_id := v_target_user_id::text;
+    v_detalhes_codigo := 'EXC_' || upper(coalesce(p_payload->>'ferramenta', ''));
+
+  elsif v_acao = 'restaurar_padrao_ferramenta' then
+    v_target_user_id := (p_payload->>'user_id')::uuid;
+
+    delete from public.conta_permissoes_ferramenta
+    where user_id = v_target_user_id
+      and ferramenta = p_payload->>'ferramenta';
+
+    v_alvo_id := v_target_user_id::text;
+    v_detalhes_codigo := 'REST_' || upper(coalesce(p_payload->>'ferramenta', ''));
+
+  else
+    raise exception 'ACAO_INVALIDA' using errcode = '22023';
+  end if;
+
+  -- A1: Registro append-only obrigatório na mesma transação.
+  -- Qualquer falha aqui reverte automaticamente a mutação executada acima.
+  insert into public.admin_audit_log (
+    admin_user_id, acao, resultado, alvo_id, detalhes_codigo
+  ) values (
+    p_admin_user_id,
+    left(v_acao, 64),
+    'ok',
+    public.admin_sanitizar_alvo_id(v_alvo_id),
+    left(regexp_replace(upper(coalesce(v_detalhes_codigo, 'OK')), '[^A-Z0-9_:-]', '_', 'g'), 64)
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'acao', v_acao,
+    'alvo_id', public.admin_sanitizar_alvo_id(v_alvo_id)
+  ) || v_resultado_extra;
+end;
+$$;
+
+-- 3. Menor privilégio estrito: somente service_role pode executar a RPC administrativa
+revoke all on function public.admin_sanitizar_alvo_id(text) from public, anon, authenticated;
+grant execute on function public.admin_sanitizar_alvo_id(text) to service_role;
+
+revoke all on function public.admin_executar_mutacao_auditada(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.admin_executar_mutacao_auditada(uuid, text, jsonb) to service_role;
+
+commit;
+
+-- ============================================================================
+-- ROLLBACK SEGURO (execute somente se precisar reverter a migration 025)
+-- ============================================================================
+-- begin;
+--   drop function if exists public.admin_executar_mutacao_auditada(uuid, text, jsonb);
+--   drop function if exists public.admin_sanitizar_alvo_id(text);
+-- commit;

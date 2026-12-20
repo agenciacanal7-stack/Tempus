@@ -2,8 +2,18 @@ import { addDays, ymd } from './dates';
 
 // Entende frases em português natural:
 // "ligar pro banco amanhã às 3 da tarde", "estudar 1h30 sexta", "reunião dia 12 de março às 14:30",
-// "tomar água daqui a 30 min", "dentista meio-dia e meia".
-export type Parsed = { title: string; due_date: string | null; due_time: string | null; minutes: number | null };
+// "tomar água daqui a 30 min", "dentista meio-dia e meia", "reserve minha agenda de amanhã até 3 de janeiro, o dia inteiro".
+export type Parsed = {
+  title: string;
+  due_date: string | null;
+  end_date: string | null;
+  all_day: boolean;
+  due_time: string | null;
+  minutes: number | null;
+  kind?: 'tarefa' | 'compromisso';
+  ambiguo?: boolean;
+  motivo_ambiguidade?: string;
+};
 
 const WEEK: Record<string, number> = {
   domingo: 0,
@@ -50,14 +60,105 @@ function criarDataValida(ano: number, mes: number, dia: number): Date | null {
   return d;
 }
 
+function resolverExprDataLocal(expr: string, base: Date, estrito = false): Date | null {
+  const s = expr.trim().toLowerCase().replace(/^(?:o\s+)?(?:dia\s+)?/, '').replace(/^(?:no|na|em)\s+/, '').trim();
+  const base0 = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 12, 0, 0);
+  if (!s) return null;
+  if (s === 'hoje') return base0;
+  if (s === 'amanhã' || s === 'amanha') return addDays(base0, 1);
+  if (s === 'depois de amanhã' || s === 'depois de amanha') return addDays(base0, 2);
+
+  let m = s.match(/^(\d{1,2})\s+de\s+(jan(?:eiro)?|fev(?:ereiro)?|mar(?:[çc]o)?|abr(?:il)?|mai(?:o)?|jun(?:ho)?|jul(?:ho)?|ago(?:sto)?|set(?:embro)?|out(?:ubro)?|nov(?:embro)?|dez(?:embro)?)(?:\s+de\s+(\d{2,4}))?$/i);
+  if (m) {
+    const dia = Number(m[1]);
+    const mes = MESES[m[2].toLowerCase()];
+    let ano = m[3] ? Number(m[3]) : base0.getFullYear();
+    if (ano < 100) ano += 2000;
+    let d = criarDataValida(ano, mes, dia);
+    if (d && !m[3] && (estrito ? d <= base0 : d < base0)) d = criarDataValida(ano + 1, mes, dia);
+    return d;
+  }
+
+  m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+  if (m) {
+    const dia = Number(m[1]);
+    const mes = Number(m[2]);
+    let ano = m[3] ? Number(m[3]) : base0.getFullYear();
+    if (ano < 100) ano += 2000;
+    let d = criarDataValida(ano, mes, dia);
+    if (d && !m[3] && (estrito ? d <= base0 : d < base0)) d = criarDataValida(ano + 1, mes, dia);
+    return d;
+  }
+
+  m = s.match(/^(\d{1,2})$/);
+  if (m) {
+    const dia = Number(m[1]);
+    let ano = base0.getFullYear();
+    let mes = base0.getMonth() + 1;
+    let d = criarDataValida(ano, mes, dia);
+    if (!d || (estrito ? d <= base0 : d < base0)) {
+      mes += 1;
+      if (mes > 12) { mes = 1; ano += 1; }
+      d = criarDataValida(ano, mes, dia);
+    }
+    return d;
+  }
+
+  const wd = s.replace(/^(?:pr[óo]xim[ao]\s+|nest[ae]\s+|ness[ae]\s+)/, '').replace(/\s+(?:que\s+vem|agora)$/, '').trim();
+  if (wd in WEEK) {
+    const target = WEEK[wd];
+    let diff = (target - base0.getDay() + 7) % 7;
+    if (diff === 0 && estrito) diff = 7;
+    return addDays(base0, diff);
+  }
+  return null;
+}
+
 export function parseTask(input: string, ref: Date = new Date()): Parsed {
   let t = ` ${input.trim()} `;
   let due_date: string | null = null;
+  let end_date: string | null = null;
+  let all_day = false;
   let due_time: string | null = null;
   let minutes: number | null = null;
+  let kind: 'tarefa' | 'compromisso' | undefined;
+  let ambiguo = false;
+  let motivo_ambiguidade: string | undefined;
   let disseHoje = false;
   const now = new Date(ref);
   const inicioHoje = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+
+  // 0) Expressão de dia inteiro e intervalos de vários dias (ex.: "de amanhã até 3 de janeiro, o dia inteiro").
+  const rxDiaInteiro = /(?:^|[\s,])(?:(?:o\s+)?dia\s+(?:inteiro|todo)|(?:os\s+)?dias\s+inteiros|per[ií]odo\s+integral|full\s*day)(?=$|[\s,.;!?])/i;
+  if (rxDiaInteiro.test(t)) {
+    all_day = true;
+    t = t.replace(rxDiaInteiro, ' ');
+  }
+
+  const ehRecorrencia = /(?:todo\s+dia|todos\s+os\s+dias|toda\s+semana|dias\s+[uú]teis|diariamente|semanalmente)/i.test(t);
+  if (!ehRecorrencia) {
+    const mInt = t.match(/(?:^|\s)(?:d[eo]s?|entre|a\s+partir\s+d[eo])\s+(?:o\s+)?(depois\s+de\s+amanh[ãa]|amanh[ãa]|hoje|(?:dia\s+)?\d{1,2}\s+de\s+[a-zçã]+(?:\s+de\s+\d{2,4})?|(?:dia\s+)?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|dia\s+\d{1,2}|(?:pr[óo]xim[ao]\s+)?(?:domingo|segunda(?:-feira)?|ter[çc]a(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|s[áa]bado))\s+(?:at[ée]\s+(?:o\s+)?|a\s+|ao\s+|e\s+)(depois\s+de\s+amanh[ãa]|amanh[ãa]|hoje|(?:dia\s+)?\d{1,2}\s+de\s+[a-zçã]+(?:\s+de\s+\d{2,4})?|(?:dia\s+)?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|dia\s+\d{1,2}|\d{1,2}|(?:pr[óo]xim[ao]\s+)?(?:domingo|segunda(?:-feira)?|ter[çc]a(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|s[áa]bado))(?=$|[\s,.;!?])/i);
+    if (mInt) {
+      const dIni = resolverExprDataLocal(mInt[1], now, false);
+      const dFim = dIni ? resolverExprDataLocal(mInt[2], dIni, true) : null;
+      if (dIni && dFim && dFim >= dIni) {
+        due_date = ymd(dIni);
+        end_date = ymd(dFim) > due_date ? ymd(dFim) : null;
+        kind = 'compromisso';
+        all_day = true;
+        if (/^(?:dia\s+)?\d{1,2}$/i.test(mInt[2].trim()) && dFim.getMonth() !== dIni.getMonth()) {
+          ambiguo = true;
+          motivo_ambiguidade = 'Confirme o mês da data final informada.';
+        }
+        t = t.replace(mInt[0], ' ');
+      }
+    }
+  }
+
+  const ehBloqueio = /\b(reserv(?:e|ar)|bloque(?:ie|ar)|indispon[ií]vel|f[ée]rias|recesso|folga|viagem)\b/i.test(input);
+  if (ehBloqueio && (all_day || end_date)) {
+    kind = 'compromisso';
+  }
 
   // 1) "daqui a X min / horas / meia hora" → calcula data e hora exatas a partir de agora.
   let m = t.match(/(?:^|\s)daqui\s+a\s+(?:(meia\s+hora)|(\d{1,3})\s*(min(?:utos?)?|h(?:oras?)?))(?=$|[\s,.;!?])/i);
@@ -256,8 +357,12 @@ export function parseTask(input: string, ref: Date = new Date()): Parsed {
     }
   }
 
-  // 6) Se informou hora mas não informou data: usa hoje se ainda não passou (com 5 min de folga), senão amanhã.
-  if (due_time && !due_date) {
+  // 6) Se for dia inteiro, não atribui horário; senão, se informou hora sem data, define hoje ou amanhã.
+  if (all_day) {
+    due_time = null;
+    minutes = null;
+    if (!due_date && end_date) due_date = ymd(now);
+  } else if (due_time && !due_date) {
     if (disseHoje) {
       due_date = ymd(now);
     } else {
@@ -274,5 +379,15 @@ export function parseTask(input: string, ref: Date = new Date()): Parsed {
     .replace(/\s+[,.;:-]$/, '')
     .replace(/\s+(?:às|as|no|na|em|para|pra)$/i, '')
     .trim();
-  return { title: title || input.trim(), due_date, due_time, minutes };
+  return {
+    title: title || (ehBloqueio ? 'Agenda reservada' : input.trim()),
+    due_date,
+    end_date,
+    all_day,
+    due_time,
+    minutes,
+    kind,
+    ambiguo,
+    motivo_ambiguidade,
+  };
 }

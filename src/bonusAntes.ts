@@ -1,6 +1,7 @@
 import type { Task } from './store';
+import { lerItemConta, salvarItemConta } from './storageConta';
 
-// Bônus por entregar antes do prazo.
+// Bônus por entregar antes do prazo (isolado por conta validada — A1).
 // Prazo: com hora, é o fim do bloco (hora + duração); só com data, é o começo daquele dia
 // (ou seja, só conta se terminou num dia anterior).
 // Contra abuso: a antecedência nunca passa do tempo que a tarefa já existia
@@ -26,12 +27,12 @@ export function prazoDe(t: Task): number | null {
 }
 
 function jaGanhou(): string[] {
-  try { return JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch { return []; }
+  try { return JSON.parse(lerItemConta(CHAVE) || '[]'); } catch { return []; }
 }
 
 export function marcarGanho(id: string) {
   const ids = [...jaGanhou().filter((x) => x !== id), id].slice(-500);
-  localStorage.setItem(CHAVE, JSON.stringify(ids));
+  salvarItemConta(CHAVE, JSON.stringify(ids));
 }
 
 export function textoAntes(ms: number): string {

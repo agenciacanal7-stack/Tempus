@@ -1,7 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../supabase';
 import { Ic } from '../components/Ic';
+import {
+  AdminAssinaturas,
+  type AuditoriaAdminUI,
+  type PlanoCatalogoUI,
+  type PlanoEfetivoContaUI,
+} from '../components/AdminAssinaturas';
+import {
+  classificarFatoresTotp,
+  ehContaProprietario,
+  formatarIndicadorChavesGemini,
+  MENSAGEM_PAUSA_IA_GLOBAL_ATIVADA,
+  MENSAGEM_PAUSA_IA_GLOBAL_LIBERADA,
+  resolverAcaoErroAdmin,
+  respostaEhAtual,
+  type FatorTotpLista,
+} from '../adminSeguranca';
+import {
+  MATRIZ_VERSOES_PLATAFORMAS,
+  resumirCompatibilidadeVersoes,
+} from '../versaoPlataformas';
 import './admin.css';
 
 type Convite = {
@@ -26,6 +46,21 @@ type ErroAparelho = { id: string; email: string; aparelho: string; tela: string;
 type AvisoGlobal = { id: string; titulo: string; mensagem: string; destino: string; aparelhos_enviados: number; created_at: string };
 type UsuarioAuth = { id: string; email: string; created_at: string; last_sign_in_at: string | null };
 type Feedback = { id: string; email: string; tipo?: string; nota: number | null; mensagem: string; lido: boolean; created_at: string };
+type SolicitacaoPrivacidadeAdmin = {
+  id: string;
+  user_id: string;
+  email: string;
+  tipo: string;
+  status: string;
+  confirmacao_explicita: boolean;
+  reautenticado_em: string | null;
+  motivo_categoria: string | null;
+  escopo: string[];
+  etapas_estado: Record<string, string>;
+  criado_em: string | null;
+  atualizado_em: string | null;
+  concluido_em: string | null;
+};
 
 type ConfigAdmin = {
   ia_pausada: boolean;
@@ -37,16 +72,28 @@ type ConfigAdmin = {
 };
 
 type DadosAdmin = {
+  adminInfo?: {
+    email: string;
+    userId: string;
+    mfaVerifiedAt?: string;
+    mfaMaxAgeSeconds?: number;
+    idleTimeoutSeconds?: number;
+  };
   convites: Convite[];
   aparelhos: Aparelho[];
   erros: ErroAparelho[];
   avisos: AvisoGlobal[];
   usuarios: UsuarioAuth[];
   config: ConfigAdmin;
+  planos?: PlanoCatalogoUI[];
+  assinaturasPorUserId?: Record<string, PlanoEfetivoContaUI>;
+  auditoriaRecente?: AuditoriaAdminUI[];
+  solicitacoesPrivacidade?: SolicitacaoPrivacidadeAdmin[];
+  privacidadeMigracaoPendente?: boolean;
   uso: {
     vozHojeTotal: number;
     iaHojeTotal: number;
-    chavesAtivas?: number;
+    chavesAtivas?: number | null;
     usoPorEmail: Record<string, { aberturas: number; minutos: number; vozHoje: number; iaHoje: number; vozTotal: number; iaTotal: number }>;
     tarefasPorEmail: Record<string, { criadas: number; concluidas: number }>;
     telas: Array<{ tela: string; acessos: number }>;
@@ -54,7 +101,7 @@ type DadosAdmin = {
   feedbacks: Feedback[];
 };
 
-type Aba = 'visao' | 'convites' | 'notificacoes' | 'regras' | 'aparelhos' | 'feedbacks';
+type Aba = 'visao' | 'convites' | 'assinaturas' | 'notificacoes' | 'regras' | 'aparelhos' | 'feedbacks' | 'privacidade';
 
 const PERMISSOES_RECURSOS = [
   { key: 'ia', nome: 'IA Coach e Assistente' },
@@ -111,11 +158,26 @@ function formatarData(iso: string | null) {
 export function Admin() {
   const [session, setSession] = useState<Session | null>(null);
   const [carregandoAuth, setCarregandoAuth] = useState(true);
+  const [offline, setOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
   const [dados, setDados] = useState<DadosAdmin | null>(null);
   const [erroAcesso, setErroAcesso] = useState('');
+  const [sessaoExpirada, setSessaoExpirada] = useState(false);
+  const [mfaEstado, setMfaEstado] = useState<'verificando' | 'ok' | 'precisa_codigo' | 'precisa_configurar'>('verificando');
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaQrSvg, setMfaQrSvg] = useState<string | null>(null);
+  const [mfaSecret, setMfaSecret] = useState<string | null>(null);
+  const [mfaCodigo, setMfaCodigo] = useState('');
+  const [mfaErro, setMfaErro] = useState('');
+  const [mfaOcupado, setMfaOcupado] = useState(false);
+  const [fatoresAbandonados, setFatoresAbandonados] = useState<FatorTotpLista[]>([]);
+  const [confirmarLimpezaAbandonados, setConfirmarLimpezaAbandonados] = useState(false);
   const [aba, setAba] = useState<Aba>('visao');
   const [avisoTela, setAvisoTela] = useState('');
   const [ocupado, setOcupado] = useState(false);
+
+  const geracaoRef = useRef(0);
+  const uidAtivoRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const [novoNome, setNovoNome] = useState('');
   const [novoEmail, setNovoEmail] = useState('');
@@ -137,48 +199,361 @@ export function Admin() {
   const [notifTitulo, setNotifTitulo] = useState('Dito');
   const [notifMsg, setNotifMsg] = useState('');
   const [notifDestino, setNotifDestino] = useState('todos');
+  const [notifRequestId, setNotifRequestId] = useState<string | null>(null);
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setCarregandoAuth(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      setSession(s);
-      setCarregandoAuth(false);
-    });
-    return () => sub.subscription.unsubscribe();
+  const gerarRequestIdNotif = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `notif_${crypto.randomUUID()}`;
+    }
+    return `notif_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+  };
+
+  // M4: Limpa apenas estado sensível do painel admin e segredos temporários de MFA.
+  // Nunca apaga dados pessoais do usuário, fila offline nem força signOut da sessão comum.
+  const limparEstadoSensivelAdmin = useCallback((opcoes?: { manterErroAcesso?: boolean; manterMfaErro?: boolean }) => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    geracaoRef.current += 1;
+    setDados(null);
+    setEditandoId(null);
+    setObsEdit('');
+    setLimVozEdit('');
+    setLimIAEdit('');
+    setPermsEdit({});
+    setNotifMsg('');
+    setNotifRequestId(null);
+    setAvisoTela('');
+    setMfaQrSvg(null);
+    setMfaSecret(null);
+    setMfaCodigo('');
+    setMfaFactorId(null);
+    setFatoresAbandonados([]);
+    setConfirmarLimpezaAbandonados(false);
+    if (!opcoes?.manterErroAcesso) setErroAcesso('');
+    if (!opcoes?.manterMfaErro) setMfaErro('');
   }, []);
 
-  const carregarDados = async (token: string) => {
-    setErroAcesso('');
-    try {
-      const r = await fetch('/api/admin', { headers: { Authorization: `Bearer ${token}` } });
-      const j = await r.json();
-      if (!r.ok) {
-        setErroAcesso(j.erro || 'Acesso restrito.');
-        setDados(null);
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => {
+      setOffline(true);
+      limparEstadoSensivelAdmin();
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      abortRef.current?.abort();
+    };
+  }, [limparEstadoSensivelAdmin]);
+
+  useEffect(() => {
+    const aplicarSessao = (s: Session | null) => {
+      const novoUid = s?.user?.id || null;
+      if (uidAtivoRef.current !== novoUid || !s) {
+        uidAtivoRef.current = novoUid;
+        limparEstadoSensivelAdmin();
+        setSessaoExpirada(false);
+        setMfaEstado('verificando');
+      }
+      setSession(s);
+      setCarregandoAuth(false);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      aplicarSessao(data.session);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      aplicarSessao(s);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, [limparEstadoSensivelAdmin]);
+
+  const verificarEstadoMfa = useCallback(
+    async (uidEsperado: string, geracaoEsperada: number, forcarNovoCodigo = false): Promise<'ok' | 'precisa_codigo' | 'precisa_configurar' | 'descartado'> => {
+      try {
+        if (!forcarNovoCodigo) {
+          const { data: aalData, error: aalErr } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (!respostaEhAtual(geracaoEsperada, geracaoRef.current, uidEsperado, uidAtivoRef.current)) {
+            return 'descartado';
+          }
+          if (!aalErr && aalData?.currentLevel === 'aal2') {
+            setMfaEstado('ok');
+            return 'ok';
+          }
+        }
+
+        const { data: factors, error: listErr } = await supabase.auth.mfa.listFactors();
+        if (!respostaEhAtual(geracaoEsperada, geracaoRef.current, uidEsperado, uidAtivoRef.current)) {
+          return 'descartado';
+        }
+        if (listErr) {
+          setMfaFactorId(null);
+          setMfaErro('Não foi possível consultar os fatores 2FA da sua conta. Use a recuperação oficial no Supabase se o problema persistir.');
+          setMfaEstado('precisa_configurar');
+          return 'precisa_configurar';
+        }
+
+        const classificacao = classificarFatoresTotp((factors?.totp || []) as FatorTotpLista[]);
+        if (classificacao.verificados.length > 0) {
+          setMfaFactorId(classificacao.verificados[0].id);
+          setFatoresAbandonados([]);
+          setConfirmarLimpezaAbandonados(false);
+          setMfaEstado('precisa_codigo');
+          return 'precisa_codigo';
+        }
+
+        setMfaFactorId(null);
+        setFatoresAbandonados(classificacao.naoVerificadosAbandonados);
+        setMfaEstado('precisa_configurar');
+        return 'precisa_configurar';
+      } catch {
+        if (!respostaEhAtual(geracaoEsperada, geracaoRef.current, uidEsperado, uidAtivoRef.current)) {
+          return 'descartado';
+        }
+        setMfaFactorId(null);
+        setMfaEstado('precisa_configurar');
+        return 'precisa_configurar';
+      }
+    },
+    []
+  );
+
+  const tratarErroRespostaAdmin = useCallback(
+    async (status: number, body: { code?: string; erro?: string }, uidEsperado: string) => {
+      const decisao = resolverAcaoErroAdmin(status, body.code, body.erro, typeof navigator !== 'undefined' ? !navigator.onLine : false);
+      if (decisao.acao === 'limpar_offline') {
+        setOffline(true);
+        limparEstadoSensivelAdmin();
         return;
       }
-      setDados(j);
-      if (j.config) {
-        setCfgVagas(String(j.config.limite_vagas ?? 5));
-        setCfgVoz(String(j.config.limite_voz_dia ?? 5));
-        setCfgIA(String(j.config.limite_ia_dia ?? 40));
-        setCfgLink(String(j.config.link_convite || 'https://tempus-mu-three.vercel.app'));
-        setCfgFeedback(Boolean(j.config.feedback_ativo));
+      if (decisao.acao === 'limpar_e_reautenticar') {
+        limparEstadoSensivelAdmin();
+        setSessaoExpirada(true);
+        setErroAcesso(decisao.mensagem);
+        return;
       }
+      if (decisao.acao === 'limpar_e_revalidar_mfa') {
+        limparEstadoSensivelAdmin({ manterMfaErro: true });
+        setMfaErro(decisao.mensagem);
+        const novaGeracao = geracaoRef.current;
+        await verificarEstadoMfa(uidEsperado, novaGeracao, true);
+        return;
+      }
+      if (decisao.acao === 'limpar_e_bloquear') {
+        limparEstadoSensivelAdmin({ manterErroAcesso: true });
+        setErroAcesso(decisao.mensagem);
+        return;
+      }
+      setAvisoTela(decisao.mensagem);
+    },
+    [limparEstadoSensivelAdmin, verificarEstadoMfa]
+  );
+
+  const carregarDados = useCallback(
+    async (token: string, uidEsperado: string, geracaoEsperada: number, autoRefresh = false) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setOffline(true);
+        limparEstadoSensivelAdmin();
+        return;
+      }
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setErroAcesso('');
+      setSessaoExpirada(false);
+      try {
+        const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+        if (autoRefresh) headers['X-Admin-Refresh'] = 'auto';
+        const r = await fetch('/api/admin', { headers, signal: ctrl.signal });
+        let j: Record<string, unknown> = {};
+        try {
+          j = await r.json();
+        } catch {
+          j = {};
+        }
+        if (!respostaEhAtual(geracaoEsperada, geracaoRef.current, uidEsperado, uidAtivoRef.current)) {
+          return;
+        }
+        if (!r.ok) {
+          await tratarErroRespostaAdmin(
+            r.status,
+            { code: typeof j.code === 'string' ? j.code : undefined, erro: typeof j.erro === 'string' ? j.erro : undefined },
+            uidEsperado
+          );
+          return;
+        }
+        const payload = j as unknown as DadosAdmin;
+        setMfaEstado('ok');
+        setMfaErro('');
+        setDados(payload);
+        if (payload.config) {
+          setCfgVagas(String(payload.config.limite_vagas ?? 5));
+          setCfgVoz(String(payload.config.limite_voz_dia ?? 5));
+          setCfgIA(String(payload.config.limite_ia_dia ?? 40));
+          setCfgLink(String(payload.config.link_convite || 'https://tempus-mu-three.vercel.app'));
+          setCfgFeedback(Boolean(payload.config.feedback_ativo));
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        if (!respostaEhAtual(geracaoEsperada, geracaoRef.current, uidEsperado, uidAtivoRef.current)) {
+          return;
+        }
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setOffline(true);
+          limparEstadoSensivelAdmin();
+          return;
+        }
+        setErroAcesso('Não foi possível conectar ao servidor.');
+      }
+    },
+    [limparEstadoSensivelAdmin, tratarErroRespostaAdmin]
+  );
+
+  useEffect(() => {
+    if (!session?.access_token || !session?.user?.id || offline) return;
+    const uidAtual = session.user.id;
+    uidAtivoRef.current = uidAtual;
+    const geracao = geracaoRef.current;
+    let ativo = true;
+    (async () => {
+      const estado = await verificarEstadoMfa(uidAtual, geracao);
+      if (!ativo || estado !== 'ok') return;
+      await carregarDados(session.access_token, uidAtual, geracao, false);
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [session?.access_token, session?.user?.id, offline, verificarEstadoMfa, carregarDados]);
+
+  const iniciarConfiguracao2FA = async (confirmadoLimparAbandonados = false) => {
+    if (!session?.user?.id) return;
+    const uidAtual = session.user.id;
+    const geracao = geracaoRef.current;
+    setMfaOcupado(true);
+    setMfaErro('');
+    try {
+      // M4: Lista fatores da própria conta pela API oficial antes de qualquer inscrição.
+      const { data: factors, error: listErr } = await supabase.auth.mfa.listFactors();
+      if (!respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) return;
+      if (listErr) {
+        setMfaErro('Não foi possível verificar os fatores 2FA atuais. Alteração bloqueada por segurança; use a recuperação oficial no painel do Supabase.');
+        return;
+      }
+
+      const classificacao = classificarFatoresTotp((factors?.totp || []) as FatorTotpLista[], mfaFactorId);
+
+      // Nunca excluir fator verified nem sobrepor fator ativo.
+      if (classificacao.verificados.length > 0) {
+        setMfaFactorId(classificacao.verificados[0].id);
+        setFatoresAbandonados([]);
+        setConfirmarLimpezaAbandonados(false);
+        setMfaEstado('precisa_codigo');
+        setMfaErro('Já existe um fator 2FA verificado ativo nesta conta. Informe o código do autenticador.');
+        return;
+      }
+
+      if (classificacao.naoVerificadosIndefinidos.length > 0) {
+        setMfaErro('Foram encontrados fatores 2FA em estado não reconhecido. Alteração bloqueada por segurança; revise pelo painel oficial do Supabase.');
+        return;
+      }
+
+      if (classificacao.fatorAtivoEmProgresso && mfaQrSvg) {
+        return;
+      }
+
+      if (classificacao.naoVerificadosAbandonados.length > 0) {
+        setFatoresAbandonados(classificacao.naoVerificadosAbandonados);
+        if (!confirmadoLimparAbandonados) {
+          setConfirmarLimpezaAbandonados(true);
+          return;
+        }
+        for (const fatorAbandonado of classificacao.naoVerificadosAbandonados) {
+          const { error: unenrollErr } = await supabase.auth.mfa.unenroll({ factorId: fatorAbandonado.id });
+          if (!respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) return;
+          if (unenrollErr) {
+            setMfaErro('Não foi possível limpar a tentativa 2FA anterior com segurança. Use a recuperação oficial no painel do Supabase.');
+            return;
+          }
+        }
+        setFatoresAbandonados([]);
+        setConfirmarLimpezaAbandonados(false);
+      }
+
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'Dito Control Center',
+      });
+      if (!respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) return;
+      if (error || !data) {
+        setMfaErro(error?.message || 'Não foi possível iniciar a configuração do 2FA.');
+        return;
+      }
+      setMfaFactorId(data.id);
+      setMfaQrSvg(data.totp.qr_code);
+      setMfaSecret(data.totp.secret);
     } catch {
-      setErroAcesso('Não foi possível conectar ao servidor.');
+      if (respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) {
+        setMfaErro('Falha ao gerar o QR Code de 2FA.');
+      }
+    } finally {
+      setMfaOcupado(false);
     }
   };
 
-  useEffect(() => {
-    if (session?.access_token) carregarDados(session.access_token);
-  }, [session?.access_token]);
+  const confirmarCodigo2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session?.user?.id) return;
+    const uidAtual = session.user.id;
+    const geracao = geracaoRef.current;
+    const codigoLimpo = mfaCodigo.replace(/\D/g, '').slice(0, 6);
+    if (!mfaFactorId || codigoLimpo.length !== 6) {
+      setMfaErro('Digite os 6 dígitos do aplicativo autenticador.');
+      return;
+    }
+    setMfaOcupado(true);
+    setMfaErro('');
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: mfaFactorId,
+        code: codigoLimpo,
+      });
+      if (!respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) return;
+      if (error) {
+        setMfaErro('Código inválido ou expirado. Tente o próximo código do autenticador.');
+        return;
+      }
+      setMfaCodigo('');
+      setMfaQrSvg(null);
+      setMfaSecret(null);
+      setFatoresAbandonados([]);
+      setConfirmarLimpezaAbandonados(false);
+      const { data: sessaoAtual } = await supabase.auth.getSession();
+      if (!respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) return;
+      if (sessaoAtual.session?.access_token && sessaoAtual.session.user?.id === uidAtual) {
+        setSession(sessaoAtual.session);
+        setMfaEstado('ok');
+        await carregarDados(sessaoAtual.session.access_token, uidAtual, geracao, false);
+      }
+    } catch {
+      if (respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) {
+        setMfaErro('Não foi possível validar o código 2FA agora.');
+      }
+    } finally {
+      setMfaOcupado(false);
+    }
+  };
 
   const postAdmin = async (body: Record<string, unknown>) => {
-    if (!session?.access_token) return null;
+    if (!session?.access_token || !session?.user?.id) return null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setOffline(true);
+      limparEstadoSensivelAdmin();
+      return null;
+    }
+    const uidAtual = session.user.id;
+    const geracao = geracaoRef.current;
     setOcupado(true);
     setAvisoTela('');
     try {
@@ -187,15 +562,34 @@ export function Admin() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify(body),
       });
-      const j = await r.json();
-      if (!r.ok) {
-        setAvisoTela(j.erro || 'Não foi possível concluir a ação.');
+      let j: Record<string, unknown> = {};
+      try {
+        j = await r.json();
+      } catch {
+        j = {};
+      }
+      if (!respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) {
         return null;
       }
-      await carregarDados(session.access_token);
+      if (!r.ok) {
+        await tratarErroRespostaAdmin(
+          r.status,
+          { code: typeof j.code === 'string' ? j.code : undefined, erro: typeof j.erro === 'string' ? j.erro : undefined },
+          uidAtual
+        );
+        return null;
+      }
+      await carregarDados(session.access_token, uidAtual, geracao, false);
       return j;
     } catch {
-      setAvisoTela('Falha de rede ao enviar comando.');
+      if (respostaEhAtual(geracao, geracaoRef.current, uidAtual, uidAtivoRef.current)) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setOffline(true);
+          limparEstadoSensivelAdmin();
+        } else {
+          setAvisoTela('Falha de rede ao enviar comando.');
+        }
+      }
       return null;
     } finally {
       setOcupado(false);
@@ -210,9 +604,9 @@ export function Admin() {
   };
 
   const sair = async () => {
+    limparEstadoSensivelAdmin();
+    setSessaoExpirada(false);
     await supabase.auth.signOut();
-    setDados(null);
-    setErroAcesso('');
   };
 
   const copiarLink = async () => {
@@ -247,6 +641,18 @@ export function Admin() {
 
   if (carregandoAuth) return null;
 
+  if (offline) {
+    return (
+      <div className="adm-root adm-login-wrap">
+        <div className="adm-login-card">
+          <img src="/logo-escuro.png" alt="Dito" style={{ height: 34 }} />
+          <div className="row" style={{ gap: 8 }}><Ic e="🔒" size={20} /><strong>Conexão obrigatória</strong></div>
+          <p className="adm-sub">A Central de Controle não funciona offline. Os dados do painel foram limpos localmente por segurança. Conecte-se à internet para validar sua sessão com 2FA no servidor.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!session) {
     return (
       <div className="adm-root adm-login-wrap">
@@ -268,20 +674,152 @@ export function Admin() {
       <div className="adm-root adm-login-wrap">
         <div className="adm-login-card">
           <img src="/logo-escuro.png" alt="Dito" style={{ height: 34 }} />
-          <div className="row" style={{ gap: 8 }}><Ic e="🔒" size={20} /><strong>Acesso restrito</strong></div>
+          <div className="row" style={{ gap: 8 }}><Ic e="🔒" size={20} /><strong>{sessaoExpirada ? 'Sessão expirada' : 'Acesso restrito'}</strong></div>
           <p className="adm-sub">{erroAcesso}</p>
           <p className="adm-sub">Conta atual: {session.user.email}</p>
-          <button type="button" className="adm-btn ghost" onClick={sair}>Sair desta conta</button>
+          <div className="row" style={{ gap: 8, width: '100%' }}>
+            {sessaoExpirada && (
+              <button type="button" className="adm-btn primary" style={{ flex: 1 }} onClick={entrarGoogle}>
+                Entrar novamente
+              </button>
+            )}
+            <a href="/" className="adm-btn ghost" style={{ flex: 1, justifyContent: 'center' }}>
+              Voltar ao Dito
+            </a>
+            <button type="button" className="adm-btn ghost" onClick={sair}>Sair</button>
+          </div>
         </div>
       </div>
     );
   }
 
+  if (mfaEstado === 'verificando') {
+    return (
+      <div className="adm-root adm-login-wrap">
+        <div className="adm-login-card">
+          <img src="/logo-escuro.png" alt="Dito" style={{ height: 34 }} />
+          <p className="adm-sub">Verificando autenticação em duas etapas (2FA)...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (mfaEstado === 'precisa_codigo' || mfaEstado === 'precisa_configurar') {
+    return (
+      <div className="adm-root adm-login-wrap">
+        <div className="adm-login-card">
+          <img src="/logo-escuro.png" alt="Dito" style={{ height: 36 }} />
+          <span className="adm-badge"><span className="adm-dot alerta" /> Proteção 2FA (AAL2)</span>
+          <h1 className="adm-title" style={{ fontSize: 20 }}>
+            {mfaEstado === 'precisa_codigo' ? 'Confirmar código 2FA' : 'Configurar 2FA do Administrador'}
+          </h1>
+
+          {mfaEstado === 'precisa_configurar' && !mfaQrSvg && (
+            <>
+              <p className="adm-sub">
+                A Central de Controle exige verificação em duas etapas por aplicativo autenticador (Google Authenticator, Apple Senhas, 1Password ou Authy — gratuito).
+              </p>
+              {confirmarLimpezaAbandonados && fatoresAbandonados.length > 0 ? (
+                <div className="adm-box col" style={{ gap: 8, width: '100%' }}>
+                  <strong style={{ fontSize: 13 }}>
+                    Encontrada(s) {fatoresAbandonados.length} tentativa(s) de configuração 2FA não concluída(s)
+                  </strong>
+                  <span className="adm-sub">
+                    Nenhum fator 2FA verificado será removido. Deseja remover apenas a(s) tentativa(s) incompleta(s) para gerar um novo QR Code?
+                  </span>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button
+                      type="button"
+                      className="adm-btn primary"
+                      style={{ flex: 1 }}
+                      disabled={mfaOcupado}
+                      onClick={() => iniciarConfiguracao2FA(true)}
+                    >
+                      {mfaOcupado ? 'Preparando...' : 'Confirmar e gerar novo QR Code'}
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-btn ghost"
+                      disabled={mfaOcupado}
+                      onClick={() => setConfirmarLimpezaAbandonados(false)}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="adm-btn primary"
+                  style={{ width: '100%' }}
+                  disabled={mfaOcupado}
+                  onClick={() => iniciarConfiguracao2FA(false)}
+                >
+                  {mfaOcupado ? 'Gerando QR Code...' : 'Configurar 2FA agora (TOTP)'}
+                </button>
+              )}
+            </>
+          )}
+
+          {mfaQrSvg && (
+            <div className="col" style={{ gap: 10, alignItems: 'center', width: '100%' }}>
+              <p className="adm-sub" style={{ textAlign: 'center' }}>
+                Escaneie o QR Code no aplicativo autenticador e guarde a chave manual em local seguro para recuperação.
+              </p>
+              <div style={{ background: '#fff', padding: 12, borderRadius: 12 }}>
+                <img src={mfaQrSvg} alt="QR Code 2FA" style={{ width: 176, height: 176, display: 'block' }} />
+              </div>
+              {mfaSecret && (
+                <div className="adm-box" style={{ width: '100%', wordBreak: 'break-all' }}>
+                  <span className="adm-sub">Chave manual (guarde offline para backup):</span>
+                  <strong style={{ fontSize: 13 }}>{mfaSecret}</strong>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(mfaEstado === 'precisa_codigo' || mfaQrSvg) && (
+            <form className="col" style={{ gap: 10, width: '100%' }} onSubmit={confirmarCodigo2FA}>
+              <input
+                className="adm-input"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="Código de 6 dígitos"
+                value={mfaCodigo}
+                onChange={(e) => setMfaCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+              />
+              <button type="submit" className="adm-btn primary" style={{ width: '100%' }} disabled={mfaOcupado}>
+                {mfaOcupado ? 'Validando...' : 'Validar código e entrar'}
+              </button>
+            </form>
+          )}
+
+          {mfaErro && <p className="adm-sub" style={{ color: '#e57373' }}>{mfaErro}</p>}
+
+          <p className="adm-sub" style={{ fontSize: 12 }}>
+            Recuperação segura: caso perca o celular autenticador, remova o fator TOTP no painel oficial do Supabase (Authentication › Users › MFA Factors) e cadastre um novo aparelho.
+          </p>
+          <div className="row" style={{ gap: 8, width: '100%' }}>
+            <a href="/" className="adm-btn ghost" style={{ flex: 1, justifyContent: 'center' }}>Voltar ao Dito</a>
+            <button type="button" className="adm-btn ghost" onClick={sair}>Sair desta conta</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const ownerInfo = {
+    email: dados?.adminInfo?.email || session.user.email || null,
+    userId: dados?.adminInfo?.userId || session.user.id || null,
+  };
   const pendentes = dados?.convites.filter((c) => c.status === 'pendente').length || 0;
-  const aprovadosConvidados = dados?.convites.filter((c) => c.status === 'aprovado' && c.email !== 'agenciacanal7@gmail.com').length || 0;
+  const aprovadosConvidados = dados?.convites.filter((c) => c.status === 'aprovado' && !ehContaProprietario(c, ownerInfo)).length || 0;
   const limiteVagas = dados?.config?.limite_vagas ?? 5;
   const errosAbertos = dados?.erros.filter((e) => !e.resolvido).length || 0;
   const fbNovos = dados?.feedbacks.filter((f) => !f.lido).length || 0;
+  const privAbertas = (dados?.solicitacoesPrivacidade || []).filter((s) => s.status === 'pendente' || s.status === 'em_analise' || s.status === 'em_execucao').length;
   const iaPausada = Boolean(dados?.config?.ia_pausada);
   const maxTela = Math.max(1, ...(dados?.uso?.telas || []).map((t) => t.acessos));
   const totalTarefasCriadas = Object.values(dados?.uso?.tarefasPorEmail || {}).reduce((acc, x) => acc + x.criadas, 0);
@@ -308,6 +846,10 @@ export function Admin() {
               <Ic e="🗝️" size={16} /> Usuários e Acessos
               <span className="adm-nav-count">{dados?.convites.length || 0}</span>
             </button>
+            <button type="button" className={`adm-nav-btn ${aba === 'assinaturas' ? 'on' : ''}`} onClick={() => setAba('assinaturas')}>
+              <Ic e="🎟️" size={16} /> Assinaturas e Planos
+              <span className="adm-nav-count">{dados?.planos?.length || 5}</span>
+            </button>
             <button type="button" className={`adm-nav-btn ${aba === 'notificacoes' ? 'on' : ''}`} onClick={() => setAba('notificacoes')}>
               <Ic e="🔔" size={16} /> Notificações
             </button>
@@ -321,6 +863,10 @@ export function Admin() {
             <button type="button" className={`adm-nav-btn ${aba === 'feedbacks' ? 'on' : ''}`} onClick={() => setAba('feedbacks')}>
               <Ic e="💬" size={16} /> Opiniões e Erros
               {(fbNovos + errosAbertos) > 0 && <span className="adm-nav-count">{fbNovos + errosAbertos}</span>}
+            </button>
+            <button type="button" className={`adm-nav-btn ${aba === 'privacidade' ? 'on' : ''}`} onClick={() => setAba('privacidade')}>
+              <Ic e="🔒" size={16} /> Privacidade (LGPD)
+              {privAbertas > 0 && <span className="adm-nav-count">{privAbertas}</span>}
             </button>
           </nav>
 
@@ -340,12 +886,14 @@ export function Admin() {
               <h1 className="adm-title">
                 {aba === 'visao' && 'Visão Geral do Dito'}
                 {aba === 'convites' && 'Usuários e Controle de Acessos'}
+                {aba === 'assinaturas' && 'Assinaturas, Cortesias e Limites'}
                 {aba === 'notificacoes' && 'Central de Notificações'}
                 {aba === 'regras' && 'Regras Gerais e Limites'}
                 {aba === 'aparelhos' && 'Aparelhos e Contas Conectadas'}
                 {aba === 'feedbacks' && 'Opiniões dos Testadores e Erros'}
+                {aba === 'privacidade' && 'Solicitações de Privacidade (LGPD)'}
               </h1>
-              <span className="adm-sub">Logado como {session.user.email} · {dados?.uso?.chavesAtivas || 3} chave(s) Gemini ativa(s)</span>
+              <span className="adm-sub">Logado como {dados?.adminInfo?.email || session.user.email} · {formatarIndicadorChavesGemini(dados?.uso?.chavesAtivas, 'completo')}</span>
             </div>
 
             <div className="adm-actions">
@@ -358,12 +906,12 @@ export function Admin() {
                 disabled={ocupado}
                 onClick={async () => {
                   const ok = await postAdmin({ acao: 'salvar_config', ia_pausada: !iaPausada });
-                  if (ok) setAvisoTela(!iaPausada ? 'IA pausada para todos os convidados.' : 'IA liberada novamente.');
+                  if (ok) setAvisoTela(!iaPausada ? MENSAGEM_PAUSA_IA_GLOBAL_ATIVADA : MENSAGEM_PAUSA_IA_GLOBAL_LIBERADA);
                 }}
               >
                 <Ic e={iaPausada ? '🔒' : '⚡'} size={15} /> {iaPausada ? 'IA pausada (religar)' : 'Pausar IA'}
               </button>
-              <button type="button" className="adm-btn ghost" onClick={() => carregarDados(session.access_token)} disabled={ocupado}>
+              <button type="button" className="adm-btn ghost" onClick={() => carregarDados(session.access_token, session.user.id, geracaoRef.current, false)} disabled={ocupado}>
                 Atualizar
               </button>
             </div>
@@ -481,7 +1029,7 @@ export function Admin() {
                           <span className="adm-dot" />
                         </div>
                         <strong>Voz Natural</strong>
-                        <span className="adm-sub">{dados?.uso?.chavesAtivas || 3} chaves · {dados?.config?.limite_voz_dia ?? 5}/dia</span>
+                        <span className="adm-sub">{formatarIndicadorChavesGemini(dados?.uso?.chavesAtivas, 'curto')} · {dados?.config?.limite_voz_dia ?? 5}/dia</span>
                       </button>
 
                       <button type="button" className="adm-motor" onClick={() => setAba('aparelhos')}>
@@ -573,6 +1121,40 @@ export function Admin() {
                     </button>
                   </div>
                 </div>
+
+                {(() => {
+                  const resumoCompat = resumirCompatibilidadeVersoes(dados?.convites || []);
+                  return (
+                    <section className="adm-card" aria-label="Versões e compatibilidade das plataformas">
+                      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                        <div className="row" style={{ gap: 8 }}>
+                          <Ic e="🧭" size={18} />
+                          <h2 className="h2">Versões e compatibilidade</h2>
+                        </div>
+                        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <span className="adm-chip ok">{resumoCompat.atualizadas} compatível(is)</span>
+                          {resumoCompat.legadas > 0 && <span className="adm-chip warn">{resumoCompat.legadas} em versão anterior</span>}
+                          {resumoCompat.semVersao > 0 && <span className="adm-chip">{resumoCompat.semVersao} sem versão reportada</span>}
+                        </div>
+                      </div>
+                      <div className="adm-grid-4">
+                        {MATRIZ_VERSOES_PLATAFORMAS.map((plat) => (
+                          <div key={plat.id} className="adm-box">
+                            <div className="row" style={{ justifyContent: 'space-between', gap: 6 }}>
+                              <strong style={{ fontSize: 14 }}>{plat.nome}</strong>
+                              <span className={`adm-chip ${plat.status === 'pronto' ? 'ok' : 'warn'}`}>
+                                {plat.status === 'pronto' ? 'Pronto' : 'Transição'}
+                              </span>
+                            </div>
+                            <strong style={{ fontSize: 13 }}>{plat.versaoReferencia}</strong>
+                            <span className="adm-sub">Mínima: {plat.versaoMinimaCompativel}</span>
+                            <span className="adm-sub">{plat.resumo}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })()}
               </div>
             );
           })()}
@@ -642,7 +1224,7 @@ export function Admin() {
                               Aprovar
                             </button>
                           )}
-                          {c.status !== 'bloqueado' && c.email !== 'agenciacanal7@gmail.com' && (
+                          {c.status !== 'bloqueado' && !ehContaProprietario(c, ownerInfo) && (
                             <button type="button" className="adm-btn ghost" disabled={ocupado} onClick={() => postAdmin({ acao: 'status_convite', id: c.id, status: 'bloqueado' })}>
                               Bloquear
                             </button>
@@ -751,7 +1333,7 @@ export function Admin() {
                             >
                               Salvar permissões
                             </button>
-                            {c.email !== 'agenciacanal7@gmail.com' && (
+                            {!ehContaProprietario(c, ownerInfo) && (
                               <button type="button" className="adm-btn danger" disabled={ocupado} onClick={() => postAdmin({ acao: 'apagar_convite', id: c.id })}>
                                 Remover usuário
                               </button>
@@ -772,10 +1354,23 @@ export function Admin() {
                 className="adm-card"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const res = await postAdmin({ acao: 'notificar', titulo: notifTitulo, mensagem: notifMsg, destino: notifDestino });
-                  if (res) {
+                  const reqId = notifRequestId || gerarRequestIdNotif();
+                  if (!notifRequestId) setNotifRequestId(reqId);
+                  const res = await postAdmin({
+                    acao: 'notificar',
+                    titulo: notifTitulo,
+                    mensagem: notifMsg,
+                    destino: notifDestino,
+                    request_id: reqId,
+                  });
+                  if (res?.ok) {
                     setNotifMsg('');
-                    setAvisoTela(`Notificação enviada para ${res.enviados} de ${res.aparelhos} aparelho(s).`);
+                    setNotifRequestId(null);
+                    setAvisoTela(
+                      res.idempotente
+                        ? `Envio já registrado anteriormente (${res.enviados} de ${res.aparelhos} aparelho(s)); nenhum reenvio duplicado foi disparado.`
+                        : `Notificação enviada para ${res.enviados} de ${res.aparelhos} aparelho(s).`
+                    );
                   }
                 }}
               >
@@ -784,17 +1379,17 @@ export function Admin() {
                 <div className="adm-grid-2">
                   <div className="col" style={{ gap: 4 }}>
                     <label className="adm-sub" htmlFor="notif-titulo">Título</label>
-                    <input id="notif-titulo" className="adm-input" value={notifTitulo} onChange={(e) => setNotifTitulo(e.target.value)} maxLength={80} required />
+                    <input id="notif-titulo" className="adm-input" value={notifTitulo} onChange={(e) => { setNotifTitulo(e.target.value); setNotifRequestId(null); }} maxLength={80} required />
                   </div>
                   <div className="col" style={{ gap: 4 }}>
                     <label className="adm-sub" htmlFor="notif-destino">Destino</label>
-                    <select id="notif-destino" className="adm-input" value={notifDestino} onChange={(e) => setNotifDestino(e.target.value)}>
+                    <select id="notif-destino" className="adm-input" value={notifDestino} onChange={(e) => { setNotifDestino(e.target.value); setNotifRequestId(null); }}>
                       <option value="todos">Todos os aparelhos</option>
                       {(dados?.usuarios || []).map((u) => <option key={u.id} value={u.email}>{u.email}</option>)}
                     </select>
                   </div>
                 </div>
-                <textarea id="notif-msg" className="adm-input" rows={4} placeholder="Escreva a mensagem da notificação..." value={notifMsg} onChange={(e) => setNotifMsg(e.target.value)} maxLength={400} required />
+                <textarea id="notif-msg" className="adm-input" rows={4} placeholder="Escreva a mensagem da notificação..." value={notifMsg} onChange={(e) => { setNotifMsg(e.target.value); setNotifRequestId(null); }} maxLength={400} required />
                 <div>
                   <button type="submit" className="adm-btn primary" disabled={ocupado}>Enviar notificação</button>
                 </div>
@@ -815,6 +1410,18 @@ export function Admin() {
                 ))}
               </div>
             </div>
+          )}
+
+          {aba === 'assinaturas' && (
+            <AdminAssinaturas
+              planos={dados?.planos || []}
+              usuarios={dados?.usuarios || []}
+              assinaturasPorUserId={dados?.assinaturasPorUserId || {}}
+              auditoriaRecente={dados?.auditoriaRecente || []}
+              ocupado={ocupado}
+              postAdmin={postAdmin}
+              setAvisoTela={setAvisoTela}
+            />
           )}
 
           {aba === 'regras' && (
@@ -933,6 +1540,99 @@ export function Admin() {
                         {er.resolvido ? 'Reabrir' : 'Resolver'}
                       </button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {aba === 'privacidade' && (
+            <div className="col" style={{ gap: 16 }}>
+              <div className="adm-card">
+                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <h2 className="h2">Isolamento de Dados e Metadados</h2>
+                  <span className="adm-chip ok">MFA AAL2 + Auditoria</span>
+                </div>
+                <p className="adm-sub">
+                  Este painel exibe exclusivamente metadados operacionais das solicitações de privacidade.
+                  O administrador <strong>não tem acesso ao conteúdo pessoal exportado</strong>, tarefas, anotações, tokens ou dados privados das contas.
+                  Eventos externos do Google Agenda nunca são apagados automaticamente.
+                </p>
+                {dados?.privacidadeMigracaoPendente && (
+                  <div className="adm-box">
+                    <span className="adm-sub">A tabela <code>solicitacoes_privacidade</code> aguarda aplicação da migração local <code>029_privacidade_lgpd.sql</code> em produção.</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="adm-card">
+                <h2 className="h2">Fila de Solicitações ({(dados?.solicitacoesPrivacidade || []).length})</h2>
+                {(dados?.solicitacoesPrivacidade || []).length === 0 && (
+                  <p className="adm-sub">Nenhuma solicitação de privacidade registrada até o momento.</p>
+                )}
+                {(dados?.solicitacoesPrivacidade || []).map((s) => (
+                  <div key={s.id} className="adm-box col" style={{ gap: 8 }}>
+                    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{s.email}</strong>
+                        <span className="adm-chip">
+                          {s.tipo === 'exclusao_conta' ? 'Exclusão de conta' : s.tipo === 'exportacao' ? 'Exportação' : 'Revogação'}
+                        </span>
+                        <span className={`adm-chip ${s.status === 'concluida' ? 'ok' : s.status === 'falha' ? 'bad' : 'warn'}`}>
+                          {s.status}
+                        </span>
+                      </div>
+                      <span className="adm-sub">Criada em {formatarData(s.criado_em)}</span>
+                    </div>
+                    <span className="adm-sub">
+                      Confirmação explícita: {s.confirmacao_explicita ? 'Sim' : 'Não'}
+                      {s.reautenticado_em ? ` · Reautenticado: ${formatarData(s.reautenticado_em)}` : ''}
+                      {s.motivo_categoria ? ` · Motivo: ${s.motivo_categoria}` : ''}
+                    </span>
+                    {Object.keys(s.etapas_estado || {}).length > 0 && (
+                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                        {Object.entries(s.etapas_estado).map(([et, st]) => (
+                          <span key={et} className="adm-chip">{et}: {st}</span>
+                        ))}
+                      </div>
+                    )}
+                    {s.tipo === 'exclusao_conta' && s.status !== 'concluida' && s.status !== 'cancelada' && (
+                      <div className="adm-actions">
+                        <button
+                          type="button"
+                          className="adm-btn ghost"
+                          disabled={ocupado}
+                          onClick={async () => {
+                            const ok = await postAdmin({ acao: 'atualizar_solicitacao_privacidade', id: s.id, status: 'em_analise' });
+                            if (ok) setAvisoTela('Solicitação marcada como em análise (auditada).');
+                          }}
+                        >
+                          Em análise
+                        </button>
+                        <button
+                          type="button"
+                          className="adm-btn ghost"
+                          disabled={ocupado}
+                          onClick={async () => {
+                            const ok = await postAdmin({ acao: 'atualizar_solicitacao_privacidade', id: s.id, status: 'em_execucao' });
+                            if (ok) setAvisoTela('Solicitação marcada como em execução (auditada).');
+                          }}
+                        >
+                          Em execução
+                        </button>
+                        <button
+                          type="button"
+                          className="adm-btn danger"
+                          disabled={ocupado}
+                          onClick={async () => {
+                            const ok = await postAdmin({ acao: 'atualizar_solicitacao_privacidade', id: s.id, status: 'falha' });
+                            if (ok) setAvisoTela('Solicitação marcada com falha (dados preservados).');
+                          }}
+                        >
+                          Registrar falha
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

@@ -1,126 +1,220 @@
+// Cliente frontend da integração Google Agenda.
+// Nenhuma credencial privada (refresh_token ou access_token) trafega ou é armazenada no cliente.
 import { supabase } from './supabase';
 import type { Task } from './store';
+import { isIOSApp } from './ios';
 
-export type GEvent = { id: string; title: string; date: string; time: string | null; end: string | null; calendar: string };
+export type GEvent = { id: string; title: string; date: string; endDate?: string | null; time: string | null; end: string | null; calendar: string };
 
-const SCOPE = 'https://www.googleapis.com/auth/calendar';
-const API = 'https://www.googleapis.com/calendar/v3';
-let cache: { token: string; until: number } | null = null;
+export type StatusConexaoGoogle = {
+  connected: boolean;
+  email: string | null;
+  calendarId: string | null;
+  needsReconnect: boolean;
+};
 
-export async function connectGoogle() {
-  const opts = { redirectTo: `${window.location.origin}/?google=1`, scopes: SCOPE, queryParams: { access_type: 'offline', prompt: 'consent' } };
-  const { data } = await supabase.auth.getUser();
-  const linked = data.user?.identities?.some((i) => i.provider === 'google');
-  const r = linked ? await supabase.auth.signInWithOAuth({ provider: 'google', options: opts }) : await supabase.auth.linkIdentity({ provider: 'google', options: opts });
-  if (r.error) throw r.error;
+export type ResultadoConexaoGoogle = 'renovado' | 'conectado' | 'cancelado' | 'redirecionado';
+
+const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
+const CHAVE_HASH_RETORNO = 'dito.google.retorno_hash';
+const MSG_OAUTH_TIPO = 'dito-google-oauth';
+
+let conexaoEmAndamento: Promise<ResultadoConexaoGoogle> | null = null;
+
+function ehAppNativoOuStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isIOSApp()) return true;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap?.isNativePlatform?.()) return true;
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches
+    || (navigator as unknown as { standalone?: boolean }).standalone === true;
+  return standalone;
 }
 
-export async function getToken(): Promise<string> {
-  if (cache && cache.until > Date.now()) return cache.token;
+/**
+ * Executa antes da montagem do app quando a janela atual é o popup de retorno do OAuth.
+ * Notifica a janela principal (mesma origem) e fecha o popup sem reiniciar o aplicativo.
+ */
+export function tratarRetornoPopupGoogle(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (!window.location.search.includes('google=')) return false;
+  if (!window.opener || window.opener === window) return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('google') || 'erro';
+    window.opener.postMessage({ type: MSG_OAUTH_TIPO, status }, window.location.origin);
+    window.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function lerHashRetornoGoogle(): string {
+  try {
+    const h = sessionStorage.getItem(CHAVE_HASH_RETORNO) || '';
+    sessionStorage.removeItem(CHAVE_HASH_RETORNO);
+    if (h && h.startsWith('#')) return h;
+  } catch { /* ignora */ }
+  return '#ajustes/agenda';
+}
+
+async function chamarGoogleBackend<T>(body: Record<string, unknown>): Promise<T> {
   const { data } = await supabase.auth.getSession();
-  const r = await fetch('/api/google-token', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token}` } });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.erro || 'Falha no Google');
-  cache = { token: j.access_token, until: Date.now() + (j.expires_in - 120) * 1000 };
-  return j.access_token;
-}
-
-async function g(path: string, init: RequestInit = {}) {
-  const token = await getToken();
-  const r = await fetch(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers || {}) } });
-  if (r.status === 204) return null;
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error?.message || 'Erro no Google Agenda');
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Sessão expirada. Entre novamente.');
+  const r = await fetch('/api/google-token', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  const j = (await r.json().catch(() => ({}))) as { erro?: string } & T;
+  if (!r.ok) {
+    throw new Error(j.erro || 'Não foi possível comunicar com o Google Agenda.');
+  }
   return j;
 }
 
-const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
-
-function localParts(iso: string) {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` };
+function aguardarPopupOAuth(popup: Window): Promise<string> {
+  return new Promise((resolve) => {
+    let concluido = false;
+    const finalizar = (status: string) => {
+      if (concluido) return;
+      concluido = true;
+      window.removeEventListener('message', onMsg);
+      clearInterval(timerFechado);
+      clearTimeout(timerLimite);
+      resolve(status);
+    };
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return;
+      const d = ev.data as { type?: string; status?: string } | null;
+      if (d?.type === MSG_OAUTH_TIPO && typeof d.status === 'string') {
+        finalizar(d.status);
+      }
+    };
+    window.addEventListener('message', onMsg);
+    const timerFechado = setInterval(() => {
+      try {
+        if (popup.closed) finalizar('cancelado');
+      } catch {
+        // Ignora erro cross-origin enquanto está em accounts.google.com
+      }
+    }, 600);
+    const timerLimite = setTimeout(() => finalizar('timeout'), 5 * 60 * 1000);
+  });
 }
 
-// Eventos de todas as agendas marcadas no Google, menos a do próprio Dito.
-export async function listEvents(from: Date, days: number, ditoCalendarId: string | null): Promise<GEvent[]> {
-  const start = new Date(from); start.setHours(0, 0, 0, 0);
-  const end = new Date(start); end.setDate(end.getDate() + days);
-  const cals = await g('/users/me/calendarList?minAccessRole=reader');
-  const antiga = (cals.items || []).find((c: { id: string; summary?: string; accessRole?: string }) => c.summary === 'Tempus' && c.accessRole === 'owner');
-  if (antiga) g(`/calendars/${encodeURIComponent(antiga.id)}`, { method: 'PATCH', body: JSON.stringify({ summary: 'Dito' }) }).catch(() => {});
-  const items = (cals.items || []).filter((c: { selected?: boolean; id: string }) => c.selected && c.id !== ditoCalendarId && (c as { summary?: string }).summary !== 'Tempus' && (c as { summary?: string }).summary !== 'Dito');
-  const out: GEvent[] = [];
-  await Promise.all(items.map(async (c: { id: string; summary: string }) => {
-    const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
-    const ev = await g(`/calendars/${encodeURIComponent(c.id)}/events?${q}`);
-    for (const e of ev.items || []) {
-      if (e.status === 'cancelled') continue;
-      if (e.start?.date) out.push({ id: e.id, title: e.summary || '(sem título)', date: e.start.date, time: null, end: null, calendar: c.summary });
-      else if (e.start?.dateTime) {
-        const s = localParts(e.start.dateTime); const f = e.end?.dateTime ? localParts(e.end.dateTime) : null;
-        out.push({ id: e.id, title: e.summary || '(sem título)', date: s.date, time: s.time, end: f?.time || null, calendar: c.summary });
+export async function connectGoogle(opcoes?: { forcarConsentimento?: boolean }): Promise<ResultadoConexaoGoogle> {
+  if (conexaoEmAndamento) return conexaoEmAndamento;
+  conexaoEmAndamento = (async (): Promise<ResultadoConexaoGoogle> => {
+    // 1. Tenta renovação automática silenciosa no servidor antes de pedir novo consentimento.
+    if (!opcoes?.forcarConsentimento) {
+      try {
+        const renov = await chamarGoogleBackend<{ ok: boolean; needsReconnect?: boolean }>({
+          acao: 'renovar_ou_verificar',
+        });
+        if (renov.ok) {
+          window.dispatchEvent(new Event('tempus-google'));
+          return 'renovado';
+        }
+      } catch {
+        // Segue para iniciar novo consentimento se a renovação silenciosa não estiver disponível.
       }
     }
-  }));
-  return out.sort((a, b) => (a.date + (a.time || '00:00')).localeCompare(b.date + (b.time || '00:00')));
-}
 
-// Cria (uma vez) a agenda "Dito" no Google, onde ficam as tarefas com horário.
-export async function ensureCalendar(): Promise<string> {
-  const { data } = await supabase.from('google_tokens').select('calendar_id').maybeSingle();
-  if (data?.calendar_id) return data.calendar_id;
-  // Se a agenda "Dito" já existe no Google, reaproveita em vez de criar outra.
-  const lista = await g('/users/me/calendarList?minAccessRole=owner');
-  const existente = (lista.items || []).find((c: { id: string; summary?: string }) => (c.summary === 'Dito' || c.summary === 'Tempus'));
-  if (existente) {
-    if (existente.summary === 'Tempus') {
-      try { await g(`/calendars/${encodeURIComponent(existente.id)}`, { method: 'PATCH', body: JSON.stringify({ summary: 'Dito' }) }); } catch { /* segue com o mesmo id */ }
+    // 2. Inicia fluxo OAuth seguro no servidor (PKCE + state de uso único).
+    const { authUrl } = await chamarGoogleBackend<{ authUrl: string }>({
+      acao: 'iniciar_oauth',
+      origin: window.location.origin,
+      reconectar: true,
+    });
+    if (!authUrl) throw new Error('Não foi possível iniciar a conexão com o Google Agenda.');
+
+    // 3. Web e Desktop: abre popup centralizado para evitar reinício ou perda de estado do app.
+    if (!ehAppNativoOuStandalone()) {
+      const w = 520;
+      const h = 680;
+      const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2));
+      const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
+      const popup = window.open(
+        authUrl,
+        'dito_google_oauth',
+        `width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,status=no,resizable=yes,scrollbars=yes`
+      );
+      if (popup) {
+        const status = await aguardarPopupOAuth(popup);
+        if (status === 'ok' || status === '1') {
+          window.dispatchEvent(new Event('tempus-google'));
+          return 'conectado';
+        }
+        if (status === 'cancelado') return 'cancelado';
+        if (status === 'sem_refresh') {
+          throw new Error('O Google não liberou uma nova permissão permanente. Tente reconectar e confirme o acesso.');
+        }
+        if (status === 'bloqueado') {
+          throw new Error('Integração com Google Agenda indisponível para esta conta.');
+        }
+        throw new Error('Não foi possível concluir a conexão com o Google Agenda. Tente novamente.');
+      }
     }
-    await supabase.from('google_tokens').update({ calendar_id: existente.id }).not('user_id', 'is', null);
-    return existente.id;
+
+    // 4. iOS, futuro Android, PWA standalone ou popup bloqueado: redirecionamento limpo preservando rota e sessão.
+    try {
+      sessionStorage.setItem(CHAVE_HASH_RETORNO, window.location.hash || '#ajustes/agenda');
+    } catch { /* ignora */ }
+    window.location.assign(authUrl);
+    return 'redirecionado';
+  })();
+
+  try {
+    return await conexaoEmAndamento;
+  } finally {
+    conexaoEmAndamento = null;
   }
-  const cal = await g('/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Dito', timeZone: tz() }) });
-  await supabase.from('google_tokens').update({ calendar_id: cal.id }).not('user_id', 'is', null);
-  return cal.id;
 }
 
-// Leva a tarefa com horário para o Google Agenda (cria, atualiza ou apaga o evento).
+export async function obterStatusGoogle(): Promise<StatusConexaoGoogle> {
+  return chamarGoogleBackend<StatusConexaoGoogle>({ acao: 'status' });
+}
+
+export async function desconectarGoogle(): Promise<void> {
+  await chamarGoogleBackend<{ ok: boolean }>({ acao: 'desconectar' });
+}
+
+// Eventos de todas as agendas marcadas no Google, consultados exclusivamente via servidor.
+export async function listEvents(from: Date, days: number, _ditoCalendarId?: string | null): Promise<GEvent[]> {
+  const res = await chamarGoogleBackend<{ events: GEvent[] }>({
+    acao: 'listar_eventos',
+    from: from.toISOString(),
+    days,
+    timeZone: tz(),
+  });
+  return res.events || [];
+}
+
+// Leva a tarefa com horário para a agenda "Dito" no Google via servidor (com validação de titularidade).
 export async function syncTask(task: Task, deleted = false): Promise<string | null> {
-  const cal = await ensureCalendar();
-  const id = task.gcal_event_id;
-  if (deleted || !task.due_date || !task.due_time) {
-    if (id) { try { await g(`/calendars/${encodeURIComponent(cal)}/events/${id}`, { method: 'DELETE' }); } catch { /* já apagado */ } }
-    return null;
-  }
-  const [h, m] = task.due_time.slice(0, 5).split(':').map(Number);
-  const endMin = h * 60 + m + (task.minutes || 30);
-  const p = (n: number) => String(n).padStart(2, '0');
-  const endTime = endMin >= 24 * 60 ? '23:59' : `${p(Math.floor(endMin / 60))}:${p(endMin % 60)}`;
-  const body = {
-    summary: `${task.done_at ? '✓ ' : ''}${task.title}`,
-    description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Dito',
-    start: { dateTime: `${task.due_date}T${task.due_time.slice(0, 5)}:00`, timeZone: tz() },
-    end: { dateTime: `${task.due_date}T${endTime}:00`, timeZone: tz() },
-  };
-  if (id) {
-    try { await g(`/calendars/${encodeURIComponent(cal)}/events/${id}`, { method: 'PATCH', body: JSON.stringify(body) }); return id; }
-    catch { /* recria abaixo */ }
-  }
-  const ev = await g(`/calendars/${encodeURIComponent(cal)}/events`, { method: 'POST', body: JSON.stringify(body) });
-  return ev.id;
+  const res = await chamarGoogleBackend<{ gcal_event_id: string | null }>({
+    acao: 'sincronizar_tarefa',
+    taskId: task.id,
+    deleted,
+    gcalEventId: deleted ? task.gcal_event_id || null : undefined,
+    timeZone: tz(),
+  });
+  return res.gcal_event_id ?? null;
 }
 
-// Aniversário: evento de dia inteiro que se repete todo ano, no calendário do Dito.
+// Aniversário: evento de dia inteiro que se repete todo ano, criado via servidor.
 export async function criarAniversarioGoogle(nome: string, data: string): Promise<string | null> {
-  const cal = await ensureCalendar();
-  const fim = new Date(data + 'T12:00'); fim.setDate(fim.getDate() + 1);
-  const p = (n: number) => String(n).padStart(2, '0');
-  const ev = await g(`/calendars/${encodeURIComponent(cal)}/events`, { method: 'POST', body: JSON.stringify({
-    summary: `🎂 Aniversário de ${nome}`, description: 'Criado pelo Dito',
-    start: { date: data }, end: { date: `${fim.getFullYear()}-${p(fim.getMonth() + 1)}-${p(fim.getDate())}` },
-    recurrence: ['RRULE:FREQ=YEARLY'], transparency: 'transparent',
-    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },
-  }) });
-  return ev?.id || null;
+  const res = await chamarGoogleBackend<{ gcal_event_id: string | null }>({
+    acao: 'criar_aniversario',
+    nome,
+    data,
+    timeZone: tz(),
+  });
+  return res.gcal_event_id ?? null;
 }

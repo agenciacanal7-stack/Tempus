@@ -1,5 +1,6 @@
 import type { Task } from './store';
 import { criarItemOffline, type Item } from './itens';
+import { lerItemConta } from './storageConta';
 
 // Estimativa realista: guarda quanto tempo a tarefa levou de verdade e aprende o seu ritmo.
 export type Tempo = { estimado: number; real: number; lista: string };
@@ -7,7 +8,7 @@ export type Tempo = { estimado: number; real: number; lista: string };
 export function minutosReais(t: Task): number {
   let seg = 0;
   try {
-    const e = JSON.parse(localStorage.getItem(`tempus.timer.${t.id}`) || 'null') as { inicio: number; pausa: number | null; gasto: number } | null;
+    const e = JSON.parse(lerItemConta(`tempus.timer.${t.id}`) || 'null') as { inicio: number; pausa: number | null; gasto: number } | null;
     if (e) seg += e.gasto + (e.pausa ? 0 : (Date.now() - e.inicio) / 1000);
   } catch { /* sem timer */ }
   return Math.round(seg / 60);

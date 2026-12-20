@@ -1,4 +1,5 @@
 import { useTempus } from './store';
+import { lerItemConta } from './storageConta';
 
 // Preferências guardadas em settings.prefs (jsonb): notificações e água.
 export type NotifPrefs = {
@@ -9,10 +10,16 @@ export type NotifPrefs = {
   silencio: boolean; silencio_de: string; silencio_ate: string; ansiedade: boolean; coach: boolean;
   som: string; fixa: boolean; pular: boolean;
   badge_icone?: 'nao' | 'atividades' | 'notificacoes';
+  live_activity_titulo?: boolean;
 };
 export type AguaPrefs = { peso: number; treino: boolean; calor: boolean };
 export type PerfilPrefs = { nomeCompleto: string; nascimento: string; whatsapp?: string };
-export type Prefs = { notif: NotifPrefs; agua: AguaPrefs; perfil: PerfilPrefs };
+export type PrivacidadePrefs = {
+  memoria_ia: boolean;
+  personalizacao_ia: boolean;
+  diagnostico_anonimo: boolean;
+};
+export type Prefs = { notif: NotifPrefs; agua: AguaPrefs; perfil: PerfilPrefs; privacidade: PrivacidadePrefs };
 
 export const NOTIF_PADRAO: NotifPrefs = {
   tarefa_antes: true, antecedencia: 10, tarefa_agora: true,
@@ -22,13 +29,24 @@ export const NOTIF_PADRAO: NotifPrefs = {
   silencio: false, silencio_de: '22:00', silencio_ate: '08:00', ansiedade: true, coach: true,
   som: 'dito-01', fixa: true, pular: true,
   badge_icone: 'atividades',
+  live_activity_titulo: false,
 };
 export const AGUA_PADRAO: AguaPrefs = { peso: 0, treino: false, calor: false };
 export const PERFIL_PADRAO: PerfilPrefs = { nomeCompleto: '', nascimento: '', whatsapp: '' };
+export const PRIVACIDADE_PADRAO: PrivacidadePrefs = {
+  memoria_ia: true,
+  personalizacao_ia: true,
+  diagnostico_anonimo: true,
+};
 
 export function lerPrefs(p: unknown): Prefs {
   const x = (p && typeof p === 'object' ? p : {}) as Partial<Prefs>;
-  return { notif: { ...NOTIF_PADRAO, ...(x.notif || {}) }, agua: { ...AGUA_PADRAO, ...(x.agua || {}) }, perfil: { ...PERFIL_PADRAO, ...(x.perfil || {}) } };
+  return {
+    notif: { ...NOTIF_PADRAO, ...(x.notif || {}) },
+    agua: { ...AGUA_PADRAO, ...(x.agua || {}) },
+    perfil: { ...PERFIL_PADRAO, ...(x.perfil || {}) },
+    privacidade: { ...PRIVACIDADE_PADRAO, ...(x.privacidade || {}) },
+  };
 }
 
 export function usePrefs() {
@@ -37,12 +55,13 @@ export function usePrefs() {
   const salvarNotif = (patch: Partial<NotifPrefs>) => saveSettings({ prefs: { ...prefs, notif: { ...prefs.notif, ...patch } } });
   const salvarAgua = (patch: Partial<AguaPrefs>) => saveSettings({ prefs: { ...prefs, agua: { ...prefs.agua, ...patch } } });
   const salvarPerfil = (patch: Partial<PerfilPrefs>) => saveSettings({ prefs: { ...prefs, perfil: { ...prefs.perfil, ...patch } } });
-  return { prefs, salvarNotif, salvarAgua, salvarPerfil };
+  const salvarPrivacidade = (patch: Partial<PrivacidadePrefs>) => saveSettings({ prefs: { ...prefs, privacidade: { ...prefs.privacidade, ...patch } } });
+  return { prefs, salvarNotif, salvarAgua, salvarPerfil, salvarPrivacidade };
 }
 
-// Para quem não tem o contexto (ex.: notify): lê do cache local.
+// Para quem não tem o contexto (ex.: notify): lê do cache local isolado por conta.
 export function prefsLocais(): Prefs {
-  try { return lerPrefs(JSON.parse(localStorage.getItem('tempus.settings') || '{}').prefs); } catch { return lerPrefs({}); }
+  try { return lerPrefs(JSON.parse(lerItemConta('tempus.settings') || '{}').prefs); } catch { return lerPrefs({}); }
 }
 
 // Meta de água calculada: 35 ml por kg, +500 ml em dia de treino, +500 ml em dia quente.

@@ -4,6 +4,7 @@ import { useTempus, openTasks, doneToday, type Task } from './store';
 import { addDays, today, ymd } from './dates';
 import { reacoesTexto } from './components/FimDoDia';
 import { ansiedadeTexto } from './components/Ansiedade';
+import { lerItemConta, salvarItemConta } from './storageConta';
 
 // Tudo o que é "IA do Dito" no app: preferências, retrato do dia, chamada ao assistente e voz.
 
@@ -30,12 +31,20 @@ export const VOZES: { id: string; nome: string; genero: 'feminina' | 'masculina'
 ];
 
 export function lerIA(): IAConfig {
-  try { return { ...PADRAO, ...JSON.parse(localStorage.getItem('tempus.ia') || '{}') }; } catch { return PADRAO; }
+  try { return { ...PADRAO, ...JSON.parse(lerItemConta('tempus.ia') || '{}') }; } catch { return PADRAO; }
 }
 export function useIAConfig() {
   const [c, setC] = useState<IAConfig>(lerIA);
-  useEffect(() => { const on = () => setC(lerIA()); window.addEventListener('tempus-ia', on); return () => window.removeEventListener('tempus-ia', on); }, []);
-  const mudar = (p: Partial<IAConfig>) => { localStorage.setItem('tempus.ia', JSON.stringify({ ...lerIA(), ...p })); window.dispatchEvent(new Event('tempus-ia')); };
+  useEffect(() => {
+    const on = () => setC(lerIA());
+    window.addEventListener('tempus-ia', on);
+    window.addEventListener('tempus-conta-mudou', on);
+    return () => {
+      window.removeEventListener('tempus-ia', on);
+      window.removeEventListener('tempus-conta-mudou', on);
+    };
+  }, []);
+  const mudar = (p: Partial<IAConfig>) => { salvarItemConta('tempus.ia', JSON.stringify({ ...lerIA(), ...p })); window.dispatchEvent(new Event('tempus-ia')); };
   return { ia: c, mudar };
 }
 
@@ -57,29 +66,35 @@ export type RespostaIA = { texto: string; carga: string; mudancas: Mudanca[]; no
 
 export async function token() { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; }
 
+// Memória privada local do Dito: preservada integralmente no aparelho e separada do envio a fornecedores externos.
+export function lerMemoriaPrivada() {
+  return {
+    glossario: lerIA().glossario,
+    reacoes: reacoesTexto(),
+    ansiedade: ansiedadeTexto(),
+  };
+}
+
 export function useAssistente() {
   const { tasks, events, settings, name, xpEvents } = useTempus();
   const { ia } = useIAConfig();
-  // O que aconteceu hoje, além das tarefas: compromissos que já passaram e tudo que deu pontos.
-  const aguaTexto = () => { try { const a = JSON.parse(localStorage.getItem('tempus.agua.hoje') || 'null'); if (!a || a.dia !== today() || !a.meta) return ''; return `\nÁGUA HOJE: bebeu ${a.ml} ml de uma meta de ${a.meta} ml (bebe em recipiente de ${a.recipiente} ml)${a.ultimo ? `, último gole às ${new Date(a.ultimo).toTimeString().slice(0, 5)}` : ', nada registrado ainda'}. Se fizer sentido, lembre com leveza e realismo.`; } catch { return ''; } };
+  // Contexto operacional mínimo do dia para o assistente, sem enviar dados sensíveis/pessoais extras (como nascimento, ansiedade ou memória privada).
+  const aguaTexto = () => { try { const a = JSON.parse(lerItemConta('tempus.agua.hoje') || 'null'); if (!a || a.dia !== today() || !a.meta) return ''; return `\nÁGUA HOJE: bebeu ${a.ml} ml de uma meta de ${a.meta} ml (bebe em recipiente de ${a.recipiente} ml)${a.ultimo ? `, último gole às ${new Date(a.ultimo).toTimeString().slice(0, 5)}` : ', nada registrado ainda'}. Se fizer sentido, lembre com leveza e realismo.`; } catch { return ''; } };
   const hojeExtra = () => {
     const d0 = today(); const agoraHM = new Date().toTimeString().slice(0, 5);
     const passou = events.filter((e) => e.date === d0 && (!e.time || e.time <= agoraHM)).map((e) => `${e.time || 'dia todo'} ${e.title}`);
     const vem = events.filter((e) => e.date === d0 && e.time && e.time > agoraHM).map((e) => `${e.time} ${e.title}`);
     const pts = xpEvents.filter((e) => new Date(e.created_at).toDateString() === new Date().toDateString()).map((e) => `${new Date(e.created_at).toTimeString().slice(0, 5)} ${e.reason} (+${e.points})`);
-    const nasc = (settings.prefs as { perfil?: { nascimento?: string } } | null)?.perfil?.nascimento;
-    const niverTxt = nasc && /^\d{4}-\d{2}-\d{2}$/.test(nasc) ? `\nANIVERSÁRIO DA PESSOA: ${nasc.slice(8, 10)}/${nasc.slice(5, 7)} (nascimento: ${nasc}).` : '';
-    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}${niverTxt}`;
+    return `\n\nAGORA SÃO ${agoraHM}.\nCOMPROMISSOS DE HOJE QUE JÁ ACONTECERAM (conte como vividos/feitos):\n${passou.join('\n') || '(nenhum)'}\nCOMPROMISSOS DE HOJE QUE AINDA VÃO ACONTECER:\n${vem.join('\n') || '(nenhum)'}\nTUDO QUE DEU PONTOS HOJE (tarefas, foco, cuidados, pausas, coisas fora do plano):\n${pts.slice(0, 60).join('\n') || '(nada)'}${aguaTexto()}`;
   };
   return useCallback(async (acao: string, entrada = '', audioBlob?: Blob | null): Promise<RespostaIA> => {
     const agora = new Date();
     const body: Record<string, unknown> = {
       acao,
       entrada,
-      contexto: retrato(tasks, events) + hojeExtra() + reacoesTexto() + ansiedadeTexto(),
+      contexto: retrato(tasks, events) + hojeExtra(),
       nome: name,
       personalidade: ia.personalidade,
-      glossario: ia.glossario,
       limite: settings.daily_limit,
       hoje_local: today(),
       hora_local: `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`,
@@ -99,7 +114,7 @@ export function useAssistente() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
     return j as RespostaIA;
-  }, [tasks, events, xpEvents, settings.daily_limit, name, ia.personalidade, ia.glossario]);
+  }, [tasks, events, xpEvents, settings.daily_limit, name, ia.personalidade]);
 }
 
 // Voz: tenta a voz natural do Gemini; se não der, usa a voz do aparelho em português.

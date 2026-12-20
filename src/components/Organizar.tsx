@@ -2,16 +2,33 @@ import { Ic, comIcone } from './Ic';
 import { salvarAniversario } from '../aniversarios';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useTempus, openTasks, PRIORIDADES, type Prioridade, type Task } from '../store';
+import { useTempus, openTasks, conflitosDoPeriodo, contarDiasPeriodo, PRIORIDADES, type Prioridade, type Task } from '../store';
 import { trabalhar, fechar } from '../iaTrabalho';
 import { supabase } from '../supabase';
 import { toast } from './Toast';
 import { shortDate, today } from '../dates';
 import type { Ditado } from './Mic';
 import { HoraPicker } from './HoraPicker';
-import { lerIA } from '../ia';
 
-export type Proposta = { tipo: 'tarefa' | 'compromisso' | 'nota' | 'aniversario'; titulo: string; data: string; hora: string; duracao_min: number; repetir: string; prioridade: Prioridade; tags: string[]; subtarefas: string[]; essencial: boolean; notas: string; sugerido?: boolean; on: boolean };
+export type Proposta = {
+  tipo: 'tarefa' | 'compromisso' | 'nota' | 'aniversario';
+  titulo: string;
+  data: string;
+  data_fim?: string;
+  dia_inteiro?: boolean;
+  hora: string;
+  duracao_min: number;
+  repetir: string;
+  prioridade: Prioridade;
+  tags: string[];
+  subtarefas: string[];
+  essencial: boolean;
+  notas: string;
+  sugerido?: boolean;
+  precisa_confirmacao?: boolean;
+  motivo_confirmacao?: string;
+  on: boolean;
+};
 
 const TIPOS = [{ id: 'tarefa', nome: '✓ Tarefa' }, { id: 'compromisso', nome: '📅 Agenda' }, { id: 'nota', nome: '📝 Anotação' }, { id: 'aniversario', nome: '🎂 Aniversário' }] as const;
 
@@ -25,7 +42,7 @@ async function toBase64(b: Blob) {
 }
 
 export type Resultado = { transcricao: string; plano: string; itens: Proposta[] };
-type Ctx = { tasks: Task[]; events: { date: string; time?: string | null; end?: string | null; title: string }[]; settings: { daily_limit: number } };
+type Ctx = { tasks: Task[]; events: { date: string; endDate?: string | null; time?: string | null; end?: string | null; title: string }[]; settings: { daily_limit: number } };
 
 // Fila de revisões prontas: a central da IA abre o pop-up quando a IA termina.
 let revisoes: Resultado[] = [];
@@ -46,14 +63,28 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
   const limite14 = `${d14.getFullYear()}-${String(d14.getMonth() + 1).padStart(2, '0')}-${String(d14.getDate()).padStart(2, '0')}`;
   const horaLocal = `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
   const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
-  // Agenda enxuta (próximos 14 dias, até 60 itens) deixa o processamento da IA muito mais rápido.
+  // Agenda enxuta (próximos 14 dias, incluindo períodos contínuos/dia inteiro) para planejamento inteligente.
   const busy = [
     ...openTasks(ctx.tasks)
-      .filter((t) => t.due_date && t.due_date >= d0 && t.due_date <= limite14)
-      .map((t) => `${t.due_date} ${t.due_time ? t.due_time.slice(0, 5) : '--:--'}${t.minutes ? ` ${t.minutes}m` : ''} ${t.title.slice(0, 50)}${t.essential ? '*' : ''}`),
+      .filter((t) => {
+        if (!t.due_date) return false;
+        const fim = t.end_date && t.end_date >= t.due_date ? t.end_date : t.due_date;
+        return t.due_date <= limite14 && fim >= d0;
+      })
+      .map((t) => {
+        const faixa = t.end_date && t.end_date > (t.due_date || '') ? `${t.due_date}..${t.end_date}` : t.due_date;
+        const horario = t.all_day ? 'dia inteiro' : (t.due_time ? t.due_time.slice(0, 5) : '--:--');
+        return `${faixa} ${horario}${t.minutes ? ` ${t.minutes}m` : ''} ${t.title.slice(0, 50)}${t.essential ? '*' : ''}`;
+      }),
     ...ctx.events
-      .filter((e) => e.date >= d0 && e.date <= limite14)
-      .map((e) => `${e.date} ${e.time || 'dia'}${e.end ? '-' + e.end : ''} [agenda] ${e.title.slice(0, 50)}`),
+      .filter((e) => {
+        const fim = e.endDate && e.endDate >= e.date ? e.endDate : e.date;
+        return e.date <= limite14 && fim >= d0;
+      })
+      .map((e) => {
+        const faixa = e.endDate && e.endDate > e.date ? `${e.date}..${e.endDate}` : e.date;
+        return `${faixa} ${e.time || 'dia inteiro'}${e.end ? '-' + e.end : ''} [agenda] ${e.title.slice(0, 50)}`;
+      }),
   ].sort().slice(0, 60).join('\n');
   const { data } = await supabase.auth.getSession();
   const body: Record<string, unknown> = {
@@ -63,7 +94,6 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
     hora_local: horaLocal,
     fuso,
   };
-  const g = lerIA().glossario; if (g) body.glossario = g;
   const MAX_BYTES = 3_200_000;
   if (ditado.arquivo) {
     if (ditado.arquivo.size > MAX_BYTES) throw new Error('Arquivo grande demais (máx. 3 MB).');
@@ -85,7 +115,16 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
   if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
   return {
     transcricao: j.transcricao || ditado.text, plano: j.plano || '',
-    itens: (j.tarefas || []).map((t: Proposta) => ({ ...t, tipo: t.tipo || 'tarefa', prioridade: t.prioridade || (t.essencial ? 'essencial' : 'normal'), tags: t.tags || [], subtarefas: t.subtarefas || [], on: true })),
+    itens: (j.tarefas || []).map((t: Proposta) => ({
+      ...t,
+      tipo: t.tipo || 'tarefa',
+      data_fim: t.data_fim || '',
+      dia_inteiro: Boolean(t.dia_inteiro),
+      prioridade: t.prioridade || (t.essencial ? 'essencial' : 'normal'),
+      tags: t.tags || [],
+      subtarefas: t.subtarefas || [],
+      on: true,
+    })),
   };
 }
 
@@ -108,7 +147,7 @@ export function organizarNoFundo(ditado: Ditado, ctx: Ctx, fallback?: (texto: st
 
 // Revisão do que a IA organizou (abre por cima só quando já está pronto).
 export function Organizar({ resultado, onClose }: { resultado: Resultado; onClose: () => void }) {
-  const { addTask } = useTempus();
+  const { addTask, tasks, events } = useTempus();
   const transcricao = resultado.transcricao, plano = resultado.plano;
   const [itens, setItens] = useState<Proposta[]>(resultado.itens);
   const [salvando, setSalvando] = useState(false);
@@ -126,10 +165,23 @@ export function Organizar({ resultado, onClose }: { resultado: Resultado; onClos
     try {
       for (const t of escolhidas) {
         if (t.tipo === 'aniversario') { await salvarAniversario(t.titulo.trim().replace(/^aniversário d[eao]s? /i, ''), (t.data || '').slice(5, 10) || new Date().toISOString().slice(5, 10)); continue; }
+        const fimValido = t.data && t.data_fim && t.data_fim > t.data ? t.data_fim : null;
+        const diaInteiro = Boolean(t.dia_inteiro || (fimValido && !t.hora));
         await addTask(t.titulo, {
-          title: t.titulo.trim(), due_date: t.data || null, due_time: t.hora || null, minutes: t.duracao_min || null,
-          essential: t.prioridade === 'essencial', priority: t.prioridade, notes: t.notas || null, repeat: t.repetir || null, source: 'voz',
-          kind: t.tipo, tags: t.tags.filter(Boolean), subtasks: t.subtarefas.filter((x) => x.trim()).map((x) => ({ t: x.trim(), done: false })),
+          title: t.titulo.trim(),
+          due_date: t.data || null,
+          end_date: fimValido,
+          all_day: diaInteiro,
+          due_time: diaInteiro ? null : (t.hora || null),
+          minutes: diaInteiro ? null : (t.duracao_min || null),
+          essential: t.prioridade === 'essencial',
+          priority: t.prioridade,
+          notes: t.notas || null,
+          repeat: fimValido ? null : (t.repetir || null),
+          source: 'voz',
+          kind: t.tipo,
+          tags: t.tags.filter(Boolean),
+          subtasks: t.subtarefas.filter((x) => x.trim()).map((x) => ({ t: x.trim(), done: false })),
         });
       }
       toast(`${escolhidas.length} ${escolhidas.length === 1 ? 'item salvo' : 'itens salvos'}`);
@@ -177,15 +229,41 @@ export function Organizar({ resultado, onClose }: { resultado: Resultado; onClos
                   <div className="segmentos" role="group" aria-label="Tipo">
                     {TIPOS.map((x) => <button key={x.id} type="button" className={t.tipo === x.id ? 'on' : ''} onClick={() => set(i, { tipo: x.id })}>{comIcone(x.nome)}</button>)}
                   </div>
-                  {t.tipo !== 'nota' && (
-                    <div className="row small" style={{ gap: 8 }}>
-                      <input className="input" type="date" value={t.data} onChange={(e) => set(i, { data: e.target.value })} style={{ width: 160, minHeight: 38, padding: '6px 10px' }} aria-label="Dia" />
-                      <HoraPicker value={t.hora} onChange={(v) => set(i, { hora: v })} />
-                      {t.duracao_min ? <span className="muted">{t.duracao_min} min</span> : null}
-                      {t.repetir && REP[t.repetir] ? <span className="muted">↻ {REP[t.repetir]}</span> : null}
-                      {t.sugerido && t.data ? <span className="muted"><Ic e="✦" /> sugerido para {shortDate(t.data).toLowerCase()}</span> : null}
-                    </div>
-                  )}
+                  {t.tipo !== 'nota' && (() => {
+                    const diasTotal = t.data ? contarDiasPeriodo(t.data, t.data_fim) : 0;
+                    const conflitos = t.data ? conflitosDoPeriodo(tasks, events, t.data, t.data_fim) : [];
+                    return (
+                      <div className="col" style={{ gap: 6 }}>
+                        <div className="row small" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input className="input" type="date" value={t.data} onChange={(e) => set(i, { data: e.target.value })} style={{ width: 150, minHeight: 38, padding: '6px 10px' }} aria-label="Data inicial" />
+                          {t.tipo !== 'aniversario' && (
+                            <input className="input" type="date" min={t.data || undefined} value={t.data_fim || ''} onChange={(e) => set(i, { data_fim: e.target.value })} style={{ width: 150, minHeight: 38, padding: '6px 10px' }} aria-label="Data final" title="Data final (opcional para vários dias)" />
+                          )}
+                          {t.tipo !== 'aniversario' && (
+                            <label className="row small" style={{ gap: 6, cursor: 'pointer' }}>
+                              <input type="checkbox" checked={Boolean(t.dia_inteiro)} onChange={(e) => set(i, { dia_inteiro: e.target.checked, hora: e.target.checked ? '' : t.hora })} />
+                              <span>Dia inteiro</span>
+                            </label>
+                          )}
+                          {!t.dia_inteiro && t.tipo !== 'aniversario' && <HoraPicker value={t.hora} onChange={(v) => set(i, { hora: v })} />}
+                          {!t.dia_inteiro && t.duracao_min ? <span className="muted">{t.duracao_min} min</span> : null}
+                          {diasTotal > 1 ? <span className="tag">{diasTotal} dias consecutivos</span> : null}
+                          {t.repetir && REP[t.repetir] ? <span className="muted">↻ {REP[t.repetir]}</span> : null}
+                          {t.sugerido && t.data ? <span className="muted"><Ic e="✦" /> sugerido para {shortDate(t.data).toLowerCase()}</span> : null}
+                        </div>
+                        {t.precisa_confirmacao && (
+                          <div className="small" style={{ color: 'var(--warn, #b45309)' }}>
+                            ⚠️ {t.motivo_confirmacao || 'Confirme as datas deste período antes de salvar.'}
+                          </div>
+                        )}
+                        {conflitos.length > 0 && (
+                          <div className="small" style={{ color: 'var(--warn, #b45309)' }}>
+                            ⚠️ {conflitos.length} {conflitos.length === 1 ? 'compromisso já existe' : 'compromissos já existem'} neste período (nada será apagado): {conflitos.slice(0, 3).map((c) => `${shortDate(c.data)} · ${c.titulo}`).join('; ')}{conflitos.length > 3 ? ` e +${conflitos.length - 3}` : ''}.
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {t.tipo !== 'nota' && (
                     <div className="segmentos prioridade" role="group" aria-label="Prioridade">
                       {PRIORIDADES.map((p) => <button key={p.id} type="button" className={t.prioridade === p.id ? 'on' : ''} style={{ ['--cor' as string]: p.cor }} onClick={() => set(i, { prioridade: p.id })}>{p.nome}</button>)}

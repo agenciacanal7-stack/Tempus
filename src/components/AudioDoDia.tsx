@@ -1,17 +1,23 @@
 import { Ic } from './Ic';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { falar, useAssistente, useAudio } from '../ia';
 import { trabalhar } from '../iaTrabalho';
 import { reacoesTexto } from './FimDoDia';
 import { today } from '../dates';
+import {
+  lerItemConta,
+  obterGeracaoStorageConta,
+  obterUidStorageConta,
+  salvarItemConta,
+} from '../storageConta';
 
-// Áudio motivacional de ~30-40 s em 3 momentos do dia. A IA escreve um texto novo a cada vez.
+// Áudio motivacional de ~30-40 s em 3 momentos do dia, isolado por conta e geração (A1).
 const CHAVE = 'tempus.audiododia';
 type Momento = 'manha' | 'tarde' | 'noite';
 type Guard = { manha: string[]; tarde: string[]; noite: string[]; dia?: string; ouvidos?: Momento[] };
-const ler = (): Guard => {
+const ler = (uid?: string | null): Guard => {
   try {
-    const raw = JSON.parse(localStorage.getItem(CHAVE) || '{}');
+    const raw = JSON.parse(lerItemConta(CHAVE, uid) || '{}');
     const hj = today();
     return {
       manha: [], tarde: [], noite: [],
@@ -35,6 +41,16 @@ export function AudioDoDia({ fimDoDia }: { fimDoDia: boolean }) {
   const audio = useAudio();
   const [ocupado, setOcupado] = useState(false);
   const [ouviuAgora, setOuviuAgora] = useState(0);
+
+  useEffect(() => {
+    const onConta = () => {
+      setOcupado(false);
+      setOuviuAgora(0);
+    };
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => window.removeEventListener('tempus-conta-mudou', onConta);
+  }, []);
+
   const agora = new Date();
   const min = agora.getHours() * 60 + agora.getMinutes();
   const gAtual = ler();
@@ -49,15 +65,22 @@ export function AudioDoDia({ fimDoDia }: { fimDoDia: boolean }) {
   const tocando = audio?.titulo === info.titulo;
   const ouvir = () => {
     if (ocupado) return;
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
     setOcupado(true);
-    const g = ler();
+    const g = ler(uid);
     trabalhar('IA preparando o seu áudio', ['Olhando o seu dia…', 'Escrevendo um texto novo…', 'Preparando a voz…'],
       async () => { const r = await pedir(info.acao, g[qual].slice(-6).map((x) => x.slice(0, 160)).join(' | ') + reacoesTexto()); return r.texto; },
       (texto) => {
-        const n = ler();
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) {
+          setOcupado(false);
+          return {};
+        }
+        const n = ler(uid);
         n[qual] = [...n[qual], texto].slice(-12);
         n.ouvidos = Array.from(new Set([...(n.ouvidos || []), qual]));
-        localStorage.setItem(CHAVE, JSON.stringify(n));
+        salvarItemConta(CHAVE, JSON.stringify(n), uid);
         falar(texto, info.titulo);
         setOcupado(false);
         setOuviuAgora((x) => x + 1);

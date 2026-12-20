@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TEMPLATE DE REQUISITO FUTURO — ANDROID AUTO BACKUP / DATA EXTRACTION (Tarefa 1.6.4)
+  O projeto Dito ainda NÃO possui aplicativo Android nativo criado.
+  Quando o app Android for inicializado (android/app/src/main/res/xml/data_extraction_rules.xml),
+  este template deve ser referenciado no AndroidManifest.xml via:
+    android:allowBackup="true"
+    android:dataExtractionRules="@xml/data_extraction_rules"
+    android:fullBackupContent="@xml/backup_rules"
+
+  Regras obrigatórias:
+  1. NUNCA incluir cofres criptografados de sessão ou de chaves de conteúdo no backup na nuvem
+     nem na transferência entre dispositivos (chaves ficam presas ao Android Keystore do aparelho).
+  2. Excluir caches recuperáveis e arquivos temporários.
+  3. Não excluir cegamente bancos locais que contenham cópia única de alterações offline pendentes
+     sem estratégia explícita de recuperação.
+-->
+<data-extraction-rules>
+  <cloud-backup>
+    <!-- Cofre de sessão (EncryptedSharedPreferences + Android Keystore) -->
+    <exclude domain="sharedpref" path="dito_cofre_sessao_enc.xml" />
+    <!-- Cofre de metadados/chaves de conteúdo local (Opção C futura) -->
+    <exclude domain="sharedpref" path="dito_cofre_conteudo_enc.xml" />
+    <!-- Caches recuperáveis e arquivos temporários -->
+    <exclude domain="root" path="cache/" />
+    <exclude domain="root" path="code_cache/" />
+    <exclude domain="file" path="tmp/" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="sharedpref" path="dito_cofre_sessao_enc.xml" />
+    <exclude domain="sharedpref" path="dito_cofre_conteudo_enc.xml" />
+    <exclude domain="root" path="cache/" />
+    <exclude domain="root" path="code_cache/" />
+    <exclude domain="file" path="tmp/" />
+  </device-transfer>
+</data-extraction-rules>

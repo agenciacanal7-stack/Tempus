@@ -6,6 +6,7 @@ import { useItens } from '../itens';
 import { useTempus } from '../store';
 import { today } from '../dates';
 import { MascoteSVG, useMascote } from './Mascote';
+import { lerItemConta, salvarItemConta } from '../storageConta';
 
 const chave = () => 'tempus.checkin.' + today();
 export const abrirCheckIn = () => window.dispatchEvent(new Event('tempus-checkin'));
@@ -18,11 +19,28 @@ export function CheckIn() {
   const { mare, mudar: mudarMare } = useMare();
   const { mascote } = useMascote();
   const log = useItens<{ quando: string; nivel: string }>('energia');
-  const [aberto, setAberto] = useState(() => !localStorage.getItem(chave()) && new Date().getHours() < 14 && localStorage.getItem('tempus.tour') === '1');
+  const uid = session?.user?.id || null;
+  const [aberto, setAberto] = useState(() => Boolean(uid) && !lerItemConta(chave(), uid) && new Date().getHours() < 14 && localStorage.getItem('tempus.tour') === '1');
   const [passo, setPasso] = useState(0);
-  useEffect(() => { const on = () => { setPasso(0); setAberto(true); }; window.addEventListener('tempus-checkin', on); return () => window.removeEventListener('tempus-checkin', on); }, []);
-  if (!aberto || !session) return null;
-  const fechar = () => { localStorage.setItem(chave(), '1'); setAberto(false); };
+  useEffect(() => {
+    const on = () => { setPasso(0); setAberto(true); };
+    const onConta = () => {
+      setPasso(0);
+      setAberto(false);
+    };
+    window.addEventListener('tempus-checkin', on);
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => {
+      window.removeEventListener('tempus-checkin', on);
+      window.removeEventListener('tempus-conta-mudou', onConta);
+    };
+  }, []);
+  useEffect(() => {
+    if (!uid) { setAberto(false); return; }
+    setAberto(!lerItemConta(chave(), uid) && new Date().getHours() < 14 && localStorage.getItem('tempus.tour') === '1');
+  }, [uid]);
+  if (!aberto || !session || !uid) return null;
+  const fechar = () => { salvarItemConta(chave(), '1', uid); setAberto(false); };
   const MARES: [Mare, string, string][] = [['vazia', '🌊 Vazia', 'Pouca energia: só 2 tarefas hoje'], ['normal', '🌊 Normal', 'O seu limite de sempre'], ['cheia', '🌊 Cheia', 'Muita energia: cabe um pouco mais']];
   return createPortal(
     <div className="overlay">

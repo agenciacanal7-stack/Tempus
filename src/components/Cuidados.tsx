@@ -11,6 +11,7 @@ import { today } from '../dates';
 import { recipiente, ritmoAgua, litros, ehGarrafa } from '../agua';
 import { useAssistente } from '../ia';
 import { trabalhar } from '../iaTrabalho';
+import { lerItemConta, obterGeracaoStorageConta, obterUidStorageConta, salvarItemConta } from '../storageConta';
 
 const agoraHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -24,7 +25,7 @@ function useTudo() {
 // Água: recipiente e meta ficam em Ajustes. Aqui é só olhar a garrafa e tocar no nível que você vê.
 const NIVEIS = [[0.75, '¾'], [0.5, 'Metade'], [0.25, '¼'], [0, 'Acabou']] as const;
 type CoachAgua = { dia: string; texto: string; antigas: string[] };
-const lerCoachAgua = (): CoachAgua => { try { const c = JSON.parse(localStorage.getItem('tempus.agua.coach') || 'null'); if (c) return c.dia === today() ? c : { dia: today(), texto: '', antigas: c.antigas || [] }; } catch { /* nada */ } return { dia: today(), texto: '', antigas: [] }; };
+const lerCoachAgua = (uid?: string | null): CoachAgua => { try { const c = JSON.parse(lerItemConta('tempus.agua.coach', uid) || 'null'); if (c) return c.dia === today() ? c : { dia: today(), texto: '', antigas: c.antigas || [] }; } catch { /* nada */ } return { dia: today(), texto: '', antigas: [] }; };
 
 export function planoAgua(meta: number, agua: number, copo: number, agora = new Date()) {
   const falta = Math.max(0, meta - agua);
@@ -40,8 +41,13 @@ export function planoAgua(meta: number, agua: number, copo: number, agora = new 
 export function AguaCard() {
   const { agua, meta, copo, beber, desbeber, logs } = useTudo();
   const pedir = useAssistente();
-  const [coach, setCoach] = useState(lerCoachAgua);
+  const [coach, setCoach] = useState<CoachAgua>(() => lerCoachAgua());
   const [pensando, setPensando] = useState(false);
+  useEffect(() => {
+    const onConta = () => { setCoach(lerCoachAgua()); setPensando(false); };
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => window.removeEventListener('tempus-conta-mudou', onConta);
+  }, []);
   const r = recipiente(copo);
   const garrafa = ehGarrafa(copo);
   const total = Math.max(1, Math.ceil(meta / copo));
@@ -61,11 +67,22 @@ export function AguaCard() {
     toast(depois >= meta && agua < meta ? `Meta do dia batida: ${litros(depois)}! Que orgulho.` : fimGarrafa && garrafa ? `+${ml} ml. ${atual + 2 <= total ? `Pode encher a ${atual + 2}ª garrafa.` : 'Última garrafa do dia terminada.'}` : `+${ml} ml registrados.`);
   };
   const pedirCoach = () => {
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
     setPensando(true);
-    const antes = lerCoachAgua();
+    const antes = lerCoachAgua(uid);
     trabalhar('Coach da água', ['Olhando quanto você já bebeu…', 'Vendo o seu dia e a agenda…', 'Montando um plano realista…'],
       () => pedir('agua', JSON.stringify({ bebido_ml: agua, meta_ml: meta, recipiente: r.nome, ultimo_gole: ult ? hm(ult.created_at) : 'nenhum hoje', ritmo_ideal_ate_agora_ml: ritmo.esperado, antigas: antes.antigas.slice(-6) })),
-      (res) => { const texto = (res.texto || '').trim(); const n = { dia: today(), texto, antigas: [...antes.antigas, texto].slice(-12) }; localStorage.setItem('tempus.agua.coach', JSON.stringify(n)); setCoach(n); setPensando(false); return { resumo: 'Plano da água pronto no card de Água.' }; },
+      (res) => {
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) { setPensando(false); return {}; }
+        const texto = (res.texto || '').trim();
+        const n = { dia: today(), texto, antigas: [...antes.antigas, texto].slice(-12) };
+        salvarItemConta('tempus.agua.coach', JSON.stringify(n), uid);
+        setCoach(n);
+        setPensando(false);
+        return { resumo: 'Plano da água pronto no card de Água.' };
+      },
       { sumirEm: 3500, aoErrar: () => { setPensando(false); return {}; } }).catch(() => setPensando(false));
   };
   return (

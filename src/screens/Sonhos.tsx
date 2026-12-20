@@ -8,9 +8,10 @@ import { useItens, type Item } from '../itens';
 import { useAssistente, type RespostaIA, type Nova } from '../ia';
 import { trabalhar } from '../iaTrabalho';
 import { useTempus } from '../store';
-import { fotoPequena } from './Gaveta';
+import { fotoPequena } from '../gavetaMidia';
 import { addDays, shortDate, today, ymd } from '../dates';
 import { feitaNoMural, quantosSonhos, semPapel, abrirOficina, lerOficina, pedeEscreverSonhos } from '../mural';
+import { lerItemConta, obterGeracaoStorageConta, obterUidStorageConta, salvarItemConta } from '../storageConta';
 
 // Diminui a imagem desenhada pela IA para caber leve no mural.
 async function encolher(dataUrl: string): Promise<string> {
@@ -39,7 +40,7 @@ const hz = (id: string) => HORIZONTES.find((h) => h.id === id) || HORIZONTES[0];
 const resumo = (xs: Item<Sonho>[]) => JSON.stringify(xs.filter((x) => !x.dados.conquistado).map((x) => ({ sonho: x.dados.titulo, horizonte: hz(x.dados.horizonte).nome, porque: x.dados.porque || '', passos_feitos: x.dados.passos.filter((p) => p.feito).length, passos_total: x.dados.passos.length })));
 
 type Coach = { data: string; r: RespostaIA; resposta?: string };
-const lerCoach = (): Coach | null => { try { return JSON.parse(localStorage.getItem('tempus.coach') || 'null'); } catch { return null; } };
+const lerCoach = (uid?: string | null): Coach | null => { try { return JSON.parse(lerItemConta('tempus.coach', uid) || 'null'); } catch { return null; } };
 
 export function Sonhos({ param }: { param?: string }) {
   const sonhos = useItens<Sonho>('sonho');
@@ -77,12 +78,39 @@ export function Sonhos({ param }: { param?: string }) {
   const ativos = sonhos.itens.filter((x) => !x.dados.conquistado);
   const conquistados = sonhos.itens.filter((x) => x.dados.conquistado);
 
-  const guardarCoach = (c: Coach) => { localStorage.setItem('tempus.coach', JSON.stringify(c)); setCoach(c); setNovasOn(c.r.novas.map(() => true)); };
+  useEffect(() => {
+    const onConta = () => {
+      pediuHoje.current = false;
+      const c = lerCoach();
+      setCoach(c);
+      setNovasOn(c ? c.r.novas.map(() => true) : []);
+      setMaiores([]);
+      setPensando(false);
+    };
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => window.removeEventListener('tempus-conta-mudou', onConta);
+  }, []);
+
+  const guardarCoach = (c: Coach, uidOpt?: string | null) => {
+    const uid = uidOpt ?? obterUidStorageConta();
+    if (!uid) return;
+    salvarItemConta('tempus.coach', JSON.stringify(c), uid);
+    setCoach(c);
+    setNovasOn(c.r.novas.map(() => true));
+  };
   const provocar = () => {
     if (pensando) return;
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
     setPensando(true);
     trabalhar('Seu coach está pensando', ['Lendo os seus sonhos…', 'Olhando a sua semana…', 'Preparando uma provocação…'], () => pedir('mural', resumo(sonhos.itens)),
-      (r) => { guardarCoach({ data: today(), r }); setPensando(false); return { resumo: 'Seu coach deixou uma provocação no mural.' }; },
+      (r) => {
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) { setPensando(false); return {}; }
+        guardarCoach({ data: today(), r }, uid);
+        setPensando(false);
+        return { resumo: 'Seu coach deixou uma provocação no mural.' };
+      },
       { sumirEm: 3500, aoErrar: () => { setPensando(false); return {}; } }).catch(() => setPensando(false));
   };
   // Uma provocação nova por dia, sozinha, ao abrir o mural.
@@ -95,14 +123,31 @@ export function Sonhos({ param }: { param?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sonhos.pronto]);
 
-  const sonharMaior = () => trabalhar('Seu coach está sonhando junto', ['Olhando o que você já sonha…', 'Pensando grande…', 'Escolhendo sonhos ousados…'], () => pedir('sonhar_maior', resumo(sonhos.itens)),
-    (r) => { setMaiores(r.sonhos || []); return { resumo: `${(r.sonhos || []).length} sonhos maiores esperando no mural.` }; }, { sumirEm: 3500 }).catch(() => {});
+  const sonharMaior = () => {
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
+    trabalhar('Seu coach está sonhando junto', ['Olhando o que você já sonha…', 'Pensando grande…', 'Escolhendo sonhos ousados…'], () => pedir('sonhar_maior', resumo(sonhos.itens)),
+      (r) => {
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) return {};
+        setMaiores(r.sonhos || []);
+        return { resumo: `${(r.sonhos || []).length} sonhos maiores esperando no mural.` };
+      }, { sumirEm: 3500 }).catch(() => {});
+  };
 
   const responder = (pergunta: string, opcao: string) => {
     if (!coach) return;
-    guardarCoach({ ...coach, resposta: opcao });
+    const uid = obterUidStorageConta();
+    const geracao = obterGeracaoStorageConta();
+    if (!uid) return;
+    guardarCoach({ ...coach, resposta: opcao }, uid);
     trabalhar('Seu coach está ouvindo', ['Lendo a sua resposta…', 'Pensando no próximo passo…'], () => pedir('conversa', `No mural de sonhos, meu coach perguntou: "${pergunta}". Eu respondi: "${opcao}". Responda como meu coach: reconheça, provoque um pouco mais e me dê um próximo passo concreto.`),
-      (r) => { const c = lerCoach(); if (c) guardarCoach({ ...c, resposta: opcao, r: { ...c.r, texto: `${c.r.texto}\n\n${r.texto}`, novas: [...c.r.novas, ...r.novas] } }); return { resumo: 'Seu coach respondeu no mural.' }; }, { sumirEm: 3500 }).catch(() => {});
+      (r) => {
+        if (obterUidStorageConta() !== uid || obterGeracaoStorageConta() !== geracao) return {};
+        const c = lerCoach(uid);
+        if (c) guardarCoach({ ...c, resposta: opcao, r: { ...c.r, texto: `${c.r.texto}\n\n${r.texto}`, novas: [...c.r.novas, ...r.novas] } }, uid);
+        return { resumo: 'Seu coach respondeu no mural.' };
+      }, { sumirEm: 3500 }).catch(() => {});
   };
 
   const colocarNovas = async () => {

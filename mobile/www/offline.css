@@ -1,0 +1,31 @@
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #F6F3EC;
+  color: #4F7A5E;
+  font: 600 18px -apple-system, sans-serif;
+  text-align: center;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.offline-box {
+  max-width: 360px;
+}
+
+.offline-msg {
+  margin: 0 0 24px;
+  line-height: 1.45;
+}
+
+.offline-btn {
+  font: inherit;
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 0;
+  background: #4F7A5E;
+  color: #fff;
+  cursor: pointer;
+}

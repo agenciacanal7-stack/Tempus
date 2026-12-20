@@ -1,22 +1,873 @@
-// Troca o "refresh token" guardado por um acesso novo ao Google Agenda (vale 1 hora).
-import { createClient } from '@supabase/supabase-js';
+// Proxy seguro e fluxo OAuth exclusivo no servidor para integração com Google Agenda.
+// Credenciais privadas (refresh_token e access_token) nunca saem do servidor.
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { criarClienteServico, criarClienteUsuarioJWT, DONO_EMAIL, DONO_ID, verificarAcessoConta } from './_controle.js';
+import { somarDiasISO } from './_calendario.js';
+import {
+  ESCOPOS_MINIMOS_GOOGLE_AGENDA,
+  OAUTH_STATE_TTL_MS,
+  cifrarSegredoServidor,
+  decifrarSegredoServidor,
+  erroGoogleSeguro,
+  gerarPkce,
+  gerarStateOAuth,
+  hashSha256Hex,
+  resolverCallbackUri,
+  validarOrigemRetorno,
+} from './_google_seguro.js';
 
-export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  if (!url || !key || !process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return res.status(500).json({ erro: 'Faltam variáveis na Vercel (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SUPABASE_SERVICE_ROLE_KEY).' });
-  const jwt = (req.headers.authorization || '').replace('Bearer ', '');
-  const db = createClient(url, key, { auth: { persistSession: false } });
-  const { data: u } = await db.auth.getUser(jwt);
-  if (!u.user) return res.status(401).json({ erro: 'Entre de novo no Dito.' });
-  const { data: tok } = await db.from('google_tokens').select('refresh_token').eq('user_id', u.user.id).maybeSingle();
-  if (!tok?.refresh_token) return res.status(404).json({ erro: 'Google Agenda não conectado.' });
-  const r = await fetch('https://oauth2.googleapis.com/token', {
+const GOOGLE_CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
+const GOOGLE_TOKEN_API = 'https://oauth2.googleapis.com/token';
+const GOOGLE_OAUTH_AUTH_HOST = 'accounts.google.com';
+
+export type GEventServidor = {
+  id: string;
+  title: string;
+  date: string;
+  endDate?: string | null;
+  time: string | null;
+  end: string | null;
+  calendar: string;
+};
+
+type Req = {
+  method?: string;
+  url?: string;
+  query?: Record<string, string | string[] | undefined>;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+};
+
+type Res = {
+  setHeader?: (k: string, v: string) => void;
+  status: (n: number) => { json: (b: unknown) => void; end?: (b?: string) => void };
+};
+
+export type GoogleTokenDeps = {
+  db?: SupabaseClient;
+  userDb?: SupabaseClient | null;
+  fetchFn?: typeof fetch;
+  encryptionKey?: string;
+};
+
+function aplicarCabecalhosSeguros(res: Res) {
+  if (typeof res.setHeader === 'function') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
+}
+
+function lerBody(req: Req): Record<string, unknown> {
+  if (!req.body) return {};
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  return req.body as Record<string, unknown>;
+}
+
+function lerQueryParam(req: Req, chave: string): string {
+  const direto = req.query?.[chave];
+  if (typeof direto === 'string') return direto;
+  if (Array.isArray(direto) && direto[0]) return direto[0];
+  if (req.url) {
+    try {
+      const u = new URL(req.url, 'https://tempus-mu-three.vercel.app');
+      return u.searchParams.get(chave) || '';
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+function redirecionar(res: Res, destino: string) {
+  if (typeof res.setHeader === 'function') {
+    res.setHeader('Location', destino);
+  }
+  const st = res.status(302);
+  if (typeof st.end === 'function') {
+    st.end();
+  } else {
+    st.json({ redirect: destino });
+  }
+}
+
+function fusoSeguro(raw?: unknown): string {
+  const f = String(raw || '').trim();
+  if (!f || f.length > 60) return 'America/Sao_Paulo';
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: f }).format(new Date());
+    return f;
+  } catch {
+    return 'America/Sao_Paulo';
+  }
+}
+
+function partesLocais(iso: string, timeZone: string): { date: string; time: string } {
+  const d = new Date(iso);
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+  let time = new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+  if (time.startsWith('24:')) time = `00:${time.slice(3)}`;
+  return { date, time };
+}
+
+async function verificarContaAtivaParaCallback(
+  db: SupabaseClient,
+  userId: string
+): Promise<{ ok: true; email: string } | { ok: false; erro: string }> {
+  try {
+    const { data: uRes, error: uErr } = await db.auth.admin.getUserById(userId);
+    if (uErr || !uRes?.user) return { ok: false, erro: 'Conta não encontrada.' };
+    const email = (uRes.user.email || '').trim().toLowerCase();
+    if (!email) return { ok: false, erro: 'Conta sem e-mail verificado.' };
+
+    const { data: conv, error: convErr } = await db
+      .from('convites')
+      .select('status, flags')
+      .eq('email', email)
+      .maybeSingle();
+    if (convErr) return { ok: false, erro: 'Falha ao verificar permissões da conta.' };
+
+    const ehDono = uRes.user.id === DONO_ID && email === DONO_EMAIL;
+    const status = conv?.status || (ehDono ? 'aprovado' : 'pendente');
+    if (status !== 'aprovado') return { ok: false, erro: 'Conta sem permissão ativa.' };
+    const flags = (conv?.flags as Record<string, boolean>) || {};
+    if (flags.integracoes === false) return { ok: false, erro: 'Integração com Google Agenda desativada para esta conta.' };
+    return { ok: true, email };
+  } catch {
+    return { ok: false, erro: 'Falha ao validar a conta.' };
+  }
+}
+
+async function atualizarMetadadosConexao(
+  db: SupabaseClient,
+  userId: string,
+  dados: { email?: string | null; calendar_id?: string | null; connected?: boolean; needs_reconnect?: boolean }
+) {
+  try {
+    await db.from('google_calendar_connections').upsert({
+      user_id: userId,
+      ...dados,
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Compatibilidade caso a migração 019 ainda não tenha sido aplicada no banco.
+  }
+}
+
+async function obterAccessTokenServidor(
+  db: SupabaseClient,
+  userId: string,
+  fetchFn: typeof fetch,
+  encryptionKey?: string
+): Promise<
+  | { ok: true; accessToken: string; email: string | null; calendarId: string | null }
+  | { ok: false; status: number; erro: string; needsReconnect: boolean; code: string }
+> {
+  const { data: tok, error: tokErr } = await db
+    .from('google_tokens')
+    .select('refresh_token, email, calendar_id')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (tokErr) {
+    return {
+      ok: false,
+      status: 503,
+      erro: 'Falha ao consultar conexão com o Google Agenda.',
+      needsReconnect: false,
+      code: 'GOOGLE_STORAGE_ERROR',
+    };
+  }
+  if (!tok?.refresh_token) {
+    return {
+      ok: false,
+      status: 404,
+      erro: 'Google Agenda não conectado.',
+      needsReconnect: false,
+      code: 'GOOGLE_NOT_CONNECTED',
+    };
+  }
+
+  const refreshToken = decifrarSegredoServidor(String(tok.refresh_token), encryptionKey);
+  if (!refreshToken) {
+    await atualizarMetadadosConexao(db, userId, { needs_reconnect: true });
+    return {
+      ok: false,
+      status: 401,
+      erro: 'Não foi possível validar sua credencial salva. Conecte o Google Agenda novamente.',
+      needsReconnect: true,
+      code: 'GOOGLE_REAUTH_REQUIRED',
+    };
+  }
+
+  const clientId = process.env.GOOGLE_CLIENT_ID || (fetchFn !== fetch ? 'mock-client-id' : '');
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET || (fetchFn !== fetch ? 'mock-client-secret' : '');
+  if (!clientId || !clientSecret) {
+    return {
+      ok: false,
+      status: 500,
+      erro: 'Credenciais OAuth do servidor não configuradas.',
+      needsReconnect: false,
+      code: 'SERVER_CONFIG_ERROR',
+    };
+  }
+
+  let r: Response;
+  try {
+    r = await fetchFn(GOOGLE_TOKEN_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      }),
+    });
+  } catch {
+    return { ok: false, status: 503, ...erroGoogleSeguro('network') };
+  }
+
+  const j = (await r.json().catch(() => ({}))) as { access_token?: string; error?: string; refresh_token?: string };
+  if (!r.ok || !j.access_token) {
+    const seg = erroGoogleSeguro(j.error || String(r.status));
+    if (seg.needsReconnect) {
+      await atualizarMetadadosConexao(db, userId, { needs_reconnect: true });
+    }
+    return { ok: false, status: seg.needsReconnect ? 401 : 502, ...seg };
+  }
+
+  // Se o Google rotacionou o refresh_token, salva já cifrado sem interromper o usuário.
+  if (j.refresh_token) {
+    const cifrado = cifrarSegredoServidor(j.refresh_token, encryptionKey);
+    await db
+      .from('google_tokens')
+      .update({ refresh_token: cifrado.valor, updated_at: new Date().toISOString() })
+      .eq('user_id', userId);
+  }
+
+  return {
+    ok: true,
+    accessToken: j.access_token,
+    email: tok.email || null,
+    calendarId: tok.calendar_id || null,
+  };
+}
+
+async function chamarGoogleApi(
+  fetchFn: typeof fetch,
+  accessToken: string,
+  caminho: string,
+  init: RequestInit = {}
+): Promise<{ ok: true; data: unknown } | { ok: false; status: number; erro: string; needsReconnect: boolean; code: string }> {
+  try {
+    const r = await fetchFn(`${GOOGLE_CALENDAR_API}${caminho}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        ...(init.headers || {}),
+      },
+    });
+    if (r.status === 204) return { ok: true, data: null };
+    const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
+    if (!r.ok) {
+      const seg = erroGoogleSeguro(j?.error?.message || String(r.status));
+      return { ok: false, status: seg.needsReconnect ? 401 : 502, ...seg };
+    }
+    return { ok: true, data: j };
+  } catch {
+    return { ok: false, status: 503, ...erroGoogleSeguro('network') };
+  }
+}
+
+async function garantirCalendarioDito(
+  db: SupabaseClient,
+  fetchFn: typeof fetch,
+  userId: string,
+  accessToken: string,
+  calendarIdAtual: string | null,
+  timeZone: string
+): Promise<{ ok: true; calendarId: string } | { ok: false; status: number; erro: string; needsReconnect: boolean; code: string }> {
+  if (calendarIdAtual) return { ok: true, calendarId: calendarIdAtual };
+
+  const lista = await chamarGoogleApi(fetchFn, accessToken, '/users/me/calendarList?minAccessRole=owner');
+  if (!lista.ok) return lista;
+
+  const items = ((lista.data as { items?: Array<{ id: string; summary?: string }> })?.items || []);
+  const existente = items.find((c) => c.summary === 'Dito' || c.summary === 'Tempus');
+  if (existente) {
+    if (existente.summary === 'Tempus') {
+      await chamarGoogleApi(fetchFn, accessToken, `/calendars/${encodeURIComponent(existente.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ summary: 'Dito' }),
+      });
+    }
+    await db.from('google_tokens').update({ calendar_id: existente.id, updated_at: new Date().toISOString() }).eq('user_id', userId);
+    await atualizarMetadadosConexao(db, userId, { calendar_id: existente.id, connected: true, needs_reconnect: false });
+    return { ok: true, calendarId: existente.id };
+  }
+
+  const criado = await chamarGoogleApi(fetchFn, accessToken, '/calendars', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, refresh_token: tok.refresh_token, grant_type: 'refresh_token' }),
+    body: JSON.stringify({ summary: 'Dito', timeZone }),
   });
-  const j = await r.json();
-  if (!r.ok) return res.status(400).json({ erro: 'O Google recusou. Conecte o Google Agenda de novo.', detalhe: j.error });
-  return res.status(200).json({ access_token: j.access_token, expires_in: j.expires_in });
+  if (!criado.ok) return criado;
+  const novoId = String((criado.data as { id?: string })?.id || '');
+  if (!novoId) {
+    return { ok: false, status: 502, ...erroGoogleSeguro('calendar_create_failed') };
+  }
+  await db.from('google_tokens').update({ calendar_id: novoId, updated_at: new Date().toISOString() }).eq('user_id', userId);
+  await atualizarMetadadosConexao(db, userId, { calendar_id: novoId, connected: true, needs_reconnect: false });
+  return { ok: true, calendarId: novoId };
+}
+
+async function processarCallbackOAuth(
+  req: Req,
+  res: Res,
+  db: SupabaseClient,
+  fetchFn: typeof fetch,
+  encryptionKey?: string
+) {
+  const code = lerQueryParam(req, 'code').trim();
+  const state = lerQueryParam(req, 'state').trim();
+  const erroOAuth = lerQueryParam(req, 'error').trim();
+
+  if (!state) {
+    return res.status(400).json({ erro: 'Callback OAuth inválido (state ausente).', code: 'OAUTH_STATE_INVALID' });
+  }
+
+  const stateHash = hashSha256Hex(state);
+  const { data: stRow, error: stErr } = await db
+    .from('google_oauth_states')
+    .select('state_hash, user_id, code_verifier, origin_retorno, redirect_uri, expires_at, used_at')
+    .eq('state_hash', stateHash)
+    .maybeSingle();
+
+  if (stErr || !stRow) {
+    return res.status(400).json({ erro: 'Sessão de conexão inválida ou expirada.', code: 'OAUTH_STATE_INVALID' });
+  }
+  if (stRow.used_at) {
+    return res.status(400).json({ erro: 'Este link de autorização já foi utilizado.', code: 'OAUTH_STATE_REUSED' });
+  }
+  if (Date.parse(String(stRow.expires_at)) <= Date.now()) {
+    return res.status(400).json({ erro: 'A autorização expirou. Tente conectar novamente.', code: 'OAUTH_STATE_EXPIRED' });
+  }
+
+  const originSegura = validarOrigemRetorno(String(stRow.origin_retorno));
+  if (!originSegura) {
+    return res.status(400).json({ erro: 'Origem de retorno não autorizada.', code: 'OAUTH_ORIGIN_FORBIDDEN' });
+  }
+
+  // Uso único: marca state como consumido antes da troca de código.
+  const { error: markErr } = await db
+    .from('google_oauth_states')
+    .update({ used_at: new Date().toISOString() })
+    .eq('state_hash', stateHash)
+    .is('used_at', null);
+
+  if (markErr) {
+    return res.status(400).json({ erro: 'Não foi possível validar o uso único da autorização.', code: 'OAUTH_STATE_REUSED' });
+  }
+
+  if (erroOAuth || !code) {
+    return redirecionar(res, `${originSegura}/?google=cancelado#ajustes`);
+  }
+
+  const contaOk = await verificarContaAtivaParaCallback(db, String(stRow.user_id));
+  if (!contaOk.ok) {
+    return redirecionar(res, `${originSegura}/?google=bloqueado#ajustes`);
+  }
+
+  const codeVerifier = decifrarSegredoServidor(String(stRow.code_verifier), encryptionKey);
+  if (!codeVerifier) {
+    return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
+  }
+
+  const clientId = process.env.GOOGLE_CLIENT_ID || (fetchFn !== fetch ? 'mock-client-id' : '');
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET || (fetchFn !== fetch ? 'mock-client-secret' : '');
+  if (!clientId || !clientSecret) {
+    return res.status(500).json({ erro: 'Credenciais OAuth do servidor não configuradas.' });
+  }
+
+  let r: Response;
+  try {
+    r = await fetchFn(GOOGLE_TOKEN_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: String(stRow.redirect_uri),
+        grant_type: 'authorization_code',
+        code_verifier: codeVerifier,
+      }),
+    });
+  } catch {
+    return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
+  }
+
+  const j = (await r.json().catch(() => ({}))) as { refresh_token?: string; access_token?: string };
+  if (!r.ok || !j.access_token) {
+    return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
+  }
+
+  // Valida que o novo access_token realmente consegue consultar o Google Agenda antes de confirmar.
+  const validacaoCal = await chamarGoogleApi(fetchFn, j.access_token, '/users/me/calendarList?maxResults=1');
+  if (!validacaoCal.ok) {
+    return redirecionar(res, `${originSegura}/?google=erro#ajustes`);
+  }
+
+  let emailGoogle = contaOk.email;
+  const calItemsVal = (validacaoCal.data as { items?: Array<{ id?: string; primary?: boolean }> })?.items || [];
+  const primaria = calItemsVal.find((c) => c.primary && c.id && c.id.includes('@'));
+  if (primaria?.id) emailGoogle = primaria.id;
+
+  if (j.refresh_token) {
+    const cifrado = cifrarSegredoServidor(j.refresh_token, encryptionKey);
+    const baseRow: Record<string, unknown> = {
+      user_id: stRow.user_id,
+      refresh_token: cifrado.valor,
+      email: emailGoogle,
+      updated_at: new Date().toISOString(),
+    };
+    const { error: upErr } = await db.from('google_tokens').upsert({
+      ...baseRow,
+      token_encrypted: cifrado.cifrado,
+      token_key_version: cifrado.versaoChave,
+      status: 'ativo',
+    });
+    if (upErr) {
+      // Compatibilidade caso a migração 019 ainda não tenha adicionado as colunas extras.
+      await db.from('google_tokens').upsert(baseRow);
+    }
+  } else {
+    // Se o Google não devolveu novo refresh_token, valida se o salvo ainda renova; caso contrário, não confirma conexão.
+    const testeExistente = await obterAccessTokenServidor(db, String(stRow.user_id), fetchFn, encryptionKey);
+    if (!testeExistente.ok) {
+      await atualizarMetadadosConexao(db, String(stRow.user_id), { needs_reconnect: true });
+      return redirecionar(res, `${originSegura}/?google=sem_refresh#ajustes`);
+    }
+  }
+
+  await atualizarMetadadosConexao(db, String(stRow.user_id), {
+    email: emailGoogle,
+    connected: true,
+    needs_reconnect: false,
+  });
+
+  return redirecionar(res, `${originSegura}/?google=ok#ajustes`);
+}
+
+export async function processarGoogleToken(
+  req: Req,
+  res: Res,
+  deps: GoogleTokenDeps = {}
+) {
+  aplicarCabecalhosSeguros(res);
+
+  const db = deps.db || criarClienteServico();
+  const fetchFn = deps.fetchFn || fetch;
+  if (!db) {
+    return res.status(500).json({ erro: 'Configuração do servidor incompleta.' });
+  }
+
+  // Callback OAuth (GET /api/google-token?code=...&state=...)
+  if (req.method === 'GET') {
+    return processarCallbackOAuth(req, res, db, fetchFn, deps.encryptionKey);
+  }
+
+  if (req.method && req.method !== 'POST') {
+    return res.status(405).json({ erro: 'Método não permitido.' });
+  }
+
+  // Todas as operações POST exigem identidade autenticada, conta aprovada e recurso integracoes ativo.
+  // user_id é SEMPRE derivado do token verificado — nunca aceito do corpo da requisição.
+  const acesso = await verificarAcessoConta(db, req.headers.authorization, { recurso: 'integracoes' });
+  if (!acesso.ok) {
+    return res.status(acesso.httpStatus).json({ erro: acesso.erro });
+  }
+
+  const userId = acesso.user.id;
+  const body = lerBody(req);
+  const acao = String(body.acao || '').trim();
+
+  // Nunca retorna access_token ou refresh_token ao frontend (mesmo em chamadas legadas sem acao).
+  if (!acao) {
+    return res.status(400).json({
+      erro: 'Operação inválida. Credenciais do Google Agenda são gerenciadas exclusivamente pelo servidor.',
+      code: 'DIRECT_TOKEN_DISABLED',
+    });
+  }
+
+  if (acao === 'status') {
+    const { data: tok, error: tokErr } = await db
+      .from('google_tokens')
+      .select('email, calendar_id, refresh_token')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (tokErr) {
+      return res.status(503).json({ erro: 'Não foi possível verificar sua conexão com o Google Agenda.' });
+    }
+    const connected = Boolean(tok?.refresh_token);
+    let needsReconnect = false;
+    if (connected) {
+      try {
+        const { data: meta } = await db
+          .from('google_calendar_connections')
+          .select('needs_reconnect')
+          .eq('user_id', userId)
+          .maybeSingle();
+        needsReconnect = Boolean(meta?.needs_reconnect);
+      } catch {
+        // Compatibilidade se tabela 019 ainda não existir.
+      }
+    }
+    return res.status(200).json({
+      connected,
+      email: connected ? tok?.email || acesso.email : null,
+      calendarId: connected ? tok?.calendar_id || null : null,
+      needsReconnect,
+    });
+  }
+
+  if (acao === 'renovar_ou_verificar') {
+    const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
+    if (!tok.ok) {
+      return res.status(200).json({
+        ok: false,
+        connected: tok.code !== 'GOOGLE_NOT_CONNECTED',
+        needsReconnect: tok.needsReconnect || tok.code === 'GOOGLE_NOT_CONNECTED',
+        code: tok.code,
+        erro: tok.erro,
+      });
+    }
+    const check = await chamarGoogleApi(fetchFn, tok.accessToken, '/users/me/calendarList?maxResults=1');
+    if (!check.ok) {
+      if (check.needsReconnect) await atualizarMetadadosConexao(db, userId, { needs_reconnect: true });
+      return res.status(200).json({
+        ok: false,
+        connected: true,
+        needsReconnect: check.needsReconnect,
+        code: check.code,
+        erro: check.erro,
+      });
+    }
+    await atualizarMetadadosConexao(db, userId, { email: tok.email, calendar_id: tok.calendarId, connected: true, needs_reconnect: false });
+    return res.status(200).json({
+      ok: true,
+      connected: true,
+      needsReconnect: false,
+      email: tok.email,
+      calendarId: tok.calendarId,
+    });
+  }
+
+  if (acao === 'iniciar_oauth') {
+    const originInformada = typeof body.origin === 'string' ? body.origin : String(req.headers.origin || '');
+    const originSegura = validarOrigemRetorno(originInformada);
+    if (!originSegura) {
+      return res.status(400).json({ erro: 'Origem de redirecionamento não autorizada.', code: 'OAUTH_ORIGIN_FORBIDDEN' });
+    }
+    const clientId = process.env.GOOGLE_CLIENT_ID || (deps.fetchFn ? 'mock-client-id' : '');
+    if (!clientId) {
+      return res.status(500).json({ erro: 'Integração Google Agenda não configurada no servidor.' });
+    }
+
+    const redirectUri = resolverCallbackUri(originSegura);
+    const { state, stateHash } = gerarStateOAuth();
+    const { codeVerifier, codeChallenge } = gerarPkce();
+    const verifierProtegido = cifrarSegredoServidor(codeVerifier, deps.encryptionKey);
+    const expiresAt = new Date(Date.now() + OAUTH_STATE_TTL_MS).toISOString();
+
+    const { error: insErr } = await db.from('google_oauth_states').insert({
+      state_hash: stateHash,
+      user_id: userId,
+      code_verifier: verifierProtegido.valor,
+      origin_retorno: originSegura,
+      redirect_uri: redirectUri,
+      expires_at: expiresAt,
+    });
+    if (insErr) {
+      return res.status(503).json({ erro: 'Não foi possível iniciar a conexão segura com o Google Agenda.' });
+    }
+
+    const reconectar = Boolean(body.reconectar);
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: ESCOPOS_MINIMOS_GOOGLE_AGENDA,
+      access_type: 'offline',
+      prompt: reconectar ? 'select_account consent' : 'consent',
+      include_granted_scopes: 'true',
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+    });
+
+    const authUrl = `https://${GOOGLE_OAUTH_AUTH_HOST}/o/oauth2/v2/auth?${params.toString()}`;
+    return res.status(200).json({ authUrl });
+  }
+
+  if (acao === 'desconectar') {
+    await db.from('google_tokens').delete().eq('user_id', userId);
+    await atualizarMetadadosConexao(db, userId, { connected: false, needs_reconnect: false, calendar_id: null });
+    return res.status(200).json({ ok: true, connected: false });
+  }
+
+  if (acao === 'listar_eventos') {
+    const days = Math.max(1, Math.min(31, Number(body.days) || 8));
+    const timeZone = fusoSeguro(body.timeZone);
+    const fromDate = typeof body.from === 'string' && !Number.isNaN(Date.parse(body.from)) ? new Date(body.from) : new Date();
+    const start = new Date(fromDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + days);
+
+    const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
+    if (!tok.ok) return res.status(tok.status).json({ erro: tok.erro, needsReconnect: tok.needsReconnect, code: tok.code });
+
+    const calsRes = await chamarGoogleApi(fetchFn, tok.accessToken, '/users/me/calendarList?minAccessRole=reader');
+    if (!calsRes.ok) {
+      if (calsRes.needsReconnect) await atualizarMetadadosConexao(db, userId, { needs_reconnect: true });
+      return res.status(calsRes.status).json({ erro: calsRes.erro, needsReconnect: calsRes.needsReconnect, code: calsRes.code });
+    }
+
+    const calItems = ((calsRes.data as { items?: Array<{ id: string; summary?: string; selected?: boolean; accessRole?: string }> })?.items || []);
+    const selecionados = calItems.filter(
+      (c) => c.selected && c.id !== tok.calendarId && c.summary !== 'Tempus' && c.summary !== 'Dito'
+    );
+
+    const out: GEventServidor[] = [];
+    await Promise.all(
+      selecionados.map(async (c) => {
+        const q = new URLSearchParams({
+          timeMin: start.toISOString(),
+          timeMax: end.toISOString(),
+          singleEvents: 'true',
+          orderBy: 'startTime',
+          maxResults: '250',
+        });
+        const evRes = await chamarGoogleApi(fetchFn, tok.accessToken, `/calendars/${encodeURIComponent(c.id)}/events?${q}`);
+        if (!evRes.ok) return;
+        const evItems = ((evRes.data as { items?: Array<{ id: string; status?: string; summary?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string } }> })?.items || []);
+        for (const e of evItems) {
+          if (e.status === 'cancelled') continue;
+          if (e.start?.date) {
+            // Na API Google, end.date de evento dia inteiro é EXCLUSIVO; converte para data final inclusiva.
+            const fimIncl = e.end?.date ? somarDiasISO(e.end.date, -1) : e.start.date;
+            out.push({
+              id: e.id,
+              title: e.summary || '(sem título)',
+              date: e.start.date,
+              endDate: fimIncl > e.start.date ? fimIncl : null,
+              time: null,
+              end: null,
+              calendar: c.summary || 'Google',
+            });
+          } else if (e.start?.dateTime) {
+            const s = partesLocais(e.start.dateTime, timeZone);
+            const f = e.end?.dateTime ? partesLocais(e.end.dateTime, timeZone) : null;
+            out.push({ id: e.id, title: e.summary || '(sem título)', date: s.date, time: s.time, end: f?.time || null, calendar: c.summary || 'Google' });
+          }
+        }
+      })
+    );
+
+    out.sort((a, b) => (a.date + (a.time || '00:00')).localeCompare(b.date + (b.time || '00:00')));
+    await atualizarMetadadosConexao(db, userId, { email: tok.email, calendar_id: tok.calendarId, connected: true, needs_reconnect: false });
+    return res.status(200).json({ events: out, email: tok.email, calendarId: tok.calendarId });
+  }
+
+  if (acao === 'sincronizar_tarefa') {
+    const taskId = String(body.taskId || '').trim();
+    const deleted = Boolean(body.deleted);
+    const timeZone = fusoSeguro(body.timeZone);
+    if (!taskId) return res.status(400).json({ erro: 'Identificador da tarefa ausente.' });
+
+    // Menor privilégio: leitura e atualização de tasks usam estritamente o cliente JWT do usuário (com RLS).
+    // Nunca faz fallback para service_role.
+    const userDb = 'userDb' in deps ? deps.userDb : criarClienteUsuarioJWT(req.headers.authorization);
+    if (!userDb) {
+      return res.status(500).json({ erro: 'Configuração de segurança do servidor incompleta.' });
+    }
+
+    // Titularidade estrita: consulta a tarefa vinculada ao userId autenticado sob RLS.
+    // Compatível tanto antes quanto depois da migração 022 (end_date, all_day).
+    let { data: task, error: taskErr } = await userDb
+      .from('tasks')
+      .select('id, user_id, title, first_step, due_date, end_date, all_day, due_time, minutes, done_at, gcal_event_id')
+      .eq('id', taskId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (taskErr) {
+      const fb = await userDb
+        .from('tasks')
+        .select('id, user_id, title, first_step, due_date, due_time, minutes, done_at, gcal_event_id')
+        .eq('id', taskId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      task = fb.data as typeof task;
+      taskErr = fb.error;
+    }
+
+    if (taskErr) return res.status(503).json({ erro: 'Falha ao consultar a tarefa.' });
+    if (!task && !deleted) {
+      return res.status(404).json({ erro: 'Tarefa não encontrada para esta conta.', code: 'TASK_NOT_FOUND' });
+    }
+
+    const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
+    if (!tok.ok) return res.status(tok.status).json({ erro: tok.erro, needsReconnect: tok.needsReconnect, code: tok.code });
+
+    const calRes = await garantirCalendarioDito(db, fetchFn, userId, tok.accessToken, tok.calendarId, timeZone);
+    if (!calRes.ok) return res.status(calRes.status).json({ erro: calRes.erro, needsReconnect: calRes.needsReconnect, code: calRes.code });
+
+    const gcalIdAtual = (task?.gcal_event_id as string | null) || (deleted && typeof body.gcalEventId === 'string' ? body.gcalEventId : null);
+    const ehDiaInteiro = Boolean((task as { all_day?: boolean } | null)?.all_day) || (Boolean((task as { end_date?: string | null } | null)?.end_date) && !task?.due_time);
+    const dataFimInclusiva = ((task as { end_date?: string | null } | null)?.end_date || task?.due_date || null) as string | null;
+
+    if (deleted || !task?.due_date || (!task?.due_time && !ehDiaInteiro)) {
+      if (gcalIdAtual) {
+        await chamarGoogleApi(fetchFn, tok.accessToken, `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(gcalIdAtual)}`, {
+          method: 'DELETE',
+        });
+      }
+      if (task) {
+        await userDb.from('tasks').update({ gcal_event_id: null }).eq('id', task.id).eq('user_id', userId);
+      }
+      return res.status(200).json({ ok: true, gcal_event_id: null });
+    }
+
+    let eventPayload: Record<string, unknown>;
+    if (ehDiaInteiro) {
+      const fimIncl = dataFimInclusiva && dataFimInclusiva >= task.due_date ? dataFimInclusiva : task.due_date;
+      // API Google exige end.date EXCLUSIVA para eventos de dia inteiro (+1 dia sobre a data final inclusiva).
+      const endDateExclusiva = somarDiasISO(fimIncl, 1);
+      eventPayload = {
+        summary: `${task.done_at ? '✓ ' : ''}${task.title}`,
+        description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Dito',
+        start: { date: task.due_date },
+        end: { date: endDateExclusiva },
+        extendedProperties: { private: { ditoTaskId: String(task.id) } },
+      };
+    } else {
+      const [h, m] = String(task.due_time).slice(0, 5).split(':').map(Number);
+      const endMin = h * 60 + m + (Number(task.minutes) || 30);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const endTime = endMin >= 24 * 60 ? '23:59' : `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`;
+      eventPayload = {
+        summary: `${task.done_at ? '✓ ' : ''}${task.title}`,
+        description: task.first_step ? `Primeiro passo: ${task.first_step}` : 'Criado pelo Dito',
+        start: { dateTime: `${task.due_date}T${String(task.due_time).slice(0, 5)}:00`, timeZone },
+        end: { dateTime: `${task.due_date}T${endTime}:00`, timeZone },
+        extendedProperties: { private: { ditoTaskId: String(task.id) } },
+      };
+    }
+
+    let eventIdParaAtualizar = gcalIdAtual;
+    if (!eventIdParaAtualizar) {
+      const qDup = new URLSearchParams({ privateExtendedProperty: `ditoTaskId=${task.id}`, maxResults: '1' });
+      const buscaDup = await chamarGoogleApi(
+        fetchFn,
+        tok.accessToken,
+        `/calendars/${encodeURIComponent(calRes.calendarId)}/events?${qDup.toString()}`
+      );
+      if (buscaDup.ok) {
+        const existentes = (buscaDup.data as { items?: Array<{ id?: string; status?: string }> })?.items || [];
+        const ativo = existentes.find((ev) => ev.id && ev.status !== 'cancelled');
+        if (ativo?.id) eventIdParaAtualizar = ativo.id;
+      }
+    }
+
+    if (eventIdParaAtualizar) {
+      const upd = await chamarGoogleApi(
+        fetchFn,
+        tok.accessToken,
+        `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(eventIdParaAtualizar)}`,
+        { method: 'PATCH', body: JSON.stringify(eventPayload) }
+      );
+      if (upd.ok) {
+        if (eventIdParaAtualizar !== gcalIdAtual) {
+          await userDb.from('tasks').update({ gcal_event_id: eventIdParaAtualizar }).eq('id', task.id).eq('user_id', userId);
+        }
+        return res.status(200).json({ ok: true, gcal_event_id: eventIdParaAtualizar });
+      }
+    }
+
+    const criado = await chamarGoogleApi(
+      fetchFn,
+      tok.accessToken,
+      `/calendars/${encodeURIComponent(calRes.calendarId)}/events`,
+      { method: 'POST', body: JSON.stringify(eventPayload) }
+    );
+    if (!criado.ok) return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
+
+    const novoEventId = String((criado.data as { id?: string })?.id || '') || null;
+    await userDb.from('tasks').update({ gcal_event_id: novoEventId }).eq('id', task.id).eq('user_id', userId);
+    return res.status(200).json({ ok: true, gcal_event_id: novoEventId });
+  }
+
+  if (acao === 'criar_aniversario') {
+    const nome = String(body.nome || '').trim().slice(0, 120);
+    const data = String(body.data || '').trim();
+    const timeZone = fusoSeguro(body.timeZone);
+    if (!nome || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+      return res.status(400).json({ erro: 'Informe nome e data válidos.' });
+    }
+
+    const tok = await obterAccessTokenServidor(db, userId, fetchFn, deps.encryptionKey);
+    if (!tok.ok) return res.status(tok.status).json({ erro: tok.erro, needsReconnect: tok.needsReconnect, code: tok.code });
+
+    const calRes = await garantirCalendarioDito(db, fetchFn, userId, tok.accessToken, tok.calendarId, timeZone);
+    if (!calRes.ok) return res.status(calRes.status).json({ erro: calRes.erro, needsReconnect: calRes.needsReconnect, code: calRes.code });
+
+    const fim = new Date(`${data}T12:00:00Z`);
+    fim.setUTCDate(fim.getUTCDate() + 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fimStr = `${fim.getUTCFullYear()}-${pad(fim.getUTCMonth() + 1)}-${pad(fim.getUTCDate())}`;
+
+    const criado = await chamarGoogleApi(
+      fetchFn,
+      tok.accessToken,
+      `/calendars/${encodeURIComponent(calRes.calendarId)}/events`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          summary: `🎂 Aniversário de ${nome}`,
+          description: 'Criado pelo Dito',
+          start: { date: data },
+          end: { date: fimStr },
+          recurrence: ['RRULE:FREQ=YEARLY'],
+          transparency: 'transparent',
+          reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 9 * 60 }] },
+        }),
+      }
+    );
+    if (!criado.ok) return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
+    return res.status(200).json({ ok: true, gcal_event_id: String((criado.data as { id?: string })?.id || '') || null });
+  }
+
+  return res.status(400).json({ erro: 'Ação inválida.' });
+}
+
+export default async function handler(req: Req, res: Res) {
+  return processarGoogleToken(req, res);
 }

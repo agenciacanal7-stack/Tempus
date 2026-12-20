@@ -3,7 +3,7 @@ import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useEffect, useState } from 'react';
 import { connectGoogle } from '../google';
-import { enablePush, pushActive, pushSupported, testPush } from '../push';
+import { enablePush, pushActive, pushOn, pushSupported, testPush } from '../push';
 import { dictationSupported } from '../components/Mic';
 import { useTempus } from '../store';
 import { PALETTES, THEME_NAMES, TEMAS_LOJA, type Mode, type ThemeId } from '../themes';
@@ -30,8 +30,17 @@ import { HorariosPicker } from '../components/HoraPicker';
 import { AjustesAgua, AjustesAvisosPainel, CardGrade, GRUPOS_AVISOS } from '../components/AjustesExtras';
 import { abrirCheckIn } from '../components/CheckIn';
 import { PainelAtualizacaoApp } from '../components/AtualizacaoApp';
+import { AjustesPrivacidade } from '../components/AjustesPrivacidade';
 import { IDIOMAS, useTx } from '../i18n';
 import { BandeiraSVG, WhatsAppCampo, formatarWhatsappVisivel, quebrarWhatsapp, reconhecerPais } from '../components/WhatsAppCampo';
+import { sairDeTodosOsDispositivos } from '../segurancaAuth';
+import { marcarGeracaoSessao } from '../renovacaoSessao';
+import { limparSessaoNativaSegura } from '../sessaoSegura';
+import { contarPendenciasConta, definirContaAtivaOffline, estaOffline, limparCacheRecuperavelConta, salvarSessaoOffline, sincronizarFila, temPendenciasTabela } from '../offline';
+import { isolarContaLocal, limparGrantOffline } from '../acessoOffline';
+import { registrarDispositivoNoServidor } from '../notificacoesSeguras';
+import { encerrarSinalLogoutExplicito, iniciarSinalLogoutExplicito } from '../logoutSeguro';
+import { limparStorageContaRecuperavel } from '../politicaArmazenamento';
 
 const ABAS = [
   ['perfil', 'Meu perfil', 'Seus dados pessoais no Dito.'],
@@ -39,6 +48,7 @@ const ABAS = [
   ['rotina', 'Minha rotina', 'Água, remédios e horários de comer.'],
   ['avisos', 'Avisos', 'Você escolhe o que lembra sem te assustar.'],
   ['ia', 'IA e Agenda', 'Jeito do coach, Google Agenda e outras IAs.'],
+  ['privacidade', 'Privacidade', 'Seus dados, preferências da IA, exportação e exclusão.'],
 ] as const;
 
 function abaInicial(): string {
@@ -49,7 +59,7 @@ function abaInicial(): string {
 }
 
 export function Ajustes() {
-  const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks } = useTempus();
+  const { settings, saveSettings, session, name, setName, google, events, reloadGoogle, disconnectGoogle, dbOk, realtime, tasks, sairDaConta } = useTempus();
   const { prefs, salvarNotif, salvarPerfil } = usePrefs();
   const notifPrefs = prefs.notif;
   const [perm, setPerm] = useState(canNotify());
@@ -60,7 +70,17 @@ export function Ajustes() {
   const [whatsapp, setWhatsapp] = useState(prefs.perfil.whatsapp || '');
   const [editPerfil, setEditPerfil] = useState<'chamado' | 'completo' | 'nascimento' | 'whatsapp' | null>(null);
   const [busy, setBusy] = useState('');
-  useEffect(() => { if (isDesktop()) setPush(localStorage.getItem('tempus.push') === '1'); else pushActive().then(setPush); }, []);
+  const [confirmarSaidaGlobal, setConfirmarSaidaGlobal] = useState(false);
+  const [saindoGlobal, setSaindoGlobal] = useState(false);
+  const [pendenciasSaida, setPendenciasSaida] = useState<number | null>(null);
+  const [sincronizandoSaida, setSincronizandoSaida] = useState(false);
+  const [pendenciasResumo, setPendenciasResumo] = useState<number>(0);
+  useEffect(() => { if (isDesktop()) setPush(pushOn()); else pushActive().then(setPush); }, []);
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid) { setPendenciasResumo(0); return; }
+    contarPendenciasConta(uid).then(setPendenciasResumo).catch(() => setPendenciasResumo(0));
+  }, [session?.user?.id, tasks.length]);
   useEffect(() => { setNm(name); }, [name]);
   useEffect(() => {
     setNomeCompleto(prefs.perfil.nomeCompleto);
@@ -70,13 +90,20 @@ export function Ajustes() {
 
   const desk = isDesktop();
   const ios = isIOSApp();
-  const [aba, setAbaState] = useState<string>(() => (window.location.hash === '#ajustes/agenda' ? 'ia' : abaInicial()));
+  const [aba, setAbaState] = useState<string>(() => {
+    if (window.location.hash === '#ajustes/agenda') return 'ia';
+    if (window.location.hash === '#ajustes/privacidade') return 'privacidade';
+    return abaInicial();
+  });
   const [sub, setSub] = useState<string | null>(() => (window.location.hash === '#ajustes/agenda' ? 'agenda' : null));
   useEffect(() => {
     const onHash = () => {
       if (window.location.hash === '#ajustes/agenda') {
         setAbaState('ia');
         setSub('agenda');
+      } else if (window.location.hash === '#ajustes/privacidade') {
+        setAbaState('privacidade');
+        setSub(null);
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -264,14 +291,161 @@ export function Ajustes() {
               )}
             </div>
           </section>
+          <MeuPlanoCard accessToken={session?.access_token} />
           <IdiomaCard />
 
-          <section className="card row">
-            <div className="grow col" style={{ gap: 2 }}>
-              <b className="small">Conta conectada</b>
-              <span className="small muted">{session?.user.email}</span>
+          <section className="card col" style={{ gap: 12 }}>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <div className="grow col" style={{ gap: 2 }}>
+                <b className="small">Conta conectada</b>
+                <span className="small muted">{session?.user.email}</span>
+              </div>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={saindoGlobal || sincronizandoSaida}
+                  onClick={async () => {
+                    const uidAtual = session?.user?.id ?? null;
+                    const pend = uidAtual ? await contarPendenciasConta(uidAtual).catch(() => 0) : 0;
+                    if (pend > 0) {
+                      setPendenciasSaida(pend);
+                      return;
+                    }
+                    const r = await sairDaConta();
+                    toast(r.mensagem);
+                  }}
+                >
+                  Sair da conta
+                </button>
+                <button type="button" className="btn ghost" disabled={saindoGlobal || sincronizandoSaida} onClick={() => setConfirmarSaidaGlobal((v) => !v)}>Sair de todos os dispositivos</button>
+              </div>
             </div>
-            <button type="button" className="btn ghost" onClick={() => supabase.auth.signOut()}>Sair da conta</button>
+            {pendenciasSaida !== null && pendenciasSaida > 0 && (
+              <div className="helpbox col" style={{ gap: 10 }}>
+                <div className="small">
+                  Você tem <b>{pendenciasSaida}</b> {pendenciasSaida === 1 ? 'alteração offline pendente' : 'alterações offline pendentes'} nesta conta.
+                  {estaOffline()
+                    ? ' Como você está sem internet, elas serão preservadas neste aparelho e bloqueadas até você entrar novamente nesta mesma conta.'
+                    : ' Você pode sincronizar agora antes de sair ou sair preservando essas alterações neste aparelho.'}
+                </div>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {!estaOffline() && (
+                    <button
+                      type="button"
+                      className="btn primary"
+                      disabled={sincronizandoSaida}
+                      onClick={async () => {
+                        setSincronizandoSaida(true);
+                        try {
+                          const uidAtual = session?.user?.id ?? undefined;
+                          await sincronizarFila(uidAtual);
+                          setPendenciasSaida(null);
+                          const r = await sairDaConta();
+                          toast(r.mensagem);
+                        } finally {
+                          setSincronizandoSaida(false);
+                        }
+                      }}
+                    >
+                      {sincronizandoSaida ? 'Sincronizando…' : 'Sincronizar agora e sair'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={sincronizandoSaida}
+                    onClick={async () => {
+                      setPendenciasSaida(null);
+                      const r = await sairDaConta();
+                      toast(r.mensagem);
+                    }}
+                  >
+                    Sair preservando alterações offline
+                  </button>
+                  <button type="button" className="btn link" disabled={sincronizandoSaida} onClick={() => setPendenciasSaida(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
+            {confirmarSaidaGlobal && (
+              <div className="helpbox col" style={{ gap: 10 }}>
+                <div className="small">
+                  Isso encerrará sua sessão em todos os aparelhos conectados (Web, Mac, iPhone e Android).
+                  Seus dados pessoais e alterações ainda não sincronizadas permanecem preservados e protegidos.
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={saindoGlobal}
+                    onClick={async () => {
+                      setSaindoGlobal(true);
+                      const uidAtual = session?.user?.id ?? null;
+                      const pendentes = uidAtual ? await contarPendenciasConta(uidAtual).catch(() => 0) : 0;
+                      iniciarSinalLogoutExplicito();
+                      try {
+                        const res = await sairDeTodosOsDispositivos({
+                          uid: uidAtual,
+                          signOutGlobal: async () => {
+                            if (estaOffline()) return { error: new Error('offline') };
+                            return supabase.auth.signOut({ scope: 'global' });
+                          },
+                          marcarGeracaoSessao,
+                          limparSessaoNativa: async () => {
+                            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+                            await limparSessaoNativaSegura();
+                            await definirContaAtivaOffline(null).catch(() => {});
+                            if (uidAtual) {
+                              const pendSettings = await temPendenciasTabela(uidAtual, 'settings').catch(() => true);
+                              await limparCacheRecuperavelConta(uidAtual).catch(() => {});
+                              limparStorageContaRecuperavel(uidAtual, { temPendenciaSettings: pendSettings });
+                            }
+                          },
+                          limparSessaoOffline: () => salvarSessaoOffline(null),
+                          limparGrantOffline,
+                          isolarContaLocal,
+                        });
+                        const sufixoPend = pendentes > 0 ? ` ${pendentes} alteração(ões) offline foram preservadas neste aparelho.` : '';
+                        toast((res.ok ? 'Sessão encerrada em todos os dispositivos.' : (res.aviso || 'Desconectado neste aparelho.')) + sufixoPend);
+                      } finally {
+                        encerrarSinalLogoutExplicito();
+                        setSaindoGlobal(false);
+                        setConfirmarSaidaGlobal(false);
+                      }
+                    }}
+                  >
+                    {saindoGlobal ? 'Encerrando…' : 'Confirmar saída de todos os dispositivos'}
+                  </button>
+                  <button type="button" className="btn ghost" disabled={saindoGlobal} onClick={() => setConfirmarSaidaGlobal(false)}>Cancelar</button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="card col aviso-seguranca-discreto" aria-label="Avisos de segurança da conta">
+            <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+              <div className="row" style={{ gap: 8 }}>
+                <Ic e="🔒" size={18} />
+                <b className="small">Segurança e proteção local</b>
+              </div>
+              <span className={`small ${estaOffline() ? 'warn' : 'ok'}`}>
+                {estaOffline() ? '● Modo offline protegido' : '● Sessão protegida'}
+              </span>
+            </div>
+            <ul className="aviso-seguranca-lista small muted">
+              <li>Sua conta usa isolamento local automático: ao sair ou trocar de conta, o cache recuperável e a sessão segura deste aparelho são limpos.</li>
+              <li>
+                {pendenciasResumo > 0
+                  ? `Sincronização offline ativa: ${pendenciasResumo} ${pendenciasResumo === 1 ? 'alteração aguarda' : 'alterações aguardam'} envio automático com segurança.`
+                  : 'Sincronização offline pronta: suas alterações ficam protegidas mesmo sem internet e sobem automaticamente ao reconectar.'}
+              </li>
+              <li>Para revisar preferências de IA, exportar seus dados ou solicitar exclusão de conta (LGPD), acesse a aba Privacidade.</li>
+            </ul>
+            <div>
+              <button type="button" className="btn link" style={{ padding: '4px 0', minHeight: 0 }} onClick={() => setAba('privacidade')}>
+                Abrir Privacidade e dados ›
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -524,7 +698,7 @@ export function Ajustes() {
             <div>{ios ? (perm ? <span className="ok">● Ativas pelo app de iPhone: tarefas com horário, remédios e comida chegam mesmo com o Dito fechado</span> : <span className="warn">Desligadas. Toque em Ativar e depois em Permitir.</span>) : push && desk ? <span className="ok">● Ativas pelo app de Mac, mesmo com a janela fechada</span> : push ? <span className="ok">● Ativas neste aparelho, mesmo com o Dito fechado</span> : perm ? <span className="warn">Só com o Dito aberto. Toque em Ativar para receber com ele fechado.</span> : <span className="muted">Desligadas neste aparelho.</span>}</div>
             {!installed && <div className="small muted">Dica: no iPhone, as notificações só funcionam com o Dito na Tela de Início.</div>}
             <div className="row">
-              <button className="btn primary" onClick={async () => { if (ios) { const ok = (await askPermission()) === 'granted'; setPerm(ok); toast(ok ? 'Notificações ativas!' : 'O iPhone bloqueou. Libere em Ajustes > Notificações > Dito.'); return; } setBusy('p'); const r = desk ? ((await registerDesktop(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error)) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? localStorage.getItem('tempus.push') === '1' : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{(ios ? perm : push) ? 'Ativar de novo' : 'Ativar notificações'}</button>
+              <button className="btn primary" onClick={async () => { if (ios) { const ok = (await askPermission()) === 'granted'; setPerm(ok); toast(ok ? 'Notificações ativas!' : 'O iPhone bloqueou. Libere em Ajustes > Notificações > Dito.'); return; } setBusy('p'); const r = desk ? ((await registerDesktop()) ? 'ok' : 'Não consegui ativar. Confira a internet.') : await enablePush(); setBusy(''); setPerm(canNotify()); setPush(desk ? pushOn() : await pushActive()); toast(r === 'ok' ? 'Notificações ativas!' : r); }} disabled={busy === 'p'}>{(ios ? perm : push) ? 'Ativar de novo' : 'Ativar notificações'}</button>
               <button className="btn" onClick={async () => { if (ios && ntfyLigado()) { notify('Dito', 'Teste: está funcionando!'); toast(await testPush()); } else if (push && !ios) toast(await testPush()); else { await askPermission(); notify('Dito', 'Teste: está funcionando!'); setPerm(canNotify()); } }}>Enviar teste</button>
             </div>
           </section>
@@ -554,6 +728,46 @@ export function Ajustes() {
             </div>
           </section>
 
+          {ios && (
+            <section className="card col">
+              <div className="row" style={{ gap: 8 }}>
+                <h2 className="h2 grow">Tela bloqueada e Ilha Dinâmica</h2>
+                <Help label="Privacidade na Live Activity">Por padrão, a tela bloqueada e a Ilha Dinâmica mostram apenas um resumo genérico (ex.: Foco em andamento), sem gravar o título da sua tarefa. As notificações e lembretes normais continuam mostrando o texto completo.</Help>
+              </div>
+              <div className="small muted">
+                {notifPrefs.live_activity_titulo
+                  ? 'Atenção: o título da sua tarefa fica visível na tela bloqueada e na Ilha Dinâmica, podendo ser visto por pessoas próximas (respeitando também a privacidade do iOS).'
+                  : 'Modo privado ativo: a tela bloqueada mostra apenas um resumo genérico, mantendo o tempo e o progresso. Suas notificações normais continuam completas.'}
+              </div>
+              <div className="segmentos" role="radiogroup" aria-label="Privacidade da Live Activity">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!notifPrefs.live_activity_titulo}
+                  className={!notifPrefs.live_activity_titulo ? 'on' : ''}
+                  onClick={() => {
+                    salvarNotif({ live_activity_titulo: false });
+                    toast('Tela bloqueada em modo privado (resumo genérico)');
+                  }}
+                >
+                  Resumo genérico (padrão)
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={Boolean(notifPrefs.live_activity_titulo)}
+                  className={notifPrefs.live_activity_titulo ? 'on' : ''}
+                  onClick={() => {
+                    salvarNotif({ live_activity_titulo: true });
+                    toast('Título completo liberado na Live Activity desta conta');
+                  }}
+                >
+                  Mostrar título completo
+                </button>
+              </div>
+            </section>
+          )}
+
           <div className="ajuste-grade">
             <CardGrade icone="🔔" titulo="Som e destaque" resumo={notifPrefs.som === 'nenhum' ? 'Sem som' : notifPrefs.som.replace('dito-', 'Dito Sounds ')} onClick={() => setSub('som')} />
             {GRUPOS_AVISOS.map((g) => {
@@ -581,7 +795,7 @@ export function Ajustes() {
               </ol>
               <div className="small muted" style={{ userSelect: 'all', wordBreak: 'break-all' }}>{topicoNtfy()}</div>
               <div className="row">
-                <button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(topicoNtfy()); } catch { /* o código está visível acima */ } const ok = await ligarNtfy(async (endpoint) => !(await supabase.from('push_subscriptions').upsert({ endpoint, p256dh: '-', auth: '-', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' })).error); setPush(ok); toast(ok ? 'Código copiado! Agora cole no app ntfy.' : 'Não consegui ligar. Confira a internet.'); }}>Copiar meu código</button>
+                <button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(topicoNtfy()); } catch { /* o código está visível acima */ } const ok = await ligarNtfy(async (endpoint) => { const { data } = await supabase.auth.getSession(); const token = data.session?.access_token || ''; if (!token) return false; const res = await registrarDispositivoNoServidor({ endpoint, p256dh: '-', auth: '-' }, token); return res.ok; }); setPush(ok); toast(ok ? 'Código copiado! Agora cole no app ntfy.' : 'Não consegui ligar. Confira a internet.'); }}>Copiar meu código</button>
               </div>
             </section>
           ) : (
@@ -646,18 +860,20 @@ export function Ajustes() {
                   {!google.error && <div className="small muted">{todayEvents} {todayEvents === 1 ? 'evento' : 'eventos'} hoje · {events.length} nos próximos 7 dias{google.syncedAt ? ` · atualizado às ${new Date(google.syncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</div>}
                   <div className="row">
                     <button className="btn" onClick={async () => { setBusy('g'); await reloadGoogle(); setBusy(''); toast('Agenda atualizada'); }} disabled={busy === 'g'}>Atualizar agora</button>
-                    <button className="btn ghost" onClick={() => connectGoogle().catch((e) => toast(e.message))}>Conectar de novo</button>
+                    <button className="btn ghost" onClick={() => connectGoogle({ forcarConsentimento: true }).then((r) => { if (r === 'conectado' || r === 'renovado') toast('Google Agenda reconectado!'); else if (r === 'cancelado') toast('Conexão cancelada.'); }).catch((e) => toast(e.message))}>Conectar de novo</button>
                     <button className="btn link" onClick={disconnectGoogle}>Desconectar</button>
                   </div>
                 </>
               ) : (
-                <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => connectGoogle().catch((e) => toast(`Não deu: ${e.message}`))}>Conectar Google Agenda</button>
+                <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={() => connectGoogle().then((r) => { if (r === 'conectado' || r === 'renovado') toast('Google Agenda conectado!'); else if (r === 'cancelado') toast('Conexão cancelada.'); }).catch((e) => toast(`Não deu: ${e.message}`))}>Conectar Google Agenda</button>
               )}
             </section>
           )}
           {sub === 'outras-ias' && <IAs />}
         </div>
       )}
+
+      {aba === 'privacidade' && <AjustesPrivacidade irParaPerfil={() => setAba('perfil')} />}
 
       <PainelAtualizacaoApp />
 
@@ -679,6 +895,104 @@ export function Ajustes() {
         )}
       </div>
     </>
+  );
+}
+
+type PlanoUsuarioUI = {
+  plano: { codigo: string; nome: string; plataformas: string[] };
+  modalidadeCobranca: string;
+  origem: string;
+  status: string;
+  cortesia: { ativa: boolean; permanente: boolean };
+  vigencia: { fim: string | null; permanente: boolean; expirada: boolean };
+  ferramentas: Record<string, {
+    habilitada: boolean;
+    visivel: boolean;
+    quantidade: number | null;
+    unidade: string;
+    periodoRenovacao: string;
+    ilimitado: boolean;
+    consumo: number;
+    saldoDisponivel: number | null;
+  }>;
+};
+
+const NOMES_FERRAMENTA_USER: Record<string, { nome: string; contagemAtiva: boolean }> = {
+  ia: { nome: 'IA Coach e Assistente', contagemAtiva: true },
+  voz: { nome: 'Voz da IA e Áudio', contagemAtiva: true },
+  ditado: { nome: 'Ditado por Voz', contagemAtiva: true },
+  sonhos: { nome: 'Mural de Sonhos', contagemAtiva: false },
+  cuidados: { nome: 'Cuidados e Remédios', contagemAtiva: false },
+  foco: { nome: 'Foco e Música', contagemAtiva: false },
+  arcade: { nome: 'Arcade e XP', contagemAtiva: false },
+  integracoes: { nome: 'Agenda e IAs Externas', contagemAtiva: false },
+};
+
+function MeuPlanoCard({ accessToken }: { accessToken?: string }) {
+  const [plano, setPlano] = useState<PlanoUsuarioUI | null>(null);
+  const [estado, setEstado] = useState<'carregando' | 'ok' | 'erro'>('carregando');
+
+  useEffect(() => {
+    if (!accessToken) { setEstado('erro'); return; }
+    let ativo = true;
+    fetch('/api/acesso', { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('falha'))))
+      .then((d) => {
+        if (!ativo) return;
+        if (d?.plano_efetivo) { setPlano(d.plano_efetivo); setEstado('ok'); }
+        else setEstado('erro');
+      })
+      .catch(() => { if (ativo) setEstado('erro'); });
+    return () => { ativo = false; };
+  }, [accessToken]);
+
+  return (
+    <section className="card col">
+      <h2 className="h2">Meu plano e limites</h2>
+      {estado === 'carregando' && <span className="small muted">Consultando seu plano atual...</span>}
+      {estado === 'erro' && <span className="small muted">Não foi possível carregar seu plano agora. Tente novamente conectado à internet.</span>}
+      {estado === 'ok' && plano && (
+        <div className="col" style={{ gap: 10 }}>
+          <div className="ajuste-item">
+            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+              <b>{plano.plano.nome}</b>
+              <span className="small muted">
+                {plano.cortesia.ativa
+                  ? (plano.cortesia.permanente ? 'Cortesia permanente' : 'Cortesia temporária')
+                  : plano.modalidadeCobranca}
+                {' · '}
+                {plano.vigencia.permanente
+                  ? 'Sem vencimento'
+                  : plano.vigencia.fim
+                    ? `Até ${new Date(plano.vigencia.fim).toLocaleDateString('pt-BR')}`
+                    : 'Vigência ativa'}
+              </span>
+            </div>
+            <span className="small muted">Plataformas: {plano.plano.plataformas.map((p) => p.toUpperCase()).join(', ')}</span>
+          </div>
+          <div className="col" style={{ gap: 6 }}>
+            {Object.entries(plano.ferramentas)
+              .filter(([, f]) => f.visivel)
+              .map(([k, f]) => {
+                const info = NOMES_FERRAMENTA_USER[k] || { nome: k, contagemAtiva: false };
+                const resumoLimite = !f.habilitada
+                  ? 'Indisponível no momento'
+                  : f.ilimitado
+                    ? `Uso: ${f.consumo} · Ilimitado (${f.periodoRenovacao})`
+                    : `Uso: ${f.consumo} · Limite: ${f.quantidade ?? 'Sem cota fixa'} ${f.unidade} · Saldo: ${f.saldoDisponivel ?? '—'} (${f.periodoRenovacao})`;
+                return (
+                  <div key={k} className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+                    <span className="small"><b>{info.nome}</b></span>
+                    <span className="small muted">
+                      {resumoLimite}{!info.contagemAtiva && f.habilitada ? ' · contagem em integração' : ''}
+                    </span>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

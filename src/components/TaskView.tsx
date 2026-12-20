@@ -1,6 +1,6 @@
 import { Ic, comIcone } from './Ic';
 import { useState } from 'react';
-import { useTempus, PRIORIDADES, type Task } from '../store';
+import { useTempus, contarDiasPeriodo, PRIORIDADES, type Task } from '../store';
 import { TaskEditor } from './TaskEditor';
 import { ContinuarDepois, useProgresso } from './ContinuarDepois';
 import { EstenderTempo } from './EstenderTempo';
@@ -47,9 +47,17 @@ export function TaskView({ task: inicial, onClose }: { task: Task; onClose: () =
 
   if (modo === 'editar') return <TaskEditor task={task} onClose={() => setModo('ver')} />;
 
+  const multidia = Boolean(task.due_date && task.end_date && task.end_date > task.due_date);
+  const diasPeriodo = multidia ? contarDiasPeriodo(task.due_date, task.end_date) : 1;
+  const textoData = task.due_date
+    ? multidia
+      ? `${diaBonito(task.due_date)} até ${diaBonito(task.end_date!)} (${diasPeriodo} dias${task.all_day ? ' · dia inteiro' : ''})`
+      : diaBonito(task.due_date) + (task.all_day ? ' · Dia inteiro' : task.due_time ? ` às ${task.due_time.slice(0, 5)}` : '')
+    : task.due_time ? task.due_time.slice(0, 5) : '';
+
   const infos: [string, string][] = [
-    task.due_date ? ['📅', diaBonito(task.due_date) + (task.due_time ? ` às ${task.due_time.slice(0, 5)}` : '')] : task.due_time ? ['🕒', task.due_time.slice(0, 5)] : null,
-    task.minutes ? ['⏱️', fmtDuration(task.minutes)] : null,
+    textoData ? ['📅', textoData] : null,
+    !task.all_day && task.minutes ? ['⏱️', fmtDuration(task.minutes)] : null,
     task.list && task.list !== 'Geral' ? [listaVisual(task.list).icone, task.list] : null,
     task.repeat ? ['↻', 'Repete'] : null,
     task.kind === 'compromisso' ? ['📅', 'Na agenda'] : null,

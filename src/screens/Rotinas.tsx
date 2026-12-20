@@ -1,64 +1,13 @@
-import { Ic, comIcone } from '../components/Ic';
+import { Ic } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useItens, type Item } from '../itens';
+import { useItens } from '../itens';
 import { addDays, shortDate, today, ymd } from '../dates';
 import { toast } from '../components/Toast';
 import { Opcoes } from '../components/Help';
 import { useTempus } from '../store';
-
-export type Rotina = { nome: string; icone: string; passos: string[]; feitos: Record<string, number[]>; especial?: 'saida' };
-export type Viagem = { destino: string; ida: string; volta: string; fuso: string; mala: { t: string; done: boolean }[]; roteiro: string };
-export type Capsula = { mensagem: string; abrir_em: string; escrita_em: string; lida?: boolean };
-
-export const MODELOS: Omit<Rotina, 'feitos'>[] = [
-  { nome: 'Saída de casa', icone: '🚪', especial: 'saida', passos: ['Chave', 'Carteira', 'Celular', 'Remédio', 'Carregador', 'Garrafa de água', 'Fone'] },
-  { nome: 'Rotina da manhã', icone: '🌅', passos: ['Beber um copo de água', 'Tomar o remédio', 'Abrir a janela', 'Café da manhã', 'Olhar o Hoje no Dito'] },
-  { nome: 'Rotina de domingo', icone: '🧺', passos: ['Fazer a revisão da semana (Assistente)', 'Planejar a semana (Assistente)', 'Separar roupas', 'Lista de compras', 'Descansar sem culpa'] },
-  { nome: 'Fechamento do dia', icone: '🌙', passos: ['Ver o que foi feito hoje', 'Escolher a primeira tarefa de amanhã', 'Celular longe da cama'] },
-];
-
-export function viagemAtiva(vs: Item<Viagem>[], dia = today()) {
-  return vs.find((v) => v.dados.ida <= dia && dia <= v.dados.volta) || null;
-}
-
-// Checklist de uma rotina; zera sozinho a cada dia.
-export function RotinaChecklist({ item, salvar }: { item: Item<Rotina>; salvar: (id: string, d: Rotina) => Promise<void> }) {
-  const r = item.dados;
-  const d = today();
-  const feitos = r.feitos[d] || [];
-  const marcar = (i: number) => {
-    const n = feitos.includes(i) ? feitos.filter((x) => x !== i) : [...feitos, i];
-    salvar(item.id, { ...r, feitos: { [d]: n } });
-    if (n.length === r.passos.length) toast(r.especial === 'saida' ? 'Tudo certo, pode sair tranquilo! 🚪' : `${r.icone} Rotina completa!`);
-  };
-  return (
-    <ul className="task-subs rotina-passos">
-      {r.passos.map((p, i) => (
-        <li key={i} className={feitos.includes(i) ? 'feito' : ''}>
-          <button type="button" onClick={() => marcar(i)} aria-pressed={feitos.includes(i)}><span className={`caixinha ${feitos.includes(i) ? 'ok' : ''}`} /><span>{p}</span></button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// Botão "Vou sair" com a checklist de saída, usado no Agora.
-export function SaidaDeCasa({ onClose }: { onClose: () => void }) {
-  const { itens, criar, salvar, pronto } = useItens<Rotina>('rotina');
-  const saida = itens.find((x) => x.dados.especial === 'saida');
-  return createPortal(
-    <div className="overlay" onClick={onClose}>
-      <div className="modal" role="dialog" aria-label="Saída de casa" onClick={(e) => e.stopPropagation()}>
-        <div className="row"><h2 className="h2 grow"><Ic e="🚪" /> Antes de sair</h2><button className="btn ghost" onClick={onClose}>✕</button></div>
-        {saida ? <RotinaChecklist item={saida} salvar={salvar} /> : pronto && <button className="btn primary" onClick={() => criar({ ...MODELOS[0], feitos: {} })}>Criar minha lista de saída</button>}
-        <div className="small muted">Edite os itens em Rotinas.</div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
+import { MODELOS, viagemAtiva, type Capsula, type Rotina, type Viagem } from '../rotinasBase';
+import { RotinaChecklist } from '../components/RotinaChecklist';
 
 export function Rotinas() {
   const rot = useItens<Rotina>('rotina');

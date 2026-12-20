@@ -1,9 +1,10 @@
 import { Ic, comIcone } from './Ic';
-import { useState } from 'react';
-import { useTempus, PRIORIDADES, type Task, type Prioridade, type Subtarefa } from '../store';
+import { useRef, useState } from 'react';
+import { useTempus, conflitosDoPeriodo, contarDiasPeriodo, PRIORIDADES, type Task, type Prioridade, type Subtarefa } from '../store';
+import { shortDate } from '../dates';
 import { useAssistente, falar } from '../ia';
 import { toast } from './Toast';
-import { fotoPequena } from '../screens/Gaveta';
+import { fotoPequena } from '../gavetaMidia';
 import {
   useItensCompartilhado, mexerCompartilhado, criarItemOffline, salvarItemOffline, apagarItemOffline,
 } from '../itens';
@@ -13,16 +14,26 @@ import { useAlertas, alertaDe, salvarAlerta } from '../alertas';
 import { AvisosEscolha } from './AvisosTarefa';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
-  const { updateTask, deleteTask } = useTempus();
+  const { tasks, events, updateTask, deleteTask } = useTempus();
   const [f, setF] = useState({
     title: task.title, first_step: task.first_step || '', notes: task.notes || '', list: task.list || 'Geral',
-    due_date: task.due_date || '', due_time: task.due_time?.slice(0, 5) || '', minutes: task.minutes ? String(task.minutes) : '', essential: task.essential,
+    due_date: task.due_date || '', end_date: task.end_date || '', all_day: Boolean(task.all_day),
+    due_time: task.due_time?.slice(0, 5) || '', minutes: task.minutes ? String(task.minutes) : '', essential: task.essential,
   });
   const set = (k: string, v: string | boolean) => setF({ ...f, [k]: v });
   const [prioridade, setPrioridade] = useState<Prioridade>(task.priority || (task.essential ? 'essencial' : 'normal'));
   const [tipo, setTipo] = useState(task.kind || 'tarefa');
   const [tags, setTags] = useState((task.tags || []).join(', '));
   const [subs, setSubs] = useState<Subtarefa[]>(task.subtasks || []);
+  const [novaSub, setNovaSub] = useState('');
+  const novaSubRef = useRef<HTMLInputElement>(null);
+  const adicionarSubtarefa = () => {
+    const t = novaSub.trim();
+    if (!t) return;
+    setSubs((xs) => [...xs, { t, done: false }]);
+    setNovaSub('');
+    novaSubRef.current?.focus();
+  };
   const pedir = useAssistente();
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((x) => x.dados.task_id === task.id);
   const recomp = useItensCompartilhado<{ task_id: string; texto: string }>('recompensa').find((x) => x.dados.task_id === task.id);
@@ -74,11 +85,15 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     if (JSON.stringify(alerta?.dados.antes || []) !== JSON.stringify(antes) || (alerta?.dados.contagem ?? null) !== contagem) {
       salvarAlerta(alerta, { task_id: task.id, antes, contagem }).catch(() => toast('Não consegui guardar os avisos. Tente de novo.'));
     }
+    const endValido = f.due_date && f.end_date && f.end_date > f.due_date ? f.end_date : null;
+    const diaInteiro = Boolean(f.all_day || (endValido && !f.due_time));
     await updateTask(task.id, {
       title: f.title.trim() || task.title, first_step: f.first_step || null, notes: f.notes || null, list: f.list || 'Geral',
-      due_date: f.due_date || null, due_time: f.due_time || null, minutes: f.minutes ? Number(f.minutes) : null,
+      due_date: f.due_date || null, end_date: endValido, all_day: diaInteiro,
+      due_time: diaInteiro ? null : (f.due_time || null), minutes: diaInteiro ? null : (f.minutes ? Number(f.minutes) : null),
+      repeat: endValido ? null : task.repeat ?? null,
       priority: prioridade, kind: tipo, tags: tags.split(',').map((x) => x.trim().replace(/^#/, '').toLowerCase()).filter(Boolean),
-      subtasks: subs.filter((x) => x.t.trim()),
+      subtasks: [...subs, ...(novaSub.trim() ? [{ t: novaSub.trim(), done: false }] : [])].filter((x) => x.t.trim()),
     });
     onClose();
   };
@@ -97,11 +112,34 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
         </div>
         <label className="col small">O que é<input className="input" autoFocus value={f.title} onChange={(e) => set('title', e.target.value)} /></label>
         <div className="row">
-          <label className="col small grow">Dia<input className="input" type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} /></label>
-          <div className="col small grow">Hora<HoraPicker value={f.due_time} onChange={(v) => set('due_time', v)} /></div>
+          <label className="col small grow">Data inicial<input className="input" type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} /></label>
+          <label className="col small grow">Data final (opcional)<input className="input" type="date" min={f.due_date || undefined} value={f.end_date} onChange={(e) => set('end_date', e.target.value)} /></label>
         </div>
+        <div className="row" style={{ alignItems: 'center', gap: 12 }}>
+          <label className="row small" style={{ gap: 6, cursor: 'pointer' }}>
+            <input type="checkbox" checked={f.all_day} onChange={(e) => setF((x) => ({ ...x, all_day: e.target.checked, due_time: e.target.checked ? '' : x.due_time }))} />
+            <span>Dia inteiro</span>
+          </label>
+          {f.due_date && f.end_date && f.end_date > f.due_date && (
+            <span className="tag">{contarDiasPeriodo(f.due_date, f.end_date)} dias consecutivos</span>
+          )}
+        </div>
+        {(() => {
+          const conflitos = f.due_date ? conflitosDoPeriodo(tasks, events, f.due_date, f.end_date, task.id) : [];
+          if (!conflitos.length) return null;
+          return (
+            <div className="small" style={{ color: 'var(--warn, #b45309)' }}>
+              ⚠️ {conflitos.length} {conflitos.length === 1 ? 'compromisso já existe' : 'compromissos já existem'} neste período (nada será apagado): {conflitos.slice(0, 3).map((c) => `${shortDate(c.data)} · ${c.titulo}`).join('; ')}{conflitos.length > 3 ? ` e +${conflitos.length - 3}` : ''}.
+            </div>
+          );
+        })()}
+        {!f.all_day && (
+          <div className="row">
+            <div className="col small grow">Hora<HoraPicker value={f.due_time} onChange={(v) => set('due_time', v)} /></div>
+            <label className="col small grow">Minutos<input className="input" type="number" min="1" value={f.minutes} onChange={(e) => set('minutes', e.target.value)} /></label>
+          </div>
+        )}
         <div className="row">
-          <label className="col small grow">Minutos<input className="input" type="number" min="1" value={f.minutes} onChange={(e) => set('minutes', e.target.value)} /></label>
           <label className="col small grow">Lista<input className="input" value={f.list} onChange={(e) => set('list', e.target.value)} /></label>
         </div>
         <div className="col small" style={{ gap: 6 }}>Prioridade
@@ -119,12 +157,46 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
                 {subs.map((x, k) => (
                   <li key={k}>
                     <button type="button" className={`caixinha ${x.done ? 'ok' : ''}`} style={{ width: 18, height: 18, padding: 0 }} aria-label={x.done ? 'Desmarcar' : 'Marcar'} onClick={() => setSubs(subs.map((y, z) => (z === k ? { ...y, done: !y.done } : y)))} />
-                    <input value={x.t} onChange={(e) => setSubs(subs.map((y, z) => (z === k ? { ...y, t: e.target.value } : y)))} aria-label="Subtarefa" />
+                    <input
+                      value={x.t}
+                      onChange={(e) => setSubs(subs.map((y, z) => (z === k ? { ...y, t: e.target.value } : y)))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          novaSubRef.current?.focus();
+                        }
+                      }}
+                      aria-label="Subtarefa"
+                    />
                     <button type="button" aria-label="Tirar subtarefa" onClick={() => setSubs(subs.filter((_, z) => z !== k))}>×</button>
                   </li>
                 ))}
               </ul>
-              <button type="button" className="tag add" style={{ alignSelf: 'flex-start' }} onClick={() => setSubs([...subs, { t: '', done: false }])}>+ subtarefa</button>
+              <div className="sub-nova-linha">
+                <input
+                  ref={novaSubRef}
+                  type="text"
+                  className="input sub-nova-input"
+                  value={novaSub}
+                  onChange={(e) => setNovaSub(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      adicionarSubtarefa();
+                    }
+                  }}
+                  placeholder="Nova subtarefa (Enter para adicionar)…"
+                  aria-label="Nova subtarefa"
+                />
+                <button
+                  type="button"
+                  className="btn ghost pequeno"
+                  onClick={adicionarSubtarefa}
+                  disabled={!novaSub.trim()}
+                >
+                  + Adicionar
+                </button>
+              </div>
             </div>
             <div className="col ia-ajuda">
               <span className="small" style={{ fontWeight: 700 }}><Ic e="✦" /> Ajuda da IA</span>

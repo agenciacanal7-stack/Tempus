@@ -1,14 +1,34 @@
 // Controle de acesso por convite, termômetro de uso (sem conteúdo privado), feedback e erros.
-import { createClient } from '@supabase/supabase-js';
-import { DONO_EMAIL, DONO_ID, diaHoje } from './_controle.js';
+// Menor privilégio: feedbacks, erros sanitizados e leitura de avisos_globais usam cliente JWT (RLS ativo).
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  DONO_EMAIL, criarClienteServico, criarClienteUsuarioJWT, diaHoje, normalizarPlano, sanitizarDiagnosticoErro, sanitizarFeedback, verificarAcessoConta,
+} from './_controle.js';
+import { resolverPlanoEfetivoConta } from './_planos.js';
+import { emitirGrantOfflineAssinado } from './_grant_offline.js';
 
 type Req = {
   method?: string;
-  headers: Record<string, string | undefined>;
+  headers: Record<string, string | string[] | undefined>;
   query?: Record<string, string | string[] | undefined>;
   body?: unknown;
 };
 type Res = { status: (n: number) => { json: (b: unknown) => void } };
+
+const JANELA_OFFLINE_MS = 72 * 60 * 60 * 1000;
+
+export function avisoVisivelParaUsuario(
+  aviso: { destino?: string | null; destino_user_id?: string | null } | null | undefined,
+  usuario: { id?: string | null; email?: string | null; emailVerificado?: boolean } | null | undefined,
+): boolean {
+  if (!aviso || !usuario?.id) return false;
+  const destino = String(aviso.destino || '').trim().toLowerCase();
+  if (destino === 'todos') return true;
+  if (aviso.destino_user_id) return aviso.destino_user_id === usuario.id;
+  if (!destino) return false;
+  const emailUsuario = String(usuario.email || '').trim().toLowerCase();
+  return Boolean(usuario.emailVerificado && emailUsuario && destino === emailUsuario);
+}
 
 function lerBody(req: Req): Record<string, unknown> {
   if (!req.body) return {};
@@ -18,11 +38,14 @@ function lerBody(req: Req): Record<string, unknown> {
   return req.body as Record<string, unknown>;
 }
 
-export default async function handler(req: Req, res: Res) {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  if (!url || !key) return res.status(500).json({ erro: 'Configuração do servidor incompleta.' });
-  const db = createClient(url, key, { auth: { persistSession: false } });
+export async function processarAcesso(
+  req: Req,
+  res: Res,
+  deps: { db?: SupabaseClient; userDb?: SupabaseClient | null } = {}
+) {
+  const db = deps.db ?? criarClienteServico();
+  if (!db) return res.status(500).json({ erro: 'Configuração do servidor incompleta.' });
+  const obterUserDb = () => (deps.userDb !== undefined ? deps.userDb : (deps.db ?? criarClienteUsuarioJWT(req.headers.authorization)));
 
   if (req.method === 'POST') {
     const b = lerBody(req);
@@ -37,11 +60,12 @@ export default async function handler(req: Req, res: Res) {
       if (!nome || !email || !email.includes('@')) {
         return res.status(400).json({ erro: 'Informe seu nome e um e-mail válido.' });
       }
-      const [{ data: atual }, { data: cfg }, { count: aprovadosCount }] = await Promise.all([
+      const [{ data: atual, error: atualErr }, { data: cfg }, { count: aprovadosCount }] = await Promise.all([
         db.from('convites').select('id, status').eq('email', email).maybeSingle(),
         db.from('admin_config').select('limite_vagas').eq('id', 1).maybeSingle(),
         db.from('convites').select('id', { count: 'exact', head: true }).eq('status', 'aprovado').neq('email', DONO_EMAIL),
       ]);
+      if (atualErr) return res.status(503).json({ erro: 'Não foi possível verificar seu convite agora.' });
       const lotado = typeof cfg?.limite_vagas === 'number' && (aprovadosCount || 0) >= cfg.limite_vagas;
       if (atual) {
         if (atual.status === 'aprovado') return res.status(200).json({ ok: true, status: 'aprovado', lotado: false });
@@ -62,11 +86,9 @@ export default async function handler(req: Req, res: Res) {
       return res.status(200).json({ ok: true, status: 'pendente', lotado });
     }
 
-    const jwt = (req.headers.authorization || '').replace('Bearer ', '');
-    if (!jwt) return res.status(401).json({ erro: 'Não autenticado.' });
-    const { data: u } = await db.auth.getUser(jwt);
-    if (!u.user) return res.status(401).json({ erro: 'Sessão inválida.' });
-    const email = (u.user.email || '').toLowerCase();
+    // Qualquer outra ação POST exige conta autenticada e aprovada (fail-closed).
+    const acesso = await verificarAcessoConta(db, req.headers.authorization);
+    if (!acesso.ok) return res.status(acesso.httpStatus).json({ erro: acesso.erro });
 
     if (acao === 'ping') {
       const aparelho = String(b.aparelho || '').trim().slice(0, 120);
@@ -76,7 +98,7 @@ export default async function handler(req: Req, res: Res) {
         ...(aparelho ? { ultimo_aparelho: aparelho } : {}),
         ...(versao ? { versao_app: versao } : {}),
         updated_at: new Date().toISOString(),
-      }).eq('email', email);
+      }).eq('email', acesso.email);
       return res.status(200).json({ ok: true });
     }
 
@@ -89,7 +111,7 @@ export default async function handler(req: Req, res: Res) {
       const { data: atual } = await db
         .from('uso_diario')
         .select('aberturas, minutos_uso, voz_usos, ia_usos, telas')
-        .eq('user_id', u.user.id)
+        .eq('user_id', acesso.user.id)
         .eq('dia', dia)
         .maybeSingle();
 
@@ -97,7 +119,7 @@ export default async function handler(req: Req, res: Res) {
       if (tela) telas[tela] = (telas[tela] || 0) + 1;
 
       await db.from('uso_diario').upsert({
-        user_id: u.user.id,
+        user_id: acesso.user.id,
         dia,
         aberturas: (atual?.aberturas || 0) + abertura,
         minutos_uso: (atual?.minutos_uso || 0) + minutos,
@@ -111,102 +133,160 @@ export default async function handler(req: Req, res: Res) {
     }
 
     if (acao === 'feedback') {
-      const tipo = ['ideia', 'melhoria', 'falha'].includes(String(b.tipo)) ? String(b.tipo) : 'melhoria';
-      const nota = b.nota ? Math.max(1, Math.min(5, Number(b.nota))) : null;
-      const mensagem = String(b.mensagem || '').trim().slice(0, 800);
-      if (!mensagem) return res.status(400).json({ erro: 'Escreva sua mensagem antes de enviar.' });
-      const { error } = await db.from('feedbacks').insert({ user_id: u.user.id, email, tipo, nota, mensagem });
+      // M2: gravação de feedback sanitizado ocorre somente no servidor (service_role) após
+      // autenticação/autorização da conta; autor é sempre derivado da sessão verificada.
+      if ('user_id' in b || 'email' in b || 'lido' in b) {
+        return res.status(400).json({ erro: 'Campos de autoria ou moderação não são permitidos.' });
+      }
+      const fb = sanitizarFeedback({ tipo: b.tipo, nota: b.nota, mensagem: b.mensagem });
+      if (!fb.ok) return res.status(400).json({ erro: fb.erro });
+      const { error } = await db.from('feedbacks').insert({
+        user_id: acesso.user.id,
+        email: acesso.email,
+        tipo: fb.tipo,
+        nota: fb.nota,
+        mensagem: fb.mensagem,
+      });
       if (error) {
-        const tag = tipo === 'ideia' ? '[Ideia nova] ' : tipo === 'falha' ? '[Falha] ' : '[Melhoria] ';
-        await db.from('feedbacks').insert({ user_id: u.user.id, email, nota, mensagem: `${tag}${mensagem}`.slice(0, 800) });
+        const msgErr = `${String((error as { code?: unknown }).code || '')} ${String((error as { message?: unknown }).message || '')}`.toLowerCase();
+        if (msgErr.includes('tipo') && (msgErr.includes('42703') || msgErr.includes('pgrst204') || msgErr.includes('does not exist'))) {
+          const tag = fb.tipo === 'ideia' ? '[Ideia nova] ' : fb.tipo === 'falha' ? '[Falha] ' : '[Melhoria] ';
+          const { error: errLeg } = await db.from('feedbacks').insert({
+            user_id: acesso.user.id,
+            email: acesso.email,
+            nota: fb.nota,
+            mensagem: `${tag}${fb.mensagem}`.slice(0, 800),
+          });
+          if (errLeg) return res.status(503).json({ erro: 'Não foi possível registrar seu feedback agora.' });
+        } else {
+          return res.status(503).json({ erro: 'Não foi possível registrar seu feedback agora.' });
+        }
       }
       return res.status(200).json({ ok: true });
     }
 
     if (acao === 'erro') {
-      const aparelho = String(b.aparelho || '').trim().slice(0, 120);
-      const tela = String(b.tela || '').trim().slice(0, 80);
-      const mensagem = String(b.mensagem || '').trim().slice(0, 600);
-      if (!mensagem) return res.status(400).json({ erro: 'Mensagem vazia.' });
-      await db.from('erros_aparelho').insert({
-        user_id: u.user.id,
-        email,
-        aparelho,
-        tela,
-        mensagem,
+      // M1: gravação de diagnóstico sanitizado ocorre somente no servidor (service_role)
+      // após verificação da conta e sanitização de PII/tokens; cliente não tem INSERT direto.
+      const diag = sanitizarDiagnosticoErro({
+        codigo: b.codigo,
+        plataforma: b.plataforma || b.aparelho,
+        versao: b.versao,
+        tela: b.tela,
+        mensagem: b.mensagem,
       });
+      const { error } = await db.from('erros_aparelho').insert({
+        user_id: null,
+        email: '',
+        aparelho: diag.plataforma,
+        tela: diag.tela,
+        mensagem: diag.resumo,
+      });
+      if (error) return res.status(503).json({ erro: 'Não foi possível registrar o diagnóstico agora.' });
       return res.status(200).json({ ok: true });
     }
 
     return res.status(400).json({ erro: 'Ação inválida.' });
   }
 
-  const jwt = (req.headers.authorization || '').replace('Bearer ', '');
-  if (!jwt) return res.status(401).json({ erro: 'Não autenticado.' });
-  const { data: u } = await db.auth.getUser(jwt);
-  if (!u.user) return res.status(401).json({ erro: 'Sessão inválida.' });
-
-  const email = (u.user.email || '').toLowerCase();
-  const ehDono = u.user.id === DONO_ID || email === DONO_EMAIL;
-  const dia = diaHoje();
-
-  const [{ data: aviso }, { data: cfg }, { data: usoHoje }] = await Promise.all([
-    db.from('avisos_globais').select('id, titulo, mensagem, destino, created_at').order('created_at', { ascending: false }).limit(1).maybeSingle(),
-    db.from('admin_config').select('*').eq('id', 1).maybeSingle(),
-    db.from('uso_diario').select('voz_usos, ia_usos').eq('user_id', u.user.id).eq('dia', dia).maybeSingle(),
-  ]);
-
-  const avisoParaUsuario = aviso && (aviso.destino === 'todos' || aviso.destino === email) ? aviso : null;
-
-  if (ehDono) {
+  // GET: valida identidade, status e permissões centralizadamente (fail-closed).
+  const acesso = await verificarAcessoConta(db, req.headers.authorization);
+  if (!acesso.ok) {
+    if (acesso.httpStatus === 401 || acesso.httpStatus === 503) {
+      return res.status(acesso.httpStatus).json({ aprovado: false, status: acesso.status, erro: acesso.erro });
+    }
     return res.status(200).json({
-      aprovado: true,
-      dono: true,
-      status: 'aprovado',
-      plano: 'completo',
+      aprovado: false,
+      dono: false,
+      status: acesso.status,
+      plano: 'teste',
+      plano_estrutura: normalizarPlano('teste'),
       flags: {},
-      feedback_ativo: Boolean(cfg?.feedback_ativo ?? true),
-      aviso: avisoParaUsuario,
-      limites: {
-        ia_pausada: false,
-        voz_usos: usoHoje?.voz_usos || 0,
-        limite_voz_dia: 999,
-        ia_usos: usoHoje?.ia_usos || 0,
-        limite_ia_dia: 999,
-      },
+      feedback_ativo: false,
+      aviso: null,
     });
   }
 
-  const { data: convite } = await db
-    .from('convites')
-    .select('id, status, flags, nome, plano, limite_voz_dia, limite_ia_dia')
-    .eq('email', email)
-    .maybeSingle();
+  const userDb = obterUserDb();
+  if (!userDb) return res.status(500).json({ erro: 'Configuração de segurança do servidor incompleta.' });
 
-  if (convite?.status === 'aprovado') {
+  const dia = diaHoje();
+  const [avisosRes, { data: cfg }, { data: usoHoje }] = await Promise.all([
+    userDb.from('avisos_globais').select('id, titulo, mensagem, destino, destino_user_id, created_at').order('created_at', { ascending: false }).limit(20),
+    db.from('admin_config').select('*').eq('id', 1).maybeSingle(),
+    db.from('uso_diario').select('voz_usos, ia_usos').eq('user_id', acesso.user.id).eq('dia', dia).maybeSingle(),
+  ]);
+
+  let listaAvisos = (avisosRes.data || []) as Array<{ id: string; titulo: string; mensagem: string; destino: string; destino_user_id?: string | null; created_at: string }>;
+  if (avisosRes.error) {
+    const fallback = await userDb.from('avisos_globais').select('id, titulo, mensagem, destino, created_at').order('created_at', { ascending: false }).limit(20);
+    listaAvisos = (fallback.data || []) as typeof listaAvisos;
+  }
+
+  const emailVerificado = Boolean(acesso.user.email_confirmed_at);
+  const avisoEncontrado = listaAvisos.find((a) => avisoVisivelParaUsuario(a, { id: acesso.user.id, email: acesso.email, emailVerificado })) || null;
+  const avisoParaUsuario = avisoEncontrado
+    ? { id: avisoEncontrado.id, titulo: avisoEncontrado.titulo, mensagem: avisoEncontrado.mensagem, destino: avisoEncontrado.destino, created_at: avisoEncontrado.created_at }
+    : null;
+
+  const iaPausada = typeof cfg?.ia_pausada === 'boolean' ? cfg.ia_pausada : true;
+
+  if (acesso.conviteId) {
     const aparelho = typeof req.query?.aparelho === 'string' ? req.query.aparelho.slice(0, 120) : '';
     const versao = typeof req.query?.versao === 'string' ? req.query.versao.slice(0, 40) : '';
     await db.from('convites').update({
       ultimo_acesso: new Date().toISOString(),
       ...(aparelho ? { ultimo_aparelho: aparelho } : {}),
       ...(versao ? { versao_app: versao } : {}),
-    }).eq('id', convite.id);
+    }).eq('id', acesso.conviteId);
   }
 
+  const planoEfetivo = await resolverPlanoEfetivoConta(db, {
+    userId: acesso.user.id,
+    planoLegado: acesso.planoRaw,
+    flagsLegado: acesso.flags,
+    limiteIaLegado: acesso.limiteIaDia,
+    limiteVozLegado: acesso.limiteVozDia,
+    limiteIaGlobal: typeof cfg?.limite_ia_dia === 'number' ? cfg.limite_ia_dia : 40,
+    limiteVozGlobal: typeof cfg?.limite_voz_dia === 'number' ? cfg.limite_voz_dia : 5,
+    ehProprietarioApp: acesso.dono,
+  });
+
+  const agora = Date.now();
+  const feedbackAtivo = Boolean(cfg?.feedback_ativo ?? true);
+  const grantAssinado = emitirGrantOfflineAssinado({
+    uid: acesso.user.id,
+    email: acesso.email,
+    plano: acesso.planoRaw,
+    feedbackAtivo,
+    flags: acesso.flags,
+    agoraMs: agora,
+  });
   return res.status(200).json({
-    aprovado: convite?.status === 'aprovado',
-    dono: false,
-    status: convite?.status || 'sem_convite',
-    plano: convite?.plano || 'teste',
-    flags: convite?.flags || {},
-    feedback_ativo: Boolean(cfg?.feedback_ativo ?? true),
+    aprovado: true,
+    uid: acesso.user.id,
+    email: acesso.email,
+    dono: acesso.dono,
+    status: 'aprovado',
+    plano: acesso.planoRaw,
+    plano_estrutura: acesso.plano,
+    plano_efetivo: planoEfetivo,
+    flags: acesso.flags,
+    verificado_em: agora,
+    valido_ate: agora + JANELA_OFFLINE_MS,
+    offline_grant_token: grantAssinado?.token ?? null,
+    feedback_ativo: feedbackAtivo,
     aviso: avisoParaUsuario,
     limites: {
-      ia_pausada: Boolean(cfg?.ia_pausada),
-      voz_usos: usoHoje?.voz_usos || 0,
-      limite_voz_dia: typeof convite?.limite_voz_dia === 'number' ? convite.limite_voz_dia : (cfg?.limite_voz_dia ?? 5),
-      ia_usos: usoHoje?.ia_usos || 0,
-      limite_ia_dia: typeof convite?.limite_ia_dia === 'number' ? convite.limite_ia_dia : (cfg?.limite_ia_dia ?? 40),
+      ia_pausada: iaPausada,
+      voz_usos: planoEfetivo.ferramentas.voz?.consumo ?? (usoHoje?.voz_usos || 0),
+      limite_voz_dia: planoEfetivo.ferramentas.voz?.ilimitado ? 999 : (planoEfetivo.ferramentas.voz?.quantidade ?? acesso.limiteVozDia ?? cfg?.limite_voz_dia ?? 5),
+      ia_usos: planoEfetivo.ferramentas.ia?.consumo ?? (usoHoje?.ia_usos || 0),
+      limite_ia_dia: planoEfetivo.ferramentas.ia?.ilimitado ? 999 : (planoEfetivo.ferramentas.ia?.quantidade ?? acesso.limiteIaDia ?? cfg?.limite_ia_dia ?? 40),
     },
   });
+}
+
+export default async function handler(req: Req, res: Res) {
+  return processarAcesso(req, res);
 }

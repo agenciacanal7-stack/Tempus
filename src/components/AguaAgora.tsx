@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ic } from './Ic';
 import { useCuidados } from '../cuidados';
 import { ehGarrafa, litros, recipiente, ritmoAgua } from '../agua';
 import { toast } from './Toast';
 import { today } from '../dates';
 import { useTx } from '../i18n';
+import { lerItemConta, salvarItemConta } from '../storageConta';
 
 const PASSOS_ML = [100, 200, 300, 400, 500] as const;
 
@@ -17,7 +18,12 @@ function chaveEnchida() {
 export function AguaAgora({ irCuidados }: { irCuidados: () => void }) {
   const { tx } = useTx();
   const { agua, meta, copo, beber, desbeber } = useCuidados();
-  const [enchidaCount, setEnchidaCount] = useState<number>(() => Number(localStorage.getItem(chaveEnchida()) || '0'));
+  const [enchidaCount, setEnchidaCount] = useState<number>(() => Number(lerItemConta(chaveEnchida()) || '0'));
+  useEffect(() => {
+    const onConta = () => setEnchidaCount(Number(lerItemConta(chaveEnchida()) || '0'));
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => window.removeEventListener('tempus-conta-mudou', onConta);
+  }, []);
 
   const r = recipiente(copo);
   const garrafa = ehGarrafa(copo);
@@ -50,7 +56,7 @@ export function AguaAgora({ irCuidados }: { irCuidados: () => void }) {
   };
 
   const encherNovamente = () => {
-    localStorage.setItem(chaveEnchida(), String(completas));
+    salvarItemConta(chaveEnchida(), String(completas));
     setEnchidaCount(completas);
     toast(`Garrafa cheia novamente (${r.nome})!`);
   };
@@ -59,7 +65,7 @@ export function AguaAgora({ irCuidados }: { irCuidados: () => void }) {
     await desbeber();
     const novoCompletas = Math.floor(Math.max(0, agua - 100) / copo);
     if (enchidaCount > novoCompletas) {
-      localStorage.setItem(chaveEnchida(), String(novoCompletas));
+      salvarItemConta(chaveEnchida(), String(novoCompletas));
       setEnchidaCount(novoCompletas);
     }
   };

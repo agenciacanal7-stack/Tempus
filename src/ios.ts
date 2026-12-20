@@ -6,6 +6,9 @@ import { lerPrefs } from './prefs';
 import { ymd } from './dates';
 import type { Item as ItemSalvo } from './itens';
 import { quandoTarefa, textoAviso, nomeAntes, focoRodando, type AlertaTarefa } from './alertas';
+import { lerItemConta, salvarItemConta } from './storageConta';
+import { obterGeracaoSessaoItens, obterUidSessaoItens } from './sessaoItens';
+import { validarUrlExternaSegura } from './segurancaIos';
 
 type Cap = { isNativePlatform?: () => boolean; getPlatform?: () => string; nativePromise: <R = unknown>(plugin: string, method: string, options?: Record<string, unknown>) => Promise<R> };
 const C = () => (window as unknown as { Capacitor?: Cap }).Capacitor;
@@ -117,7 +120,7 @@ export async function agendarIOS(tasks: Task[], settings: Settings, alertas: Ite
   if (n.remedio && n.remedio_lembrete && !ntfyLigado()) {
     const intervalo = Math.max(5, Number(n.remedio_intervalo) || 5);
     let tomados: string[] = [];
-    try { const t = JSON.parse(localStorage.getItem('tempus.remedios.tomados') || 'null'); if (t && t.dia === ymd(new Date())) tomados = t.keys || []; } catch { /* nada */ }
+    try { const t = JSON.parse(lerItemConta('tempus.remedios.tomados') || 'null'); if (t && t.dia === ymd(new Date())) tomados = t.keys || []; } catch { /* nada */ }
     const hoje = new Date();
     const fim = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 23, 59).getTime();
     const reps: Item[] = [];
@@ -164,50 +167,152 @@ export async function agendarIOS(tasks: Task[], settings: Settings, alertas: Ite
   } catch { ultimo = ''; }
 }
 
-// Avisos do servidor (coach, bom dia, água...) no iPhone, pelo app grátis ntfy.
+// Cancela todas as notificações locais agendadas e encerra Live Activity ao sair ou trocar de conta (iOS/Android).
+export async function cancelarNotificacoesIOS(): Promise<void> {
+  ultimo = '';
+  ultArgs = null;
+  ultimaAoVivo = '';
+  if (!isIOSApp()) return;
+  try {
+    const pend = await LN<{ notifications: { id: number }[] }>('getPending');
+    const lista = (pend.notifications || []).map((x) => ({ id: Number(x.id) }));
+    if (lista.length) await LN('cancel', { notifications: lista });
+  } catch { /* ignora */ }
+  try {
+    await C()!.nativePromise('ContagemAoVivo', 'parar');
+  } catch { /* ignora */ }
+}
+
+// Avisos do servidor (coach, bom dia, água...) no iPhone, pelo app grátis ntfy (isolado por uid).
 export function topicoNtfy(): string {
-  let t = localStorage.getItem('tempus.ntfy');
-  if (!t) { t = `dito-${crypto.randomUUID().replace(/-/g, '')}`; localStorage.setItem('tempus.ntfy', t); }
+  let t = lerItemConta('tempus.ntfy');
+  if (!t) {
+    t = `dito-${crypto.randomUUID().replace(/-/g, '')}`;
+    salvarItemConta('tempus.ntfy', t);
+  }
   return t;
 }
-export const ntfyLigado = () => localStorage.getItem('tempus.ntfy.on') === '1';
+export const ntfyLigado = () => lerItemConta('tempus.ntfy.on') === '1';
 export async function ligarNtfy(upsert: (endpoint: string) => Promise<boolean>): Promise<boolean> {
   const ok = await upsert(`ntfy:${topicoNtfy()}`);
-  if (ok) localStorage.setItem('tempus.ntfy.on', '1');
+  if (ok) salvarItemConta('tempus.ntfy.on', '1');
   return ok;
 }
 
 // Contagem regressiva ao vivo na tela bloqueada (Live Activity).
 // O iPhone só deixa começar com o app aberto: então começa assim que o app abre, se a tarefa
 // está nas próximas 8 horas. O relógio fica parado no tempo escolhido e corre sozinho a partir do início.
-let ultimaAoVivo = '';
-export function contagemAoVivoIOS(tasks: Task[], alertas: ItemSalvo<AlertaTarefa>[]) {
-  if (!isIOSApp()) return;
-  const agora = Date.now();
-  const P = <R = unknown,>(m: string, o?: Record<string, unknown>) => C()!.nativePromise<R>('ContagemAoVivo', m, o);
-  // Foco rodando tem prioridade: o timer do foco aparece grande na tela bloqueada.
-  const foco = focoRodando(tasks, agora);
-  if (foco) {
-    if (foco.chave === ultimaAoVivo) return;
-    ultimaAoVivo = foco.chave;
-    P('iniciar', { taskId: 'foco', titulo: foco.titulo, hora: `até ${foco.hora}`, inicio: foco.inicio, fim: foco.fim }).catch(() => { ultimaAoVivo = ''; });
-    return;
+export type PayloadLiveActivity = {
+  uid: string;
+  tipo: 'foco' | 'contagem';
+  taskId: string;
+  titulo: string;
+  hora: string;
+  inicio: number;
+  fim: number;
+  exibirTitulo: boolean;
+  modoPrivado: boolean;
+};
+
+export type ResultadoPayloadLiveActivity =
+  | { acao: 'iniciar'; chave: string; payload: PayloadLiveActivity }
+  | { acao: 'parar'; motivo: 'sem_sessao' | 'sessao_desatualizada' | 'sem_atividade' };
+
+// Montagem pura e validada do payload da Live Activity (privacidade por padrão + isolamento por conta/geração).
+export function montarPayloadLiveActivity(params: {
+  tasks: Task[];
+  alertas: ItemSalvo<AlertaTarefa>[];
+  uid?: string | null;
+  geracao?: number;
+  exibirTitulo?: boolean;
+  agora?: number;
+  uidAtivoAtual?: string | null;
+  geracaoAtual?: number;
+}): ResultadoPayloadLiveActivity {
+  const uidAtivo = params.uidAtivoAtual !== undefined ? params.uidAtivoAtual : obterUidSessaoItens();
+  const geracaoAtual = params.geracaoAtual !== undefined ? params.geracaoAtual : obterGeracaoSessaoItens();
+  const uid = (params.uid ?? uidAtivo ?? '').trim();
+  if (!uid || !uidAtivo) return { acao: 'parar', motivo: 'sem_sessao' };
+  if (uid !== uidAtivo) return { acao: 'parar', motivo: 'sessao_desatualizada' };
+  if (params.geracao !== undefined && params.geracao !== geracaoAtual) {
+    return { acao: 'parar', motivo: 'sessao_desatualizada' };
   }
+
+  const exibirTitulo = params.exibirTitulo === true;
+  const modoPrivado = !exibirTitulo;
+  const agora = params.agora ?? Date.now();
+
+  // Foco rodando tem prioridade: o timer do foco aparece grande na tela bloqueada.
+  const foco = focoRodando(params.tasks, agora);
+  if (foco) {
+    const titulo = modoPrivado ? 'Foco em andamento' : foco.titulo;
+    const taskId = modoPrivado ? 'privado-foco' : 'foco';
+    const hora = `até ${foco.hora}`;
+    const chave = `${uid}|${geracaoAtual}|foco|${modoPrivado ? 'priv' : 'pub'}|${foco.inicio}|${foco.fim}|${titulo}`;
+    return {
+      acao: 'iniciar',
+      chave,
+      payload: { uid, tipo: 'foco', taskId, titulo, hora, inicio: foco.inicio, fim: foco.fim, exibirTitulo, modoPrivado },
+    };
+  }
+
   let melhor: { t: Task; fim: number; inicio: number } | null = null;
-  for (const a of alertas) {
+  for (const a of params.alertas) {
     if (!a.dados.contagem) continue;
-    const t = tasks.find((x) => x.id === a.dados.task_id);
+    const t = params.tasks.find((x) => x.id === a.dados.task_id);
     const q = t && !t.done_at && !t.status ? quandoTarefa(t) : null;
     if (!t || !q) continue;
     const fim = q.getTime();
     if (fim < agora - 5 * 60000 || fim > agora + 8 * 3600000) continue;
     if (!melhor || fim < melhor.fim) melhor = { t, fim, inicio: fim - a.dados.contagem * 60000 };
   }
-  const chave = melhor ? `${melhor.t.id}|${melhor.fim}|${melhor.inicio}|${melhor.t.title}` : '';
-  if (chave === ultimaAoVivo) return;
-  ultimaAoVivo = chave;
-  if (!melhor) { P('parar').catch(() => {}); return; }
-  P('iniciar', { taskId: melhor.t.id, titulo: melhor.t.title, hora: (melhor.t.due_time || '09:00').slice(0, 5), inicio: melhor.inicio, fim: melhor.fim }).catch(() => { ultimaAoVivo = ''; });
+  if (!melhor) return { acao: 'parar', motivo: 'sem_atividade' };
+
+  const titulo = modoPrivado ? 'Contagem em andamento' : melhor.t.title;
+  const taskId = modoPrivado ? 'privado-contagem' : melhor.t.id;
+  const hora = (melhor.t.due_time || '09:00').slice(0, 5);
+  const chave = `${uid}|${geracaoAtual}|contagem|${modoPrivado ? 'priv' : 'pub'}|${taskId}|${melhor.fim}|${melhor.inicio}|${titulo}`;
+  return {
+    acao: 'iniciar',
+    chave,
+    payload: { uid, tipo: 'contagem', taskId, titulo, hora, inicio: melhor.inicio, fim: melhor.fim, exibirTitulo, modoPrivado },
+  };
+}
+
+let ultimaAoVivo = '';
+
+export async function pararLiveActivityIOS(): Promise<void> {
+  ultimaAoVivo = '';
+  if (!isIOSApp()) return;
+  try {
+    await C()!.nativePromise('ContagemAoVivo', 'parar');
+  } catch { /* ignora */ }
+}
+
+export function contagemAoVivoIOS(
+  tasks: Task[],
+  alertas: ItemSalvo<AlertaTarefa>[],
+  opts?: { uid?: string | null; geracao?: number; exibirTitulo?: boolean },
+) {
+  if (!isIOSApp()) return;
+  const P = <R = unknown,>(m: string, o?: Record<string, unknown>) => C()!.nativePromise<R>('ContagemAoVivo', m, o);
+  const res = montarPayloadLiveActivity({
+    tasks,
+    alertas,
+    uid: opts?.uid,
+    geracao: opts?.geracao,
+    exibirTitulo: opts?.exibirTitulo,
+  });
+  if (res.acao === 'parar') {
+    if (ultimaAoVivo !== '' || res.motivo !== 'sem_atividade') {
+      ultimaAoVivo = '';
+      P('parar').catch(() => {});
+    }
+    return;
+  }
+  if (res.chave === ultimaAoVivo) return;
+  ultimaAoVivo = res.chave;
+  P('iniciar', res.payload).catch(() => { ultimaAoVivo = ''; });
 }
 
 // ===== Verificador de atualizações do app de iPhone (GitHub Releases + AltStore) =====
@@ -264,27 +369,33 @@ export async function checarAtualizacaoIOS(notificar = false): Promise<InfoAtual
 }
 
 export async function abrirUrlExternaIOS(url: string): Promise<boolean> {
+  const segura = validarUrlExternaSegura(url);
+  if (!segura) return false;
   if (isIOSApp()) {
     try {
-      const r = await C()!.nativePromise<{ ok?: boolean }>('ContagemAoVivo', 'abrirExterno', { url });
+      const r = await C()!.nativePromise<{ ok?: boolean }>('ContagemAoVivo', 'abrirExterno', { url: segura });
       if (r?.ok) return true;
-    } catch { /* fallback abaixo */ }
+      return false;
+    } catch {
+      return false;
+    }
   }
-  window.open(url, '_blank');
+  window.open(segura, '_blank', 'noopener,noreferrer');
   return true;
 }
 
 export async function instalarPeloAltStore(ipaUrl: string): Promise<'altstore' | 'download'> {
-  const altUrl = `altstore://install?url=${encodeURIComponent(ipaUrl)}`;
-  if (isIOSApp()) {
+  const ipaSegura = validarUrlExternaSegura(ipaUrl);
+  if (!ipaSegura) return 'download';
+  const altUrl = validarUrlExternaSegura(`altstore://install?url=${encodeURIComponent(ipaSegura)}`);
+  if (isIOSApp() && altUrl) {
     try {
       const r = await C()!.nativePromise<{ ok?: boolean }>('ContagemAoVivo', 'abrirExterno', { url: altUrl });
       if (r?.ok) return 'altstore';
     } catch {
-      window.location.href = altUrl;
-      return 'altstore';
+      return 'download';
     }
   }
-  await abrirUrlExternaIOS(ipaUrl);
+  await abrirUrlExternaIOS(ipaSegura);
   return 'download';
 }

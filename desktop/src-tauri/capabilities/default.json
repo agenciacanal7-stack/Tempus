@@ -1,10 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões do Dito (site oficial dentro do app)",
+  "description": "Permissões restritas da janela principal do Dito (somente origem oficial)",
   "windows": [
-    "main",
-    "contagem"
+    "main"
   ],
   "remote": {
     "urls": [
@@ -16,6 +15,7 @@
     "core:default",
     "core:event:default",
     "core:window:allow-request-user-attention",
+    "core:window:allow-start-dragging",
     "notification:default",
     "allow-alertar",
     "allow-alertar-extras",
@@ -25,12 +25,22 @@
     "allow-set-badge",
     "allow-set-device",
     "allow-get-device",
+    "allow-clear-device",
     "allow-save-session",
     "allow-load-session",
+    "allow-clear-session",
+    "allow-set-auth-config",
+    "allow-session-storage-status",
+    "allow-refresh-session-coordinated",
+    "allow-content-crypto-status",
+    "allow-content-crypto-check-key",
+    "allow-content-crypto-encrypt",
+    "allow-content-crypto-decrypt",
+    "allow-content-crypto-rotate-key",
+    "allow-content-crypto-revoke-key",
     "allow-janela-contagem",
     "allow-info-atualizacao",
     "allow-checar-atualizacao",
-    "allow-instalar-atualizacao",
-    "core:window:allow-start-dragging"
+    "allow-instalar-atualizacao"
   ]
 }

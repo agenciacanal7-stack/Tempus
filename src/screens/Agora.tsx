@@ -10,7 +10,8 @@ import { abrirAnsiedade } from '../components/Ansiedade';
 import type { Task } from '../store';
 import { useEffect, useState } from 'react';
 import { UmaPorVez } from '../components/UmaPorVez';
-import { SaidaDeCasa } from './Rotinas';
+import { SaidaDeCasa } from '../components/RotinaChecklist';
+import { CapturaRapida } from '../components/CapturaRapida';
 import { ContinuarDepois, useProgresso } from '../components/ContinuarDepois';
 import { EstenderTempo } from '../components/EstenderTempo';
 import { abrirCheckIn } from '../components/CheckIn';
@@ -194,6 +195,8 @@ export function Agora({ go }: { go: (s: string, taskId?: string) => void }) {
           {SOCORRO.map(([i, n, f]) => <button key={n} role="menuitem" className="socorro-item" onClick={() => { setSocorro(false); f(); }}><Ic e={i} size={22} />{n}</button>)}
         </div>
       )}
+
+      <CapturaRapida compacta placeholder="Lembrou de algo agora? Digite e aperte Enter para hoje…" ariaLabel="Adicionar tarefa rápida no Agora" />
 
       {proximas.length > 0 && (
         <section className="agora-proximas-bloco" aria-label={tx.proximaAgenda}>

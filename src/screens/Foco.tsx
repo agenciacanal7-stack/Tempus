@@ -11,6 +11,7 @@ import { notify } from '../notify';
 import { useItens } from '../itens';
 import { listaVisual } from '../listas';
 import { addDays, ymd } from '../dates';
+import { lerItemConta, obterUidStorageConta, salvarItemConta } from '../storageConta';
 
 // Tempos prontos do foco (em minutos) e o texto do tempo escolhido.
 const PADROES = [25, 60, 120];
@@ -20,16 +21,18 @@ export type SessaoFoco = { inicio: string; min: number; task_id: string | null; 
 
 type Timer = { taskId: string | null; length: number; endAt: number | null; leftMs: number; sessionStart: number | null; lastActive: number | null };
 const KEY = 'tempus.foco';
-const load = (): Timer => { try { return JSON.parse(localStorage.getItem(KEY) || '') as Timer; } catch { return { taskId: null, length: 60, endAt: null, leftMs: 60 * 60000, sessionStart: null, lastActive: null }; } };
+const TIMER_PADRAO = (): Timer => ({ taskId: null, length: 60, endAt: null, leftMs: 60 * 60000, sessionStart: null, lastActive: null });
+const load = (uid?: string | null): Timer => { try { const raw = lerItemConta(KEY, uid); return raw ? (JSON.parse(raw) as Timer) : TIMER_PADRAO(); } catch { return TIMER_PADRAO(); } };
 // Padrão de 1 hora: quem ainda está no antigo padrão de 25 min parado passa para 60 uma vez.
-const carregar = (): Timer => { const t = load(); if (!localStorage.getItem('tempus.foco.padrao60')) { localStorage.setItem('tempus.foco.padrao60', '1'); if (!t.endAt && t.length === 25 && t.leftMs === 25 * 60000) return { ...t, length: 60, leftMs: 60 * 60000 }; } return t; };
+const carregar = (uid?: string | null): Timer => { const t = load(uid); if (obterUidStorageConta() && !lerItemConta('tempus.foco.padrao60', uid)) { salvarItemConta('tempus.foco.padrao60', '1', uid); if (!t.endAt && t.length === 25 && t.leftMs === 25 * 60000) return { ...t, length: 60, leftMs: 60 * 60000 }; } return t; };
 const PAUSAS_PADRAO = ['Beber água', 'Alongar', 'Uma música', 'Respirar 1 min', 'Olhar pela janela', 'Um lanchinho'];
+const lerPausas = (uid?: string | null): string[] => { try { return JSON.parse(lerItemConta('tempus.pausas', uid) || 'null') || PAUSAS_PADRAO; } catch { return PAUSAS_PADRAO; } };
 
 export function Foco({ taskParam }: { taskParam?: string }) {
   const { tasks, settings, addXp } = useTempus();
-  const [t, setT] = useState<Timer>(carregar);
+  const [t, setT] = useState<Timer>(() => carregar());
   const [, tick] = useState(0);
-  const [pausas, setPausas] = useState<string[]>(() => JSON.parse(localStorage.getItem('tempus.pausas') || 'null') || PAUSAS_PADRAO);
+  const [pausas, setPausas] = useState<string[]>(() => lerPausas());
   const [nova, setNova] = useState('');
   const [outro, setOutro] = useState(false);
   const [escolha, setEscolha] = useState(45);
@@ -38,7 +41,19 @@ export function Foco({ taskParam }: { taskParam?: string }) {
   const registrar = (min: number) => { if (min >= 1) sessoes.criar({ inicio: new Date(Date.now() - min * 60000).toISOString(), min, task_id: t.taskId, lista: tasks.find((x) => x.id === t.taskId)?.list || 'Geral' }).catch(() => {}); };
   const aguaAvisada = useRef(0);
 
-  const save = (n: Timer) => { setT(n); localStorage.setItem(KEY, JSON.stringify(n)); };
+  const save = (n: Timer) => { setT(n); salvarItemConta(KEY, JSON.stringify(n)); };
+
+  useEffect(() => {
+    const onConta = () => {
+      alerted.current = false;
+      aguaAvisada.current = 0;
+      setT(carregar());
+      setPausas(lerPausas());
+      setNova('');
+    };
+    window.addEventListener('tempus-conta-mudou', onConta);
+    return () => window.removeEventListener('tempus-conta-mudou', onConta);
+  }, []);
 
   useEffect(() => {
     if (!taskParam) return;
@@ -170,7 +185,7 @@ export function Foco({ taskParam }: { taskParam?: string }) {
             <div className="row" style={{ gap: 8 }}>
               {pausas.map((p) => <button key={p} className="btn" style={{ borderRadius: 999 }} onClick={() => pausaBoa(p)}>{p}</button>)}
             </div>
-            <form className="row" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); if (!nova.trim()) return; const n = [...pausas, nova.trim()]; setPausas(n); localStorage.setItem('tempus.pausas', JSON.stringify(n)); setNova(''); }}>
+            <form className="row" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); if (!nova.trim() || !obterUidStorageConta()) return; const n = [...pausas, nova.trim()]; setPausas(n); salvarItemConta('tempus.pausas', JSON.stringify(n)); setNova(''); }}>
               <input className="input grow" style={{ minHeight: 40 }} placeholder="Criar uma pausa sua" value={nova} onChange={(e) => setNova(e.target.value)} />
             </form>
           </section>
