@@ -4,6 +4,7 @@ import { useTempus } from '../store';
 import { usePrefs } from '../prefs';
 import { supabase } from '../supabase';
 import { Help } from './Help';
+import { Ic } from './Ic';
 import { toast } from './Toast';
 import { contarPendenciasConta, estaOffline } from '../offline';
 import {
@@ -31,6 +32,7 @@ export function AjustesPrivacidade({ irParaPerfil }: { irParaPerfil: () => void 
   const [pendenciasLocais, setPendenciasLocais] = useState(0);
 
   const [abrirExclusao, setAbrirExclusao] = useState(false);
+  const [verTransparencia, setVerTransparencia] = useState(false);
   const [cienciaExclusao, setCienciaExclusao] = useState(false);
   const [fraseExclusao, setFraseExclusao] = useState('');
   const [motivoExclusao, setMotivoExclusao] = useState('');
@@ -322,15 +324,52 @@ export function AjustesPrivacidade({ irParaPerfil }: { irParaPerfil: () => void 
         )}
       </section>
 
-      <section className="card col">
-        <h2 className="h2">Transparência e privacidade (LGPD)</h2>
-        <div className="small muted" style={{ lineHeight: 1.55 }}>
-          <b>Finalidade:</b> seus dados servem apenas para organizar tarefas, rotina, foco, cuidados e lembretes no Dito.<br />
-          <b>Isolamento e proteção:</b> acesso estritamente isolado por conta; no Mac e no iPhone, sessões e dados locais sensíveis são protegidos pelo Keychain.<br />
-          <b>Administração:</b> o Dito Control Center acompanha apenas metadados operacionais das solicitações — o administrador não acessa o conteúdo pessoal exportado.<br />
-          <b>Revisão jurídica:</b> documentação técnica preparada para revisão jurídica formal antes da publicação pública.
+      <button
+        type="button"
+        className="card priv-discreto-btn"
+        onClick={() => setVerTransparencia(true)}
+      >
+        <span className="priv-discreto-icone">
+          <Ic e="🛡️" cor="var(--primary)" size={18} />
+        </span>
+        <span className="col grow" style={{ gap: 2, textAlign: 'left', minWidth: 0 }}>
+          <b className="small">Transparência e privacidade</b>
+          <span className="small muted">Como protegemos seus dados no Dito</span>
+        </span>
+        <span className="muted" aria-hidden="true" style={{ fontSize: 18 }}>›</span>
+      </button>
+
+      {verTransparencia && (
+        <div className="priv-modal-fundo" role="dialog" aria-modal="true" aria-label="Transparência e privacidade" onClick={() => setVerTransparencia(false)}>
+          <div className="card col priv-modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <Ic e="🛡️" cor="var(--primary)" size={20} />
+                <h2 className="h2" style={{ margin: 0 }}>Transparência e privacidade</h2>
+              </div>
+              <button type="button" className="btn ghost" onClick={() => setVerTransparencia(false)}>Fechar</button>
+            </div>
+            <div className="col" style={{ gap: 10 }}>
+              <div className="priv-topico">
+                <b className="small">Para que usamos seus dados</b>
+                <p className="small muted" style={{ margin: 0 }}>Apenas para organizar suas tarefas, rotina, foco, cuidados e lembretes dentro do Dito.</p>
+              </div>
+              <div className="priv-topico">
+                <b className="small">Isolamento e segurança</b>
+                <p className="small muted" style={{ margin: 0 }}>Cada conta fica isolada. No Mac e no iPhone, sessões e credenciais sensíveis ficam protegidas no Keychain.</p>
+              </div>
+              <div className="priv-topico">
+                <b className="small">Seus direitos (LGPD)</b>
+                <p className="small muted" style={{ margin: 0 }}>Você pode exportar seus dados, desconectar integrações ou solicitar exclusão da conta a qualquer momento nesta tela.</p>
+              </div>
+            </div>
+            <div className="row" style={{ gap: 14, flexWrap: 'wrap', paddingTop: 4 }}>
+              <a className="small" href="/privacidade.html" target="_blank" rel="noreferrer">Política de Privacidade</a>
+              <a className="small" href="/termos.html" target="_blank" rel="noreferrer">Termos de Uso</a>
+            </div>
+          </div>
         </div>
-      </section>
+      )}
     </div>
   );
 }

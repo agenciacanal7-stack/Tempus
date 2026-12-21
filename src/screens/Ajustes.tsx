@@ -44,6 +44,7 @@ import { limparStorageContaRecuperavel } from '../politicaArmazenamento';
 
 const ABAS = [
   ['perfil', 'Meu perfil', 'Seus dados pessoais no Dito.'],
+  ['plano', 'Meu plano', 'Seu plano atual e o uso dos recursos no Dito.'],
   ['visual', 'Visual', 'Deixe o Dito leve para os seus olhos.'],
   ['rotina', 'Minha rotina', 'Água, remédios e horários de comer.'],
   ['avisos', 'Avisos', 'Você escolhe o que lembra sem te assustar.'],
@@ -93,6 +94,7 @@ export function Ajustes() {
   const [aba, setAbaState] = useState<string>(() => {
     if (window.location.hash === '#ajustes/agenda') return 'ia';
     if (window.location.hash === '#ajustes/privacidade') return 'privacidade';
+    if (window.location.hash === '#ajustes/plano') return 'plano';
     return abaInicial();
   });
   const [sub, setSub] = useState<string | null>(() => (window.location.hash === '#ajustes/agenda' ? 'agenda' : null));
@@ -103,6 +105,9 @@ export function Ajustes() {
         setSub('agenda');
       } else if (window.location.hash === '#ajustes/privacidade') {
         setAbaState('privacidade');
+        setSub(null);
+      } else if (window.location.hash === '#ajustes/plano') {
+        setAbaState('plano');
         setSub(null);
       }
     };
@@ -291,7 +296,6 @@ export function Ajustes() {
               )}
             </div>
           </section>
-          <MeuPlanoCard accessToken={session?.access_token} />
           <IdiomaCard />
 
           <section className="card col" style={{ gap: 12 }}>
@@ -899,6 +903,7 @@ export function Ajustes() {
       )}
 
       {aba === 'privacidade' && <AjustesPrivacidade irParaPerfil={() => setAba('perfil')} />}
+      {aba === 'plano' && <MeuPlanoCard accessToken={session?.access_token} />}
 
       <PainelAtualizacaoApp />
 
@@ -942,15 +947,23 @@ type PlanoUsuarioUI = {
   }>;
 };
 
-const NOMES_FERRAMENTA_USER: Record<string, { nome: string; contagemAtiva: boolean }> = {
-  ia: { nome: 'IA Coach e Assistente', contagemAtiva: true },
-  voz: { nome: 'Voz da IA e Áudio', contagemAtiva: true },
-  ditado: { nome: 'Ditado por Voz', contagemAtiva: true },
-  sonhos: { nome: 'Mural de Sonhos', contagemAtiva: false },
-  cuidados: { nome: 'Cuidados e Remédios', contagemAtiva: false },
-  foco: { nome: 'Foco e Música', contagemAtiva: false },
-  arcade: { nome: 'Arcade e XP', contagemAtiva: false },
-  integracoes: { nome: 'Agenda e IAs Externas', contagemAtiva: false },
+const NOMES_FERRAMENTA_USER: Record<string, { nome: string; desc: string; icone: string; cor: string }> = {
+  ia: { nome: 'IA Coach e Assistente', desc: 'Planejamento, foco e destravar', icone: '✨', cor: '#6E8FB0' },
+  voz: { nome: 'Voz natural e áudio', desc: 'Resumos falados no seu ritmo', icone: '🎵', cor: '#8C7AA8' },
+  ditado: { nome: 'Ditado por voz', desc: 'Falar e virar tarefas', icone: '🎙️', cor: '#5E8C73' },
+  sonhos: { nome: 'Mural de sonhos', desc: 'Metas e jornada de longo prazo', icone: '🌟', cor: '#C99A3A' },
+  cuidados: { nome: 'Cuidados e remédios', desc: 'Água, pausas e lembretes', icone: '💧', cor: '#5E8C73' },
+  foco: { nome: 'Foco e música', desc: 'Timer, pausas e trilhas', icone: '🎯', cor: '#6E8FB0' },
+  arcade: { nome: 'Arcade e conquistas', desc: 'XP, níveis e temas', icone: '🏆', cor: '#C99A3A' },
+  integracoes: { nome: 'Agenda e conexões', desc: 'Google Agenda e integrações', icone: '📅', cor: '#8A93A6' },
+};
+
+const NOME_PLATAFORMA: Record<string, string> = {
+  web: 'Web',
+  pwa: 'PWA',
+  desktop: 'Mac',
+  ios: 'iPhone',
+  android: 'Android',
 };
 
 function MeuPlanoCard({ accessToken }: { accessToken?: string }) {
@@ -971,53 +984,90 @@ function MeuPlanoCard({ accessToken }: { accessToken?: string }) {
     return () => { ativo = false; };
   }, [accessToken]);
 
+  const periodoRotulo = (p: string) => (p === 'diario' ? 'hoje' : p === 'mensal' ? 'no mês' : p === 'vitalicio' ? 'no total' : p);
+
   return (
-    <section className="card col">
-      <h2 className="h2">Meu plano e limites</h2>
-      {estado === 'carregando' && <span className="small muted">Consultando seu plano atual...</span>}
-      {estado === 'erro' && <span className="small muted">Não foi possível carregar seu plano agora. Tente novamente conectado à internet.</span>}
-      {estado === 'ok' && plano && (
-        <div className="col" style={{ gap: 10 }}>
-          <div className="ajuste-item">
-            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-              <b>{plano.plano.nome}</b>
-              <span className="small muted">
-                {plano.cortesia.ativa
-                  ? (plano.cortesia.permanente ? 'Cortesia permanente' : 'Cortesia temporária')
-                  : plano.modalidadeCobranca}
-                {' · '}
-                {plano.vigencia.permanente
-                  ? 'Sem vencimento'
-                  : plano.vigencia.fim
-                    ? `Até ${new Date(plano.vigencia.fim).toLocaleDateString('pt-BR')}`
-                    : 'Vigência ativa'}
-              </span>
+    <div className="col" style={{ gap: 14 }}>
+      <section className="card col plano-cabecalho">
+        {estado === 'carregando' && <span className="small muted">Consultando seu plano atual…</span>}
+        {estado === 'erro' && <span className="small muted">Não foi possível carregar seu plano agora. Tente novamente conectado à internet.</span>}
+        {estado === 'ok' && plano && (
+          <>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+              <div className="col" style={{ gap: 4 }}>
+                <span className="plano-selo">
+                  <Ic e="✨" cor="var(--primary)" size={14} />
+                  {plano.cortesia.ativa
+                    ? (plano.cortesia.permanente ? 'Cortesia permanente' : 'Cortesia ativa')
+                    : plano.modalidadeCobranca}
+                </span>
+                <h2 className="h2" style={{ margin: 0 }}>{plano.plano.nome}</h2>
+                <span className="small muted">
+                  {plano.vigencia.permanente
+                    ? 'Acesso contínuo, sem vencimento'
+                    : plano.vigencia.fim
+                      ? `Ativo até ${new Date(plano.vigencia.fim).toLocaleDateString('pt-BR')}`
+                      : 'Vigência ativa'}
+                </span>
+              </div>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {plano.plano.plataformas.map((p) => (
+                  <span key={p} className="plano-plat-chip">{NOME_PLATAFORMA[p.toLowerCase()] || p}</span>
+                ))}
+              </div>
             </div>
-            <span className="small muted">Plataformas: {plano.plano.plataformas.map((p) => p.toUpperCase()).join(', ')}</span>
+          </>
+        )}
+      </section>
+
+      {estado === 'ok' && plano && (
+        <section className="card col" style={{ gap: 14 }}>
+          <div className="col" style={{ gap: 2 }}>
+            <h3 className="h2" style={{ margin: 0 }}>Recursos incluídos</h3>
+            <span className="small muted">Acompanhe de forma simples o que está liberado na sua conta.</span>
           </div>
-          <div className="col" style={{ gap: 6 }}>
+          <div className="plano-grid">
             {Object.entries(plano.ferramentas)
               .filter(([, f]) => f.visivel)
               .map(([k, f]) => {
-                const info = NOMES_FERRAMENTA_USER[k] || { nome: k, contagemAtiva: false };
-                const resumoLimite = !f.habilitada
-                  ? 'Indisponível no momento'
+                const info = NOMES_FERRAMENTA_USER[k] || { nome: k, desc: '', icone: '✨', cor: 'var(--primary)' };
+                const qtd = typeof f.quantidade === 'number' && f.quantidade > 0 ? f.quantidade : null;
+                const pct = !f.habilitada ? 0 : f.ilimitado ? 100 : qtd ? Math.min(100, Math.round((f.consumo / qtd) * 100)) : 100;
+                const statusTexto = !f.habilitada
+                  ? 'Indisponível'
                   : f.ilimitado
-                    ? `Uso: ${f.consumo} · Ilimitado (${f.periodoRenovacao})`
-                    : `Uso: ${f.consumo} · Limite: ${f.quantidade ?? 'Sem cota fixa'} ${f.unidade} · Saldo: ${f.saldoDisponivel ?? '—'} (${f.periodoRenovacao})`;
+                    ? (f.consumo > 0 ? `${f.consumo} ${periodoRotulo(f.periodoRenovacao)} · Ilimitado` : 'Ilimitado')
+                    : qtd
+                      ? `${f.consumo} de ${qtd} ${periodoRotulo(f.periodoRenovacao)}`
+                      : 'Liberado';
                 return (
-                  <div key={k} className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
-                    <span className="small"><b>{info.nome}</b></span>
-                    <span className="small muted">
-                      {resumoLimite}{!info.contagemAtiva && f.habilitada ? ' · contagem em integração' : ''}
-                    </span>
+                  <div key={k} className={`plano-item ${!f.habilitada ? 'off' : ''}`}>
+                    <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                      <span className="plano-icone" style={{ background: `color-mix(in srgb, ${info.cor} 16%, transparent)` }}>
+                        <Ic e={info.icone} cor={info.cor} size={18} />
+                      </span>
+                      <div className="col grow" style={{ gap: 1, minWidth: 0 }}>
+                        <b className="small">{info.nome}</b>
+                        {info.desc && <span className="small muted" style={{ fontSize: 12 }}>{info.desc}</span>}
+                      </div>
+                    </div>
+                    <div className="plano-barra-trilha" aria-hidden="true">
+                      <div
+                        className={`plano-barra-fill ${f.ilimitado ? 'ilimitado' : ''}`}
+                        style={{ width: `${pct}%`, background: info.cor }}
+                      />
+                    </div>
+                    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span className="small muted" style={{ fontSize: 12 }}>{statusTexto}</span>
+                      {f.habilitada && <span className="plano-ativo-dot" style={{ background: info.cor }} />}
+                    </div>
                   </div>
                 );
               })}
           </div>
-        </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }
 

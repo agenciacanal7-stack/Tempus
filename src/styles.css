@@ -1338,4 +1338,27 @@ html.modo-mini, html.modo-mini body { background: transparent; overflow: hidden;
   .aviso-seguranca-discreto { padding: 14px 16px; }
 }
 
+/* Guia Meu plano (minimalista com ícones e barras suaves) */
+.plano-cabecalho { gap: 12px; background: linear-gradient(155deg, color-mix(in srgb, var(--primary) 8%, var(--card)), var(--card)); }
+.plano-selo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); padding: 4px 10px; border-radius: 999px; width: fit-content; }
+.plano-plat-chip { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--soft); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; }
+.plano-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .plano-grid { grid-template-columns: 1fr; } }
+.plano-item { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--soft); border: 1px solid var(--line); min-width: 0; }
+.plano-item.off { opacity: 0.55; }
+.plano-icone { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.plano-barra-trilha { width: 100%; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--line) 85%, transparent); overflow: hidden; }
+.plano-barra-fill { height: 100%; border-radius: 999px; transition: width .25s ease; }
+.plano-barra-fill.ilimitado { opacity: 0.55; }
+.plano-ativo-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+
+/* Transparência e privacidade discreta (modal sob demanda) */
+.priv-discreto-btn { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; border: 1px solid var(--line); transition: border-color .15s ease, background .15s ease; text-align: left; }
+.priv-discreto-btn:hover { border-color: var(--primary); background: var(--soft); }
+.priv-discreto-icone { width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--primary) 12%, transparent); flex: none; }
+.priv-modal-fundo { position: fixed; inset: 0; z-index: 90; background: rgba(15, 20, 18, 0.42); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.priv-modal-box { width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; gap: 14px; }
+.priv-topico { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+
+
 
