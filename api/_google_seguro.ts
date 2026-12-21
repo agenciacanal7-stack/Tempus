@@ -17,7 +17,8 @@ export const ESCOPOS_MINIMOS_GOOGLE_AGENDA_LISTA = [
 export const ESCOPOS_MINIMOS_GOOGLE_AGENDA = ESCOPOS_MINIMOS_GOOGLE_AGENDA_LISTA.join(' ');
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutos
-const PREFIXO_CIFRADO = 'enc:v1:';
+const PREFIXO_CIFRADO_V1 = 'enc:v1:';
+const PREFIXO_CIFRADO_V2 = 'enc:v2:';
 
 const HOSTS_ORIGEM_AUTORIZADOS = new Set([
   'tempus-mu-three.vercel.app',
@@ -91,6 +92,19 @@ export function compararSeguro(a: string, b: string): boolean {
   const bb = Buffer.from(String(b), 'utf8');
   if (ba.length !== bb.length) return false;
   return crypto.timingSafeEqual(ba, bb);
+}
+
+/**
+ * Gera identificador de evento compatível com a Google Calendar API (base32hex [a-v0-9], 26 chars).
+ */
+export function gerarEventIdGoogle(): string {
+  const alfabeto = '0123456789abcdefghijklmnopqrstuv';
+  const bytes = crypto.randomBytes(26);
+  let out = '';
+  for (let i = 0; i < 26; i++) {
+    out += alfabeto[bytes[i] & 31];
+  }
+  return out;
 }
 
 /**
@@ -190,6 +204,7 @@ export function agendaGerenciadaConfirmada(
  * Valida titularidade estrutural de um evento antes de editar ou excluir:
  * - Nunca confia em título, descrição ou marcadores textuais públicos.
  * - Exige metadados privados estruturados (extendedProperties.private) vinculados à tarefa e, quando presente, ao hash da conta.
+ * - Em operações de escrita no servidor (AG-03.5), exige-se TAMBÉM o vínculo em public.google_event_links.
  */
 export function eventoPertenceAoDito(
   ev: { description?: string | null; extendedProperties?: { private?: Record<string, string | undefined> } } | null | undefined,
@@ -219,61 +234,111 @@ export function eventoPertenceAoDito(
   return priv.ditoOrigem === 'aniversario' && String(priv.ditoManaged || '').trim() === 'true';
 }
 
-function derivarChaveAes256(keyMaterial?: string): Buffer | null {
+function decodificarChave32Bytes(keyMaterial?: string): Buffer | null {
+  const raw = (keyMaterial ?? process.env.GOOGLE_TOKENS_ENCRYPTION_KEY ?? '').trim();
+  if (!raw) return null;
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    const buf = Buffer.from(raw, 'hex');
+    return buf.length === 32 ? buf : null;
+  }
+  const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+  if (!/^[A-Za-z0-9+/]+=*$/.test(b64)) return null;
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  try {
+    const buf = Buffer.from(padded, 'base64');
+    return buf.length === 32 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+function derivarChaveLegadaV1(keyMaterial?: string): Buffer | null {
   const raw = (keyMaterial ?? process.env.GOOGLE_TOKENS_ENCRYPTION_KEY ?? '').trim();
   if (raw.length < 16) return null;
   return crypto.createHash('sha256').update(raw, 'utf8').digest();
 }
 
+export function chaveCifragemValida(keyMaterial?: string): boolean {
+  return decodificarChave32Bytes(keyMaterial) !== null;
+}
+
 export function criptografiaAtiva(keyMaterial?: string): boolean {
-  return derivarChaveAes256(keyMaterial) !== null;
+  return chaveCifragemValida(keyMaterial);
 }
 
 /**
- * Cifra texto sensível (refresh_token ou code_verifier) com AES-256-GCM usando chave exclusiva do servidor.
- * Se a chave ainda não estiver configurada no ambiente, mantém compatibilidade segura na transição.
+ * Cifra texto sensível (refresh_token ou code_verifier) com AES-256-GCM (formato enc:v2:).
+ * AG-03.5: obrigatória — lança erro se a chave estiver ausente ou inválida. Nunca grava texto simples.
  */
 export function cifrarSegredoServidor(
   plaintext: string,
   keyMaterial?: string
-): { valor: string; cifrado: boolean; versaoChave: number } {
-  const chave = derivarChaveAes256(keyMaterial);
+): { valor: string; cifrado: true; versaoChave: 2 } {
+  const chave = decodificarChave32Bytes(keyMaterial);
   if (!chave) {
-    return { valor: plaintext, cifrado: false, versaoChave: 0 };
+    const err = new Error('GOOGLE_ENCRYPTION_KEY_MISSING');
+    (err as { code?: string }).code = 'GOOGLE_ENCRYPTION_KEY_MISSING';
+    throw err;
   }
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', chave, iv);
   const enc = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return {
-    valor: `${PREFIXO_CIFRADO}${iv.toString('base64url')}:${tag.toString('base64url')}:${enc.toString('base64url')}`,
+    valor: `${PREFIXO_CIFRADO_V2}${iv.toString('base64url')}:${tag.toString('base64url')}:${enc.toString('base64url')}`,
     cifrado: true,
-    versaoChave: 1,
+    versaoChave: 2,
   };
 }
 
 /**
- * Decifra segredo armazenado. Suporta transição suave entre tokens legados (texto puro) e cifrados (enc:v1:).
+ * Decifra segredo armazenado.
+ * - enc:v2: usa chave direta de 32 bytes (base64/hex).
+ * - enc:v1: mantém leitura retrocompatível (SHA-256 da chave).
+ * - Texto simples legado: retorna para permitir recifragem na leitura (se houver chave válida).
  */
 export function decifrarSegredoServidor(stored: string, keyMaterial?: string): string | null {
   if (!stored) return null;
-  if (!stored.startsWith(PREFIXO_CIFRADO)) {
-    return stored;
+  if (stored.startsWith(PREFIXO_CIFRADO_V2)) {
+    const chave = decodificarChave32Bytes(keyMaterial);
+    if (!chave) return null;
+    try {
+      const partes = stored.slice(PREFIXO_CIFRADO_V2.length).split(':');
+      if (partes.length !== 3) return null;
+      const iv = Buffer.from(partes[0], 'base64url');
+      const tag = Buffer.from(partes[1], 'base64url');
+      const data = Buffer.from(partes[2], 'base64url');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', chave, iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+    } catch {
+      return null;
+    }
   }
-  const chave = derivarChaveAes256(keyMaterial);
-  if (!chave) return null;
-  try {
-    const partes = stored.slice(PREFIXO_CIFRADO.length).split(':');
-    if (partes.length !== 3) return null;
-    const iv = Buffer.from(partes[0], 'base64url');
-    const tag = Buffer.from(partes[1], 'base64url');
-    const data = Buffer.from(partes[2], 'base64url');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', chave, iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-  } catch {
-    return null;
+  if (stored.startsWith(PREFIXO_CIFRADO_V1)) {
+    const chave = derivarChaveLegadaV1(keyMaterial);
+    if (!chave) return null;
+    try {
+      const partes = stored.slice(PREFIXO_CIFRADO_V1.length).split(':');
+      if (partes.length !== 3) return null;
+      const iv = Buffer.from(partes[0], 'base64url');
+      const tag = Buffer.from(partes[1], 'base64url');
+      const data = Buffer.from(partes[2], 'base64url');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', chave, iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+    } catch {
+      return null;
+    }
   }
+  return stored;
+}
+
+/**
+ * Indica se o segredo armazenado precisa ser regravado no formato enc:v2:.
+ */
+export function precisaRecifrarSegredo(stored: string): boolean {
+  return Boolean(stored) && !stored.startsWith(PREFIXO_CIFRADO_V2);
 }
 
 /**

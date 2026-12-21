@@ -8,16 +8,19 @@ import {
   ESCOPOS_MINIMOS_GOOGLE_AGENDA,
   OAUTH_STATE_TTL_MS,
   agendaGerenciadaConfirmada,
+  chaveCifragemValida,
   cifrarSegredoServidor,
   decifrarSegredoServidor,
   ehCalendarioProibidoEscrita,
   erroGoogleSeguro,
   eventoPertenceAoDito,
+  gerarEventIdGoogle,
   gerarPkce,
   gerarStateOAuth,
   hashAniversarioDito,
   hashProprietarioDito,
   hashSha256Hex,
+  precisaRecifrarSegredo,
   resolverCallbackUri,
   validarEscoposConcedidos,
   validarOrigemRetorno,
@@ -134,9 +137,14 @@ function partesLocais(iso: string, timeZone: string): { date: string; time: stri
   return { date, time };
 }
 
-async function revogarTokenGoogle(fetchFn: typeof fetch, token?: string | null): Promise<boolean> {
+type RevokeStatus = 'revogado' | 'ja_revogado' | 'falhou' | 'indisponivel';
+
+async function revogarTokenGoogle(
+  fetchFn: typeof fetch,
+  token?: string | null
+): Promise<{ ok: boolean; status: RevokeStatus }> {
   const limpo = String(token || '').trim();
-  if (!limpo) return false;
+  if (!limpo) return { ok: false, status: 'indisponivel' };
   try {
     const r = await fetchFn(GOOGLE_REVOKE_API, {
       method: 'POST',
@@ -144,9 +152,135 @@ async function revogarTokenGoogle(fetchFn: typeof fetch, token?: string | null):
       body: new URLSearchParams({ token: limpo }),
       signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5000) : undefined,
     });
-    return Boolean(r?.ok);
+    if (r?.ok) return { ok: true, status: 'revogado' };
+    if (r?.status === 400) {
+      const body = (await r.json?.().catch(() => ({}))) as { error?: string };
+      if (body?.error === 'invalid_token') return { ok: true, status: 'ja_revogado' };
+    }
+    return { ok: false, status: 'falhou' };
   } catch {
-    return false;
+    return { ok: false, status: 'falhou' };
+  }
+}
+
+type LinkEventoRow = {
+  user_id: string;
+  kind: 'task' | 'birthday';
+  ref_key: string;
+  calendar_id: string;
+  event_id: string;
+  status: 'pending' | 'active';
+  updated_at?: string;
+};
+
+const RESERVA_PENDENTE_STALE_MS = 2 * 60 * 1000;
+
+async function lerVinculoEvento(
+  db: SupabaseClient,
+  userId: string,
+  kind: 'task' | 'birthday',
+  refKey: string
+): Promise<{ ok: true; row: LinkEventoRow | null } | { ok: false; erro: string }> {
+  try {
+    const { data, error } = await db
+      .from('google_event_links')
+      .select('user_id, kind, ref_key, calendar_id, event_id, status, updated_at')
+      .eq('user_id', userId)
+      .eq('kind', kind)
+      .eq('ref_key', refKey)
+      .maybeSingle();
+    if (error) return { ok: false, erro: 'Falha ao consultar o vínculo de titularidade da agenda.' };
+    return { ok: true, row: (data as LinkEventoRow | null) || null };
+  } catch {
+    return { ok: false, erro: 'Falha ao consultar o vínculo de titularidade da agenda.' };
+  }
+}
+
+async function reservarVinculoEvento(
+  db: SupabaseClient,
+  userId: string,
+  kind: 'task' | 'birthday',
+  refKey: string,
+  calendarId: string
+): Promise<
+  | { ok: true; eventId: string; calendarId: string; retomada: boolean }
+  | { ok: false; status: number; code: string; erro: string }
+> {
+  const agoraIso = new Date().toISOString();
+  const novoEventId = gerarEventIdGoogle();
+  try {
+    const { error } = await db.from('google_event_links').insert({
+      user_id: userId,
+      kind,
+      ref_key: refKey,
+      calendar_id: calendarId,
+      event_id: novoEventId,
+      status: 'pending',
+      created_at: agoraIso,
+      updated_at: agoraIso,
+    });
+    if (!error) {
+      return { ok: true, eventId: novoEventId, calendarId, retomada: false };
+    }
+    const errCode = (error as { code?: string }).code;
+    if (errCode !== '23505') {
+      return { ok: false, status: 503, code: 'GOOGLE_LINK_STORAGE_ERROR', erro: 'Não foi possível registrar a operação de sincronização.' };
+    }
+    const existente = await lerVinculoEvento(db, userId, kind, refKey);
+    if (!existente.ok || !existente.row) {
+      return { ok: false, status: 409, code: 'SYNC_IN_PROGRESS', erro: 'Sincronização já em andamento para esta tarefa.' };
+    }
+    if (existente.row.status === 'active') {
+      return { ok: true, eventId: existente.row.event_id, calendarId: existente.row.calendar_id, retomada: true };
+    }
+    const atualizadoEm = existente.row.updated_at ? Date.parse(existente.row.updated_at) : 0;
+    if (atualizadoEm && Date.now() - atualizadoEm < RESERVA_PENDENTE_STALE_MS) {
+      return { ok: false, status: 409, code: 'SYNC_IN_PROGRESS', erro: 'Sincronização já em andamento. Aguarde alguns segundos.' };
+    }
+    await db
+      .from('google_event_links')
+      .update({ updated_at: agoraIso })
+      .eq('user_id', userId)
+      .eq('kind', kind)
+      .eq('ref_key', refKey)
+      .eq('event_id', existente.row.event_id);
+    return { ok: true, eventId: existente.row.event_id, calendarId: existente.row.calendar_id, retomada: true };
+  } catch {
+    return { ok: false, status: 503, code: 'GOOGLE_LINK_STORAGE_ERROR', erro: 'Não foi possível registrar a operação de sincronização.' };
+  }
+}
+
+async function ativarVinculoEvento(
+  db: SupabaseClient,
+  userId: string,
+  kind: 'task' | 'birthday',
+  refKey: string,
+  calendarId: string,
+  eventId: string
+): Promise<void> {
+  await db
+    .from('google_event_links')
+    .update({ status: 'active', calendar_id: calendarId, event_id: eventId, updated_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .eq('kind', kind)
+    .eq('ref_key', refKey);
+}
+
+async function removerVinculoEvento(
+  db: SupabaseClient,
+  userId: string,
+  kind: 'task' | 'birthday',
+  refKey: string
+): Promise<void> {
+  try {
+    await db
+      .from('google_event_links')
+      .delete()
+      .eq('user_id', userId)
+      .eq('kind', kind)
+      .eq('ref_key', refKey);
+  } catch {
+    // falha não impede limpeza local
   }
 }
 
@@ -222,6 +356,16 @@ async function obterAccessTokenServidor(
   | { ok: true; accessToken: string; email: string | null; calendarId: string | null }
   | { ok: false; status: number; erro: string; needsReconnect: boolean; code: string }
 > {
+  if (!chaveCifragemValida(encryptionKey)) {
+    return {
+      ok: false,
+      status: 503,
+      erro: 'Criptografia do Google Agenda não configurada no servidor. A integração está bloqueada por segurança.',
+      needsReconnect: false,
+      code: 'GOOGLE_ENCRYPTION_KEY_MISSING',
+    };
+  }
+
   const { data: tok, error: tokErr } = await db
     .from('google_tokens')
     .select('refresh_token, email, calendar_id')
@@ -247,7 +391,8 @@ async function obterAccessTokenServidor(
     };
   }
 
-  const refreshToken = decifrarSegredoServidor(String(tok.refresh_token), encryptionKey);
+  const storedToken = String(tok.refresh_token);
+  const refreshToken = decifrarSegredoServidor(storedToken, encryptionKey);
   if (!refreshToken) {
     await atualizarMetadadosConexao(db, userId, { needs_reconnect: true });
     return {
@@ -257,6 +402,20 @@ async function obterAccessTokenServidor(
       needsReconnect: true,
       code: 'GOOGLE_REAUTH_REQUIRED',
     };
+  }
+
+  // Migração transparente: recifra tokens legados (texto simples ou enc:v1:) para enc:v2:.
+  if (precisaRecifrarSegredo(storedToken)) {
+    const recifrado = cifrarSegredoServidor(refreshToken, encryptionKey);
+    await db
+      .from('google_tokens')
+      .update({
+        refresh_token: recifrado.valor,
+        token_encrypted: true,
+        token_key_version: recifrado.versaoChave,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId);
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID || (fetchFn !== fetch ? 'mock-client-id' : '');
@@ -301,7 +460,12 @@ async function obterAccessTokenServidor(
     const cifrado = cifrarSegredoServidor(j.refresh_token, encryptionKey);
     await db
       .from('google_tokens')
-      .update({ refresh_token: cifrado.valor, updated_at: new Date().toISOString() })
+      .update({
+        refresh_token: cifrado.valor,
+        token_encrypted: true,
+        token_key_version: cifrado.versaoChave,
+        updated_at: new Date().toISOString(),
+      })
       .eq('user_id', userId);
   }
 
@@ -497,6 +661,9 @@ async function processarCallbackOAuth(
   const originSegura = validarOrigemRetorno(String(stRow.origin_retorno));
   if (!originSegura) {
     return res.status(400).json({ erro: 'Origem de retorno não autorizada.', code: 'OAUTH_ORIGIN_FORBIDDEN' });
+  }
+  if (!chaveCifragemValida(encryptionKey)) {
+    return redirecionar(res, `${originSegura}/?google=config_erro#ajustes`);
   }
 
   // Uso único atômico: marca state como consumido antes da troca de código e verifica que 1 linha foi reservada.
@@ -716,6 +883,12 @@ export async function processarGoogleToken(
   }
 
   if (acao === 'iniciar_oauth') {
+    if (!chaveCifragemValida(deps.encryptionKey)) {
+      return res.status(503).json({
+        erro: 'Criptografia do Google Agenda não configurada no servidor. A conexão está bloqueada por segurança.',
+        code: 'GOOGLE_ENCRYPTION_KEY_MISSING',
+      });
+    }
     const originInformada = typeof body.origin === 'string' ? body.origin : String(req.headers.origin || '');
     const originSegura = validarOrigemRetorno(originInformada);
     if (!originSegura) {
@@ -764,6 +937,7 @@ export async function processarGoogleToken(
 
   if (acao === 'desconectar') {
     let revokedAtGoogle = false;
+    let revokeStatus: RevokeStatus = 'indisponivel';
     try {
       const { data: tokAtual } = await db
         .from('google_tokens')
@@ -771,13 +945,19 @@ export async function processarGoogleToken(
         .eq('user_id', userId)
         .maybeSingle();
       if (tokAtual?.refresh_token) {
-        const refreshPlain = decifrarSegredoServidor(String(tokAtual.refresh_token), deps.encryptionKey);
-        if (refreshPlain) {
-          revokedAtGoogle = await revogarTokenGoogle(fetchFn, refreshPlain);
+        const stored = String(tokAtual.refresh_token);
+        const ehCifrado = stored.startsWith('enc:');
+        if (!ehCifrado || chaveCifragemValida(deps.encryptionKey)) {
+          const refreshPlain = decifrarSegredoServidor(stored, deps.encryptionKey);
+          if (refreshPlain) {
+            const rev = await revogarTokenGoogle(fetchFn, refreshPlain);
+            revokedAtGoogle = rev.ok;
+            revokeStatus = rev.status;
+          }
         }
       }
     } catch {
-      // Falha na revogação remota não impede a remoção local dos tokens.
+      revokeStatus = 'falhou';
     }
     await db.from('google_tokens').delete().eq('user_id', userId);
     try {
@@ -786,7 +966,15 @@ export async function processarGoogleToken(
       // Compatibilidade se tabela/permissão auxiliar estiver indisponível em mocks.
     }
     await atualizarMetadadosConexao(db, userId, { connected: false, needs_reconnect: false, calendar_id: null });
-    return res.status(200).json({ ok: true, connected: false, revokedAtGoogle });
+    return res.status(200).json({
+      ok: true,
+      connected: false,
+      revokedAtGoogle,
+      revokeStatus,
+      ...(revokeStatus === 'falhou'
+        ? { aviso: 'A conexão foi removida do Dito, mas não foi possível revogar no Google agora. Se desejar, revogue em myaccount.google.com/permissions.' }
+        : {}),
+    });
   }
 
   if (acao === 'vincular_nova_agenda_dito') {
@@ -931,10 +1119,23 @@ export async function processarGoogleToken(
     const dataFimInclusiva = ((task as { end_date?: string | null } | null)?.end_date || task?.due_date || null) as string | null;
 
     const ownerHash = hashProprietarioDito(userId);
+    const linkConsulta = await lerVinculoEvento(db, userId, 'task', taskId);
+    if (!linkConsulta.ok) {
+      return res.status(503).json({ erro: linkConsulta.erro, code: 'GOOGLE_LINK_STORAGE_ERROR' });
+    }
+    const vinculo = linkConsulta.row;
 
     if (deleted || !task?.due_date || (!task?.due_time && !ehDiaInteiro)) {
-      if (gcalIdAtual) {
-        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, gcalIdAtual, taskId, userId);
+      if (gcalIdAtual || vinculo?.event_id) {
+        if (!vinculo || (gcalIdAtual && vinculo.event_id !== gcalIdAtual)) {
+          return res.status(403).json({
+            erro: 'Este evento não possui vínculo comprovado no servidor com esta tarefa e foi preservado na sua agenda.',
+            code: 'GOOGLE_EVENT_OWNERSHIP_UNPROVEN',
+          });
+        }
+        const eventIdRemover = vinculo.event_id;
+        const calendarIdRemover = vinculo.calendar_id;
+        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calendarIdRemover, eventIdRemover, taskId, userId);
         if (tit.status === 'nao_pertence') {
           return res.status(403).json({
             erro: 'Este evento não pertence a esta tarefa do Dito e foi preservado na sua agenda.',
@@ -952,7 +1153,7 @@ export async function processarGoogleToken(
           const delRes = await chamarGoogleApi(
             fetchFn,
             tok.accessToken,
-            `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(gcalIdAtual)}`,
+            `/calendars/${encodeURIComponent(calendarIdRemover)}/events/${encodeURIComponent(eventIdRemover)}`,
             { method: 'DELETE' }
           );
           if (!delRes.ok && delRes.httpStatus === 403) {
@@ -963,6 +1164,7 @@ export async function processarGoogleToken(
             return res.status(delRes.status).json({ erro: delRes.erro, needsReconnect: delRes.needsReconnect, code: delRes.code });
           }
         }
+        await removerVinculoEvento(db, userId, 'task', taskId);
       }
       if (task) {
         await userDb.from('tasks').update({ gcal_event_id: null }).eq('id', task.id).eq('user_id', userId);
@@ -1003,68 +1205,67 @@ export async function processarGoogleToken(
       };
     }
 
-    let eventIdParaAtualizar = gcalIdAtual;
-    let verificadoPorBusca = false;
-    if (!eventIdParaAtualizar) {
-      const qDup = new URLSearchParams({ privateExtendedProperty: `ditoTaskId=${task.id}`, maxResults: '5' });
-      const buscaDup = await chamarGoogleApi(
-        fetchFn,
-        tok.accessToken,
-        `/calendars/${encodeURIComponent(calRes.calendarId)}/events?${qDup.toString()}`
-      );
-      if (!buscaDup.ok) {
-        if (buscaDup.httpStatus === 403 || buscaDup.httpStatus === 404) {
-          const conf = erroConfirmacaoNovaAgenda();
-          return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
-        }
-        // Em falha temporária na verificação de duplicidade, não cria novo evento às cegas.
-        return res.status(buscaDup.status).json({ erro: buscaDup.erro, needsReconnect: buscaDup.needsReconnect, code: buscaDup.code });
-      }
-      const existentes = (buscaDup.data as { items?: Array<{ id?: string; status?: string; extendedProperties?: { private?: Record<string, string | undefined> } }> })?.items || [];
-      const ativo = existentes.find((ev) => {
-        if (!ev.id || ev.status === 'cancelled') return false;
-        return ev.extendedProperties ? eventoPertenceAoDito(ev, String(task.id), userId) : true;
+    // Tarefa já possui gcal_event_id salvo, mas sem vínculo confiável no servidor: preserva sem editar/duplicar.
+    if (gcalIdAtual && (!vinculo || vinculo.event_id !== gcalIdAtual)) {
+      return res.status(403).json({
+        erro: 'Este evento não possui vínculo comprovado no servidor com esta tarefa e foi preservado sem alterações.',
+        code: 'GOOGLE_EVENT_OWNERSHIP_UNPROVEN',
       });
-      if (ativo?.id) {
-        eventIdParaAtualizar = ativo.id;
-        verificadoPorBusca = true;
-      }
     }
 
-    if (eventIdParaAtualizar) {
-      let podeAtualizar = true;
-      if (!verificadoPorBusca) {
-        const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, eventIdParaAtualizar, String(task.id), userId);
-        if (tit.status === 'nao_pertence') {
-          return res.status(403).json({
-            erro: 'O evento associado não pertence a esta tarefa do Dito e foi preservado sem alterações.',
-            code: 'GOOGLE_EVENT_NOT_OWNED',
-          });
-        }
-        if (tit.status === 'sem_permissao_agenda') {
-          const conf = erroConfirmacaoNovaAgenda();
-          return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
-        }
-        if (tit.status === 'erro') {
-          return res.status(tit.httpStatus).json({ erro: tit.erro, needsReconnect: tit.needsReconnect, code: tit.code });
-        }
-        if (tit.status === 'ausente') {
-          podeAtualizar = false;
+    let vinculoAtivo = vinculo;
+
+    // Se o vínculo existente aponta para outra agenda, remove o antigo (com titularidade validada) e recria na agenda atual.
+    if (vinculoAtivo && vinculoAtivo.calendar_id !== calRes.calendarId) {
+      const titAnt = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, vinculoAtivo.calendar_id, vinculoAtivo.event_id, String(task.id), userId);
+      if (titAnt.status === 'nao_pertence') {
+        return res.status(403).json({
+          erro: 'O evento na agenda anterior não pertence a esta tarefa e foi preservado sem alterações.',
+          code: 'GOOGLE_EVENT_NOT_OWNED',
+        });
+      }
+      if (titAnt.status === 'valido') {
+        const delAnt = await chamarGoogleApi(
+          fetchFn,
+          tok.accessToken,
+          `/calendars/${encodeURIComponent(vinculoAtivo.calendar_id)}/events/${encodeURIComponent(vinculoAtivo.event_id)}`,
+          { method: 'DELETE' }
+        );
+        if (!delAnt.ok && delAnt.httpStatus !== 404 && delAnt.httpStatus !== 410) {
+          return res.status(delAnt.status).json({ erro: delAnt.erro, needsReconnect: delAnt.needsReconnect, code: delAnt.code });
         }
       }
+      await removerVinculoEvento(db, userId, 'task', String(task.id));
+      vinculoAtivo = null;
+    }
 
-      if (podeAtualizar) {
+    if (vinculoAtivo && vinculoAtivo.status === 'active') {
+      const tit = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, vinculoAtivo.calendar_id, vinculoAtivo.event_id, String(task.id), userId);
+      if (tit.status === 'nao_pertence') {
+        return res.status(403).json({
+          erro: 'O evento associado não pertence a esta tarefa do Dito e foi preservado sem alterações.',
+          code: 'GOOGLE_EVENT_NOT_OWNED',
+        });
+      }
+      if (tit.status === 'sem_permissao_agenda') {
+        const conf = erroConfirmacaoNovaAgenda();
+        return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
+      }
+      if (tit.status === 'erro') {
+        return res.status(tit.httpStatus).json({ erro: tit.erro, needsReconnect: tit.needsReconnect, code: tit.code });
+      }
+      if (tit.status === 'valido') {
         const upd = await chamarGoogleApi(
           fetchFn,
           tok.accessToken,
-          `/calendars/${encodeURIComponent(calRes.calendarId)}/events/${encodeURIComponent(eventIdParaAtualizar)}`,
+          `/calendars/${encodeURIComponent(vinculoAtivo.calendar_id)}/events/${encodeURIComponent(vinculoAtivo.event_id)}`,
           { method: 'PATCH', body: JSON.stringify(eventPayload) }
         );
         if (upd.ok) {
-          if (eventIdParaAtualizar !== gcalIdAtual) {
-            await userDb.from('tasks').update({ gcal_event_id: eventIdParaAtualizar }).eq('id', task.id).eq('user_id', userId);
+          if (vinculoAtivo.event_id !== gcalIdAtual) {
+            await userDb.from('tasks').update({ gcal_event_id: vinculoAtivo.event_id }).eq('id', task.id).eq('user_id', userId);
           }
-          return res.status(200).json({ ok: true, gcal_event_id: eventIdParaAtualizar });
+          return res.status(200).json({ ok: true, gcal_event_id: vinculoAtivo.event_id });
         }
         if (upd.httpStatus === 403) {
           const conf = erroConfirmacaoNovaAgenda();
@@ -1074,15 +1275,38 @@ export async function processarGoogleToken(
           return res.status(upd.status).json({ erro: upd.erro, needsReconnect: upd.needsReconnect, code: upd.code });
         }
       }
+      // Evento ausente no Google: libera vínculo para recriar com segurança abaixo.
+      await removerVinculoEvento(db, userId, 'task', String(task.id));
     }
+
+    // Criação com reserva atômica em google_event_links (proteção contra requisições simultâneas).
+    const reserva = await reservarVinculoEvento(db, userId, 'task', String(task.id), calRes.calendarId);
+    if (!reserva.ok) {
+      return res.status(reserva.status).json({ erro: reserva.erro, code: reserva.code });
+    }
+    const eventIdReservado = reserva.eventId;
 
     const criado = await chamarGoogleApi(
       fetchFn,
       tok.accessToken,
       `/calendars/${encodeURIComponent(calRes.calendarId)}/events`,
-      { method: 'POST', body: JSON.stringify(eventPayload) }
+      { method: 'POST', body: JSON.stringify({ ...eventPayload, id: eventIdReservado }) }
     );
     if (!criado.ok) {
+      // Se o Google retornou 409 (evento com mesmo ID já existe), adota apenas se metadados privados conferirem.
+      if (criado.httpStatus === 409) {
+        const titDup = await verificarTitularidadeEventoDito(fetchFn, tok.accessToken, calRes.calendarId, eventIdReservado, String(task.id), userId);
+        if (titDup.status === 'valido') {
+          await ativarVinculoEvento(db, userId, 'task', String(task.id), calRes.calendarId, eventIdReservado);
+          await userDb.from('tasks').update({ gcal_event_id: eventIdReservado }).eq('id', task.id).eq('user_id', userId);
+          return res.status(200).json({ ok: true, gcal_event_id: eventIdReservado, adopted: true });
+        }
+        return res.status(403).json({
+          erro: 'Já existe um evento com este identificador que não pôde ser confirmado como desta tarefa.',
+          code: 'GOOGLE_EVENT_OWNERSHIP_UNPROVEN',
+        });
+      }
+      await removerVinculoEvento(db, userId, 'task', String(task.id));
       if (criado.httpStatus === 403 || criado.httpStatus === 404) {
         const conf = erroConfirmacaoNovaAgenda();
         return res.status(conf.status).json({ erro: conf.erro, needsReconnect: false, needsCalendarConfirm: true, code: conf.code });
@@ -1090,7 +1314,8 @@ export async function processarGoogleToken(
       return res.status(criado.status).json({ erro: criado.erro, needsReconnect: criado.needsReconnect, code: criado.code });
     }
 
-    const novoEventId = String((criado.data as { id?: string })?.id || '') || null;
+    const novoEventId = String((criado.data as { id?: string })?.id || eventIdReservado);
+    await ativarVinculoEvento(db, userId, 'task', String(task.id), calRes.calendarId, novoEventId);
     await userDb.from('tasks').update({ gcal_event_id: novoEventId }).eq('id', task.id).eq('user_id', userId);
     return res.status(200).json({ ok: true, gcal_event_id: novoEventId });
   }
