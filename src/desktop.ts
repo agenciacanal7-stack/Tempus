@@ -2,6 +2,7 @@
 import type { Task } from './store';
 import { relogio, type Contagem, type Destaque } from './alertas';
 import { supabase } from './supabase';
+import { comPrazo } from './aberturaSegura';
 import { lerItemConta, removerItemConta, salvarItemConta } from './storageConta';
 import { registrarDispositivoNoServidor, validarPayloadPushRecebido } from './notificacoesSeguras';
 import {
@@ -20,24 +21,47 @@ const call = <R,>(cmd: string, args?: Record<string, unknown>) => (T() ? (T()!.c
 
 // Armazenamento seguro de sessão nas plataformas nativas (Keychain no Mac/iOS, Keystore no Android).
 // Sem fallback para Preferences, estado.json ou localStorage.
+// Aguarda a confirmação do cofre antes de considerar a sessão persistida.
+// Coalesce eventos duplicados do SDK (INITIAL_SESSION/SIGNED_IN), sem salvar
+// uma versão antiga depois de uma renovação. A fila é apenas em memória.
+let pendente: { access: string; refresh: string; promise: Promise<boolean> } | null = null;
+let filaCofre: Promise<unknown> = Promise.resolve();
+let epocaCofre = 0;
 export function saveDesktopSession(
   s: { access_token: string; refresh_token: string; uid?: string; user?: { id?: string }; expires_at?: number | null } | null,
-) {
-  if (!ehAmbienteNativo()) return;
+): Promise<boolean> {
+  if (!ehAmbienteNativo()) return Promise.resolve(true);
   if (!s) {
-    limparSessaoNativaSegura().catch(() => {});
-    return;
+    pendente = null;
+    epocaCofre++;
+    const p = filaCofre.then(() => limparSessaoNativaSegura()).catch(() => false);
+    filaCofre = p;
+    return comPrazo(() => p, 4000).catch(() => false);
   }
-  salvarSessaoNativaSegura({
+  if (!s.access_token || !s.refresh_token) return Promise.resolve(false);
+  if (pendente?.access === s.access_token && pendente.refresh === s.refresh_token) return pendente.promise;
+  const epoca = epocaCofre;
+  const p = filaCofre.then(async () => epoca === epocaCofre && (await salvarSessaoNativaSegura({
     uid: s.uid || s.user?.id,
     access_token: s.access_token,
     refresh_token: s.refresh_token,
     expires_at: s.expires_at ?? null,
-  }).catch(() => {});
+  })).ok).catch(() => false);
+  // Não iniciar outra escrita em paralelo se a ponte não respondeu ao prazo.
+  filaCofre = p;
+  const promise = comPrazo(() => p, 4000).catch(() => false);
+  const atual = { access: s.access_token, refresh: s.refresh_token, promise };
+  pendente = atual;
+  void p.finally(() => { if (pendente === atual) pendente = null; });
+  return promise;
+}
+export class CofreSessaoIndisponivel extends Error {
+  constructor() { super('Cofre seguro de sessão indisponível.'); this.name = 'CofreSessaoIndisponivel'; }
 }
 export async function loadDesktopSession(): Promise<{ access_token: string; refresh_token: string; uid?: string; expires_at?: number | null } | null> {
   if (!ehAmbienteNativo()) return null;
   const r = await carregarSessaoNativaSegura();
+  if (r.indisponivel) throw new CofreSessaoIndisponivel();
   return r.sessao
     ? {
         access_token: r.sessao.access_token,

@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { lerLeitura } from '../leitura';
 import { useTx } from '../i18n';
 
+let introExibidaNestaPagina = false;
+
 // Introdução suave ao abrir o Dito: frase inicial -> logo Dito + slogan -> entra no app.
 export function IntroDito() {
   const { tx } = useTx();
   const [fase, setFase] = useState<'frase' | 'logo' | 'saindo' | 'fim'>(() => {
-    if (typeof window === 'undefined') return 'fim';
+    if (typeof window === 'undefined' || introExibidaNestaPagina) return 'fim';
     if (lerLeitura().movimento === 'reduzido') return 'fim';
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 'fim';
     return 'frase';
@@ -15,12 +17,13 @@ export function IntroDito() {
 
   useEffect(() => {
     if (fase === 'fim') return;
-    const t1 = setTimeout(() => setFase('logo'), 1300);
-    const t2 = setTimeout(() => setPalavras(1), 1900);
-    const t3 = setTimeout(() => setPalavras(2), 2700);
-    const t4 = setTimeout(() => setPalavras(3), 3500);
-    const t5 = setTimeout(() => setFase('saindo'), 5400);
-    const t6 = setTimeout(() => setFase('fim'), 6550);
+    introExibidaNestaPagina = true;
+    const t1 = setTimeout(() => setFase('logo'), 250);
+    const t2 = setTimeout(() => setPalavras(1), 400);
+    const t3 = setTimeout(() => setPalavras(2), 650);
+    const t4 = setTimeout(() => setPalavras(3), 900);
+    const t5 = setTimeout(() => setFase('saindo'), 1200);
+    const t6 = setTimeout(() => setFase('fim'), 2350);
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4); clearTimeout(t5); clearTimeout(t6); };
   }, []);
 

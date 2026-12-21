@@ -1,3 +1,4 @@
+import { vozPublicaAtiva } from './_roteiros_publicos.js';
 // Assistente do Dito: todas as ações de IA que olham o dia/semana da pessoa.
 // O app manda um retrato curto das tarefas e da agenda; o Gemini devolve texto e mudanças sugeridas.
 // Nada é aplicado aqui: o app mostra a sugestão e a pessoa decide.
@@ -110,6 +111,7 @@ export async function processarAssistente(req: Req, res: Res, deps?: DepsAssiste
   // Autorização centralizada no servidor ANTES de ler contexto/áudio, contar cota ou acionar provedor.
   const acesso = await verificarAcessoConta(db, req.headers.authorization, {
     recurso: 'ia',
+    exigirEmailVerificado: true,
     agoraMs: deps?.agora?.getTime(),
     exigirAssinaturaAtiva: deps?.exigirAssinaturaAtiva,
   });
@@ -129,8 +131,9 @@ export async function processarAssistente(req: Req, res: Res, deps?: DepsAssiste
   }
 
   if (b?.acao === 'desenhar') return res.status(501).json({ erro: 'Geração de imagens externas desativada nesta fase para preservar sua privacidade. Suas imagens já salvas no Mural dos Sonhos permanecem intactas.' });
+  const modoAudio = b?.acao === 'disponibilidade_resumo';
   const acao = ACOES[String(b?.acao || '')];
-  if (!acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
+  if (!modoAudio && !acao) return res.status(400).json({ erro: 'Ação desconhecida.' });
 
   // Bloqueios globais de pausa e conformidade de privacidade antes de verificar chave ou consumir cota.
   const estadoPausaInicial = await verificarEstadoIAPausada(db);
@@ -139,9 +142,12 @@ export async function processarAssistente(req: Req, res: Res, deps?: DepsAssiste
     return res.status(503).json({ erro: estadoPausaInicial.erro });
   }
   const confPriv = avaliarConformidadePrivacidade();
+  // Consulta sem título de tarefa, agenda, áudio ou outras informações privadas.
+  // Não consome cota nem aciona o provedor; acesso e pausa já foram validados.
+  if (modoAudio) return res.status(200).json({ modo: confPriv.autorizado ? 'externo' : 'local', ...(!confPriv.autorizado && vozPublicaAtiva() ? { vozPublica: true } : {}) });
   if (!confPriv.autorizado) {
     registrarMetricaIA({ modalidade: 'texto', bloqueioPrivacidade: true });
-    return res.status(403).json({ erro: confPriv.motivo });
+    return res.status(403).json({ erro: confPriv.motivo, codigo: 'ia_privacidade_bloqueada' });
   }
 
   const chaves = deps?.chaves ?? chavesGemini();

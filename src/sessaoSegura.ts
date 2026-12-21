@@ -6,6 +6,8 @@
 // Regra absoluta: em ambientes nativos, nunca gravar access_token/refresh_token em localStorage,
 // Preferences, JSON em disco, logs ou URLs. Se o cofre seguro estiver indisponível, falha sem fallback inseguro.
 
+import { comPrazo } from './aberturaSegura';
+
 export type PlataformaSessaoNativa = 'macos-tauri' | 'ios-capacitor' | 'android-capacitor' | 'web';
 
 export type SessaoNativaSegura = {
@@ -38,6 +40,7 @@ type CapWin = {
   Capacitor?: {
     isNativePlatform?: () => boolean;
     getPlatform?: () => string;
+    isPluginAvailable?: (nome: string) => boolean;
     nativePromise: <R = unknown>(plugin: string, method: string, options?: Record<string, unknown>) => Promise<R>;
   };
 };
@@ -94,10 +97,16 @@ function criarBridgePadrao(): BridgeNativa | null {
 
   if ((plat === 'ios-capacitor' || plat === 'android-capacitor') && w.Capacitor) {
     const cap = w.Capacitor;
+    const exigirCofre = () => {
+      if (cap.isPluginAvailable?.('CofreSessao') === false) {
+        throw new Error('CofreSessao indisponível nesta versão nativa.');
+      }
+    };
     return {
       plataforma: plat,
       disponivel: async () => {
         try {
+          exigirCofre();
           const r = await cap.nativePromise<{ ok?: boolean }>('CofreSessao', 'disponivel');
           return Boolean(r?.ok);
         } catch {
@@ -105,16 +114,22 @@ function criarBridgePadrao(): BridgeNativa | null {
         }
       },
       salvar: async (payloadJson: string) => {
-        await cap.nativePromise('CofreSessao', 'salvarSessao', { data: payloadJson });
+        exigirCofre();
+        const r = await cap.nativePromise<{ ok?: boolean }>('CofreSessao', 'salvarSessao', { data: payloadJson });
+        if (r?.ok !== true) throw new Error('Gravação no cofre não confirmada.');
       },
       ler: async () => {
+        exigirCofre();
         const r = await cap.nativePromise<{ data?: string | null }>('CofreSessao', 'lerSessao');
-        return r?.data || null;
+        if (!r || !('data' in r) || (r.data !== null && typeof r.data !== 'string')) throw new Error('Leitura do cofre não confirmada.');
+        return r.data || null;
       },
       limpar: async () => {
+        exigirCofre();
         await cap.nativePromise('CofreSessao', 'limparSessao');
       },
       lerLegadoPreferences: async () => {
+        if (cap.isPluginAvailable?.('Preferences') === false) return null;
         try {
           const r = await cap.nativePromise<{ value?: string | null }>('Preferences', 'get', { key: 'tempus.sessao' });
           return r?.value || null;
@@ -123,6 +138,7 @@ function criarBridgePadrao(): BridgeNativa | null {
         }
       },
       limparLegadoPreferences: async () => {
+        if (cap.isPluginAvailable?.('Preferences') === false) return;
         try {
           await cap.nativePromise('Preferences', 'remove', { key: 'tempus.sessao' });
         } catch { /* ignora */ }
@@ -204,14 +220,76 @@ export function normalizarPayloadSessao(raw: unknown): SessaoNativaSegura | null
   };
 }
 
-// Storage em memória para o cliente Supabase quando rodando em app nativo:
-// impede o SDK de gravar access_token/refresh_token em localStorage do WebView.
-export function criarStorageMemoriaNativo(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+// O SDK usa a mesma interface Storage para a sessão e a prova temporária do
+// retorno OAuth/PKCE. O WebView é recriado ao voltar do Google; um Map sozinho
+// perde a prova. Somente chaves PKCE estritamente reconhecidas são mantidas no
+// sessionStorage, por tempo limitado e na mesma origem/WebView. JWTs, refresh
+// tokens e objetos de sessão continuam exclusivamente em memória/Keychain.
+const PRAZO_PKCE_MS = 10 * 60 * 1000;
+const PREFIXO_PKCE = 'dito.pkce.temporario.';
+const ID_PKCE = /^[A-Za-z0-9_-]{8,64}$/;
+const PROVA_PKCE = /^[A-Za-z0-9._~-]{43,128}(?:\/recovery)?$/;
+
+type StorageAuth = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export function criarStorageMemoriaNativo(opts?: {
+  chaveAuth: string;
+  temporario?: StorageAuth;
+  agora?: () => number;
+}): StorageAuth {
   const mem = new Map<string, string>();
+  const chave = opts?.chaveAuth;
+  const agora = opts?.agora ?? Date.now;
+  const tipoPkce = (k: string): 'indice' | 'prova' | null => {
+    if (!chave) return null;
+    if (k === chave + '-flows-code-verifier') return 'indice';
+    if (k === chave + '-code-verifier') return 'prova';
+    const prefixo = chave + '-flow-';
+    const sufixo = '-code-verifier';
+    return k.startsWith(prefixo) && k.endsWith(sufixo)
+      && ID_PKCE.test(k.slice(prefixo.length, -sufixo.length)) ? 'prova' : null;
+  };
+  const storage = () => opts?.temporario ?? globalThis.sessionStorage;
+  const valido = (tipo: 'indice' | 'prova', v: string): boolean => {
+    try {
+      const parsed: unknown = JSON.parse(v);
+      return tipo === 'indice'
+        ? Array.isArray(parsed) && parsed.length <= 32 && parsed.every(id => typeof id === 'string' && ID_PKCE.test(id))
+        : typeof parsed === 'string' && PROVA_PKCE.test(parsed);
+    } catch { return false; }
+  };
   return {
-    getItem: (key: string) => mem.get(key) ?? null,
-    setItem: (key: string, value: string) => { mem.set(key, value); },
-    removeItem: (key: string) => { mem.delete(key); },
+    getItem: (key: string) => {
+      const tipo = tipoPkce(key);
+      if (!tipo) return mem.get(key) ?? null;
+      try {
+        const st = storage();
+        const raw = st.getItem(PREFIXO_PKCE + key);
+        if (!raw) return null;
+        const v = JSON.parse(raw) as { valor?: string; ate?: number };
+        if (typeof v.valor === 'string' && typeof v.ate === 'number' && v.ate > agora()
+          && v.ate <= agora() + PRAZO_PKCE_MS && valido(tipo, v.valor)) return v.valor;
+        st.removeItem(PREFIXO_PKCE + key);
+      } catch { /* sem prova válida, nunca tenta trocar o código com outra prova */ }
+      return null;
+    },
+    setItem: (key: string, value: string) => {
+      const tipo = tipoPkce(key);
+      if (!tipo) { mem.set(key, value); return; }
+      if (!valido(tipo, value)) throw new Error('Prova temporária de autenticação inválida.');
+      try {
+        const st = storage();
+        const raw = JSON.stringify({ valor: value, ate: agora() + PRAZO_PKCE_MS });
+        st.setItem(PREFIXO_PKCE + key, raw);
+        if (st.getItem(PREFIXO_PKCE + key) !== raw) throw new Error('storage');
+      } catch {
+        // Não redirecionar para o Google se a prova não sobreviver à navegação.
+        throw new Error('Não foi possível preparar o retorno do login com segurança.');
+      }
+    },
+    removeItem: (key: string) => {
+      mem.delete(key);
+      if (tipoPkce(key)) { try { storage().removeItem(PREFIXO_PKCE + key); } catch { /* expira automaticamente */ } }
+    },
   };
 }
 
@@ -268,7 +346,10 @@ export async function salvarSessaoNativaSegura(
   if (!normalizada) return { ok: false };
 
   // Verifica se o cofre seguro está disponível; sem fallback para armazenamento desprotegido.
-  const okDisp = await bridge.disponivel();
+  // O próprio plugin iOS valida a origem, a chamada e o resultado do Keychain.
+  // Não condicionar a gravação ao callback de um probe independente, que pode
+  // não retornar quando o WebView acabou de retomar. Sem fallback inseguro.
+  const okDisp = bridge.plataforma === 'ios-capacitor' || await bridge.disponivel();
   if (!okDisp) {
     return { ok: false, indisponivel: true };
   }
@@ -303,23 +384,31 @@ export async function carregarSessaoNativaSegura(
     bridge?: BridgeNativa | null;
     uidEsperado?: string | null;
     storage?: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
+    prazoLeituraMs?: number;
   },
 ): Promise<{ sessao: SessaoNativaSegura | null; migrada?: boolean; indisponivel?: boolean; descartada?: boolean }> {
   const bridge = opts?.bridge !== undefined ? opts.bridge : criarBridgePadrao();
   if (!bridge) return { sessao: null };
   const geracaoInicio = geracaoOperacaoNativa;
 
-  const okDisp = await bridge.disponivel();
-  if (geracaoOperacaoNativa !== geracaoInicio) {
-    return { sessao: null, descartada: true };
-  }
-  if (!okDisp) {
-    // Mesmo indisponível, nunca lê/mantém tokens desprotegidos como fallback permanente.
-    return { sessao: null, indisponivel: true };
-  }
+  // Leitura direta no iOS: o contrato do lerSessao já verifica a ponte e o
+  // OSStatus; o probe adicional não é necessário e pode travar a abertura.
+  // Prazo e nova tentativa SOMENTE para leitura, nunca para escrita/refresh.
+  const lerComPrazo = async <T,>(ler: () => Promise<T>): Promise<T> => {
+    if (bridge.plataforma !== 'ios-capacitor') return ler();
+    const ms = opts?.prazoLeituraMs ?? 2000;
+    try { return await comPrazo(ler, ms); }
+    catch (e) {
+      if (geracaoOperacaoNativa !== geracaoInicio) throw e;
+      return comPrazo(ler, ms);
+    }
+  };
 
   try {
-    const raw = await bridge.ler();
+    const okDisp = bridge.plataforma === 'ios-capacitor' || await bridge.disponivel();
+    if (geracaoOperacaoNativa !== geracaoInicio) return { sessao: null, descartada: true };
+    if (!okDisp) return { sessao: null, indisponivel: true };
+    const raw = await lerComPrazo(() => bridge.ler());
     if (geracaoOperacaoNativa !== geracaoInicio) {
       return { sessao: null, descartada: true };
     }
@@ -334,9 +423,11 @@ export async function carregarSessaoNativaSegura(
 
     // Migração segura (iOS/Android): lê sessão legada em Preferences uma única vez, move para o Keychain/Keystore e apaga a legada.
     if (bridge.lerLegadoPreferences) {
-      const legadaRaw = await bridge.lerLegadoPreferences();
+      const legadaRaw = await lerComPrazo(() => bridge.lerLegadoPreferences!());
+      if (geracaoOperacaoNativa !== geracaoInicio) return { sessao: null, descartada: true };
       const legada = normalizarPayloadSessao(legadaRaw);
       if (legada) {
+        if (opts?.uidEsperado && legada.uid !== opts.uidEsperado) return { sessao: null };
         await bridge.salvar(JSON.stringify(legada));
         if (bridge.limparLegadoPreferences) await bridge.limparLegadoPreferences();
         ultimoUidNativo = legada.uid || null;
@@ -353,6 +444,7 @@ export async function carregarSessaoNativaSegura(
         const val = st.getItem(k);
         const legadaLS = normalizarPayloadSessao(val);
         if (legadaLS) {
+          if (opts?.uidEsperado && legadaLS.uid !== opts.uidEsperado) return { sessao: null };
           await bridge.salvar(JSON.stringify(legadaLS));
           limparTokensLocalStorageNativo(st);
           ultimoUidNativo = legadaLS.uid || null;

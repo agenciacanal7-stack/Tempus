@@ -65,9 +65,10 @@ export function RespostaCard({ r: bruta, alvo, onFeito }: { r: RespostaIA; alvo?
     <div className="resposta-ia" aria-live="polite">
       <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
         <div className="grow resposta-texto">{r.texto.split('\n').filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}</div>
-        <button type="button" className="btn ghost" style={{ minHeight: 38, padding: '6px 12px' }} aria-label="Ouvir"
-          onClick={() => falar(r.texto, 'Resposta da IA')}><Ic e="🔊" /> Ouvir</button>
+        {r.origem !== 'local' && <button type="button" className="btn ghost" style={{ minHeight: 38, padding: '6px 12px' }} aria-label="Ouvir"
+          onClick={() => falar(r.texto, 'Resposta da IA')}><Ic e="🔊" /> Ouvir</button>}
       </div>
+      {r.origem === 'local' && <div className="small muted">Resumo privado, calculado no aparelho.</div>}
       {CARGA[r.carga] && <span className="tag" style={{ background: CARGA[r.carga].cor, color: '#fff', alignSelf: 'flex-start' }}>{comIcone(CARGA[r.carga].nome)}</span>}
       {r.escolha && <div className="resposta-escolha"><Ic e="👉" /> {r.escolha}</div>}
       {r.titulo && alvo && !feito.includes('titulo') && (

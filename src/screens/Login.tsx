@@ -154,14 +154,16 @@ export function Login({ modoInicial = 'entrar', erroInicial = null, aoConcluirRe
   const google = async () => {
     setBusy(true);
     setMsg(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: obterUrlRetornoAuthSeguro('inicio'),
-        queryParams: { prompt: 'select_account' },
-      },
-    });
-    if (error) {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: obterUrlRetornoAuthSeguro('inicio'),
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (error) throw error;
+    } catch (error) {
       setBusy(false);
       setMsg(mapearErroAuthSeguro('google', error));
     }

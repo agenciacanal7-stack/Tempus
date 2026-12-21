@@ -1,5 +1,7 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ErroAbertura } from './components/ErroAbertura';
+import { TelaAbertura } from './components/TelaAbertura';
 import { TempusProvider } from './store';
 import { App } from './App';
 import { ContagemMini } from './components/ContagemMini';
@@ -23,8 +25,9 @@ if (!ehPopupOAuth) {
 if (!ehPopupOAuth) {
   createRoot(document.getElementById('root') as HTMLElement).render(
     <StrictMode>
+      <ErroAbertura>
       {ehAdmin ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<TelaAbertura />}>
           <Admin />
         </Suspense>
       ) : (
@@ -32,6 +35,7 @@ if (!ehPopupOAuth) {
           {window.location.hash.startsWith('#contagem-mini') ? <ContagemMini /> : <App />}
         </TempusProvider>
       )}
+      </ErroAbertura>
     </StrictMode>
   );
 }

@@ -19,7 +19,7 @@ import { toast } from '../components/Toast';
 import { IAs } from '../components/IAs';
 import { isDesktop, registerDesktop } from '../desktop';
 import { FONTES, useLeitura, type Leitura } from '../leitura';
-import { PERSONALIDADES, VOZES, useIAConfig, falar } from '../ia';
+import { PERSONALIDADES, VOZES, useIAConfig, falarRoteiroPublico } from '../ia';
 import { useSloganAnimado } from '../components/SloganAnimado';
 import { SONS_CONCLUIR, lerSom, mudarSom } from '../sons';
 import { estiloIcone, ESTILOS_ICONE, Icon, type EstiloIcone } from '../components/Icon';
@@ -832,13 +832,13 @@ export function Ajustes() {
                   <span className="small muted">Voz feminina</span>
                   <div className="segmentos">
                     {VOZES.filter((v) => v.genero === 'feminina').map((v) => (
-                      <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>
+                      <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falarRoteiroPublico('amostra', 'Amostra da voz'), 50); }}>{comIcone(v.nome)}</button>
                     ))}
                   </div>
                   <span className="small muted">Voz masculina</span>
                   <div className="segmentos">
                     {VOZES.filter((v) => v.genero === 'masculina').map((v) => (
-                      <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falar('Oi! É assim que eu vou falar com você.'), 50); }}>{comIcone(v.nome)}</button>
+                      <button key={v.id} type="button" className={ia.voz === v.id ? 'on' : ''} onClick={() => { mudarIA({ voz: v.id }); setTimeout(() => falarRoteiroPublico('amostra', 'Amostra da voz'), 50); }}>{comIcone(v.nome)}</button>
                     ))}
                   </div>
                 </div>

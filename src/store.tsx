@@ -1,7 +1,8 @@
 import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseAnonKey, supabaseUrl } from './supabase';
-import { configurarAuthDesktop, limparDispositivoDesktop, loadDesktopSession, ouvirDesktop, registerDesktop, renovarSessaoDesktopCoordenada, saveDesktopSession, vigiarAvisosDesktop } from './desktop';
+import { PRAZO_SESSAO_MS } from './aberturaSegura';
+import { CofreSessaoIndisponivel, configurarAuthDesktop, limparDispositivoDesktop, loadDesktopSession, ouvirDesktop, registerDesktop, renovarSessaoDesktopCoordenada, saveDesktopSession, vigiarAvisosDesktop } from './desktop';
 import { ehErroSessaoRevogada, iniciarCoordenacaoSessao, marcarGeracaoSessao } from './renovacaoSessao';
 import { applyTheme, type Mode, type ThemeId } from './themes';
 import { today, ymd } from './dates';
@@ -24,7 +25,7 @@ import { detectarEstadoRetornoAuth, limparParametrosAuthUrl } from './segurancaA
 import { cancelarNotificacoesIOS } from './ios';
 import { desinscreverWebPushLocal, fecharNotificacoesWebAbertas } from './push';
 import { desvincularNotificacoesDaConta, processarDesvinculacoesPendentes, revogarDispositivosNoServidor, vincularContaNotificacoes } from './notificacoesSeguras';
-import { ehAmbienteNativo, limparSessaoNativaSegura } from './sessaoSegura';
+import { ehAmbienteNativo } from './sessaoSegura';
 import { consultarStatusCriptoLocal, verificarChaveCriptoLocal } from './criptoLocalNativa';
 import { auditarCoberturaArmazenamentoLocal, avaliarCompatibilidadeVersaoNativa } from './recuperacaoSegura';
 import { executarLogoutExplicito, logoutExplicitoEmCurso, obterContadorLogoutExplicito, type ResultadoLogoutExplicito } from './logoutSeguro';
@@ -102,6 +103,9 @@ type XpEvent = { points: number; reason: string; created_at: string };
 type Ctx = {
   session: Session | null;
   loading: boolean;
+  erroInicializacao: boolean;
+  reautenticarAbertura: boolean;
+  avisoSessaoNativa: boolean;
   tasksLoaded: boolean;
   tasks: Task[];
   xp: number;
@@ -153,6 +157,9 @@ function effectiveMode(s: Settings): Mode {
 export function TempusProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [erroInicializacao, setErroInicializacao] = useState(false);
+  const [reautenticarAbertura, setReautenticarAbertura] = useState(false);
+  const [avisoSessaoNativa, setAvisoSessaoNativa] = useState(false);
   const [tasksLoaded, setTasksLoaded] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [xpEvents, setXpEvents] = useState<XpEvent[]>([]);
@@ -181,10 +188,26 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       setRecuperandoSenha(false);
       limparParametrosAuthUrl(false);
     }
+    let ativo = true;
+    let revisaoAuth = 0;
     const logoutAntesInit = obterContadorLogoutExplicito();
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (obterContadorLogoutExplicito() !== logoutAntesInit || logoutExplicitoEmCurso()) {
-        setSession(null); setLoading(false); return;
+    // Se o SDK ou a ponte nativa não responder, exibe uma recuperação segura
+    // em vez de abrir a tela branca ou descartar o cofre da sessão.
+    const prazoInicial = setTimeout(() => { if (ativo) setErroInicializacao(true); }, PRAZO_SESSAO_MS);
+    const terminarInit = () => {
+      if (!ativo) return;
+      clearTimeout(prazoInicial);
+      setErroInicializacao(false);
+      setReautenticarAbertura(false);
+      setLoading(false);
+    };
+    const initAindaValida = () => ativo && revisaoAuth === 0
+      && obterContadorLogoutExplicito() === logoutAntesInit && !logoutExplicitoEmCurso();
+    supabase.auth.getSession().then(async ({ data, error }) => {
+      if (!initAindaValida()) return;
+      if (error && !estaOffline() && !ehErroRede(error)) {
+        // Não ressuscitar snapshot diante de sessão rejeitada.
+        setSession(null); terminarInit(); return;
       }
       let s = data.session;
       if (retornoInicial.temCodigoPkce || retornoInicial.temTokensHash) {
@@ -195,10 +218,11 @@ export function TempusProvider({ children }: { children: ReactNode }) {
         }
       }
       if (!s) {
-        const saved = await loadDesktopSession();
-        if (obterContadorLogoutExplicito() !== logoutAntesInit || logoutExplicitoEmCurso()) {
-          setSession(null); setLoading(false); return;
+        if (ehAmbienteNativo() && retornoInicial.temCodigoPkce && !retornoInicial.modoRecuperacao) {
+          setErroRecuperacao('Não foi possível concluir o retorno do Google. Tente entrar novamente.');
         }
+        const saved = await loadDesktopSession();
+        if (!initAindaValida()) return;
         if (saved && !estaOffline()) {
           try {
             const r = await supabase.auth.setSession({
@@ -209,29 +233,39 @@ export function TempusProvider({ children }: { children: ReactNode }) {
           } catch { /* sem rede */ }
         }
       }
-      if (obterContadorLogoutExplicito() !== logoutAntesInit || logoutExplicitoEmCurso()) {
-        setSession(null); setLoading(false); return;
-      }
+      if (!initAindaValida()) return;
       if (!s) {
         // Sem internet (ou refresh falhou): mantém a última sessão válida para o app abrir offline.
         const offline = lerSessaoOffline();
-        if (offline && estaOffline()) s = offline;
+        if (offline && estaOffline()) { s = offline; marcarGeracaoSessao(offline.user.id); }
       } else {
         marcarGeracaoSessao(s.user.id);
         salvarSessaoOffline(s);
-        saveDesktopSession(s);
+        const salvo = await saveDesktopSession(s);
+        if (!initAindaValida()) return;
+        setAvisoSessaoNativa(!salvo);
       }
-      setSession(s); setLoading(false);
-    }).catch(() => {
-      if (obterContadorLogoutExplicito() !== logoutAntesInit || logoutExplicitoEmCurso()) {
-        setSession(null); setLoading(false); return;
+      setSession(s); terminarInit();
+    }).catch((err) => {
+      if (!initAindaValida()) return;
+      if (err instanceof CofreSessaoIndisponivel) {
+        // Não é logout: não apaga dados, grant ou cofre e não anuncia mudança
+        // de conta. Permite novo login real somente após encerrar a leitura.
+        // A aprovação do servidor continua obrigatória antes de acessar a UI.
+        clearTimeout(prazoInicial);
+        setSession(null);
+        setErroInicializacao(false);
+        setReautenticarAbertura(true);
+        return;
       }
-      const offline = lerSessaoOffline();
+      const offline = (estaOffline() || ehErroRede(err)) ? lerSessaoOffline() : null;
       if (offline?.user?.id) marcarGeracaoSessao(offline.user.id);
       setSession(offline);
-      setLoading(false);
+      terminarInit();
     });
     const { data } = supabase.auth.onAuthStateChange((e, s) => {
+      if (!ativo) return;
+      if (e !== 'INITIAL_SESSION') revisaoAuth++;
       if (e === 'PASSWORD_RECOVERY') {
         setRecuperandoSenha(true);
         setErroRecuperacao(null);
@@ -243,7 +277,16 @@ export function TempusProvider({ children }: { children: ReactNode }) {
         marcarGeracaoSessao(s.user.id);
         setSession(s);
         salvarSessaoOffline(s);
-        saveDesktopSession(s);
+        const revisao = revisaoAuth;
+        // INITIAL_SESSION é tratada na inicialização acima. Para SIGNED_IN e
+        // refresh, aguarda a confirmação sem prender o lock do SDK.
+        if (e !== 'INITIAL_SESSION') {
+          void saveDesktopSession(s).then(ok => {
+            if (!ativo || revisao !== revisaoAuth || logoutExplicitoEmCurso()) return;
+            setAvisoSessaoNativa(!ok);
+            terminarInit();
+          });
+        }
       } else if (e === 'SIGNED_OUT') {
         setRecuperandoSenha(false);
         // Queda involuntária de rede sem logout explícito mantém acesso offline autorizado (grant 72h).
@@ -252,8 +295,10 @@ export function TempusProvider({ children }: { children: ReactNode }) {
           marcarGeracaoSessao(null);
           setSession(null);
           salvarSessaoOffline(null);
-          saveDesktopSession(null);
-        }
+          void saveDesktopSession(null);
+          setAvisoSessaoNativa(false);
+          terminarInit();
+        } else { terminarInit(); }
       }
       // Retorno OAuth (?google=...) é tratado no efeito dedicado após hidratar o usuário (uid).
     });
@@ -301,12 +346,14 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       },
     });
     return () => {
+      ativo = false;
+      clearTimeout(prazoInicial);
       data.subscription.unsubscribe();
       pararCoordenacao();
     };
   }, []);
 
-  const uid = session?.user.id;
+  const uid = loading ? undefined : session?.user.id;
   const uidAnteriorRef = useRef<string | null>(null);
   const reloadInFlight = useRef<Promise<void> | null>(null);
   const lastReloadAt = useRef(0);
@@ -315,6 +362,9 @@ export function TempusProvider({ children }: { children: ReactNode }) {
 
   // Hidrata tarefas, XP e compromissos do cache local isolado por conta, limpando estado anterior, caches e notificações em troca de conta/logout.
   useEffect(() => {
+    // Sessão ainda não hidratada não significa logout. Não apagar grant nem
+    // transmitir logout para outras abas enquanto o SDK/cofre está carregando.
+    if (loading) return;
     const uidAnterior = uidAnteriorRef.current;
     uidAnteriorRef.current = uid || null;
     const geracaoAtual = sincronizarSessaoItens(uid || null);
@@ -445,7 +495,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       },
     );
     return () => { ativo = false; pararAbas(); };
-  }, [uid]);
+  }, [uid, loading]);
 
   const reload = useCallback(async () => {
     if (!uid) return;
@@ -1055,8 +1105,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
       limparSessaoOffline: () => salvarSessaoOffline(null),
       limparGrantOffline,
       limparSessaoNativa: async () => {
-        saveDesktopSession(null);
-        await limparSessaoNativaSegura();
+        await saveDesktopSession(null);
       },
       isolarContaLocal,
       definirContaAtivaOffline,
@@ -1095,7 +1144,7 @@ export function TempusProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const value: Ctx = {
-    session, loading, tasksLoaded, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
+    session, loading, erroInicializacao, reautenticarAbertura, avisoSessaoNativa, tasksLoaded, tasks, xp, xpEvents, settings, badDay, setBadDay, saveSettings, addTask, updateTask,
     completeTask, reopenTask, deleteTask, setStatus, postpone, logUnplanned, addXp, celebrate,
     name, setName, google, events, reloadGoogle, recarregar, disconnectGoogle, confirmarNovaAgendaGoogle, dbOk, realtime,
     recuperandoSenha, erroRecuperacao, concluirRecuperacaoSenha, sairDaConta,

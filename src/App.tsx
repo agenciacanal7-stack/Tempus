@@ -6,7 +6,7 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { MiniPlayerMusica } from './components/MiniPlayerMusica';
 import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { SloganAnimado } from './components/SloganAnimado';
 import { IntroDito } from './components/IntroDito';
 import { useTempus, openTasks } from './store';
@@ -56,6 +56,8 @@ import { RemedioFaixa } from './components/Cuidados';
 import { OfflineFaixa } from './components/OfflineFaixa';
 import { estaOffline } from './offline';
 import { limparGrantOffline, salvarGrantOfflineAssinado, verificarGrantOfflineSeguro, type EstadoAcesso } from './acessoOffline';
+import { ACESSO_INICIAL, acessoNegado, consultarAcessoInicial } from './aberturaSegura';
+import { TelaAbertura } from './components/TelaAbertura';
 import { lerItemConta, salvarItemConta } from './storageConta';
 import { obterGeracaoSessaoItens, obterUidSessaoItens } from './sessaoItens';
 import { useAlertas, quandoTarefa, textoAviso, contagemAtiva, nomeAntes, destaque } from './alertas';
@@ -71,8 +73,11 @@ function readHash() {
 
 export function App() {
   const { idioma, tx } = useTx();
-  const { session, loading, tasks, xp, settings, badDay, recuperandoSenha, erroRecuperacao, concluirRecuperacaoSenha } = useTempus();
+  const { session, loading, erroInicializacao, reautenticarAbertura, avisoSessaoNativa, tasks, xp, settings, badDay, recuperandoSenha, erroRecuperacao, concluirRecuperacaoSenha } = useTempus();
   const { doses } = useCuidados();
+  useEffect(() => {
+    if (avisoSessaoNativa && session && !loading) toast('Login realizado, mas o armazenamento seguro desta versão do aplicativo não respondeu. Atualize o aplicativo para manter o login salvo.');
+  }, [avisoSessaoNativa, session?.user?.id, loading]);
   // App de Mac: leva o som e o destaque escolhidos em Ajustes.
   useEffect(() => { if (isDesktop() && settings) { const n = lerPrefs(settings.prefs).notif; sincronizarAlerta(n.som, n.pular); } }, [settings?.prefs]);
   const hojeLocal = useHojeLocal();
@@ -176,15 +181,13 @@ export function App() {
     else if (a === 'ansiedade') window.dispatchEvent(new Event('tempus-ansiedade'));
   }), []);
 
-  const ACESSO_INICIAL: EstadoAcesso = {
-    verificado: false,
-    aprovado: false,
-    status: 'verificando',
-    plano: 'teste',
-    feedbackAtivo: false,
-    flags: {},
-  };
-  const [acesso, setAcesso] = useState<EstadoAcesso>(ACESSO_INICIAL);
+  // A aprovação é vinculada ao usuário E token atuais, já no render (sem flash de outra conta).
+  const chaveAcesso = session?.user?.id ? session.user.id + ':' + (session.access_token || '') : '';
+  const chaveAcessoRef = useRef(chaveAcesso);
+  chaveAcessoRef.current = chaveAcesso;
+  const [resultadoAcesso, setResultadoAcesso] = useState<{ chave: string; estado: EstadoAcesso } | null>(null);
+  const acesso = resultadoAcesso?.chave === chaveAcesso ? resultadoAcesso.estado : ACESSO_INICIAL;
+  const tentativaAcessoRef = useRef<AbortController | null>(null);
   const [feedbackAberto, setFeedbackAberto] = useState(false);
 
   // iPhone: contagem regressiva grande e correndo na tela bloqueada (privacidade por padrão + parada em logout/troca/expiração).
@@ -216,95 +219,56 @@ export function App() {
   };
 
   const checarAcesso = async () => {
-    if (!session?.user?.id) return;
+    if (loading || !session?.user?.id || !chaveAcesso) return;
+    tentativaAcessoRef.current?.abort();
+    const controller = new AbortController();
+    tentativaAcessoRef.current = controller;
+    const chave = chaveAcesso;
     const uid = session.user.id;
-    const geracaoAntes = obterGeracaoSessaoItens();
-    const aindaMesmaConta = () => obterUidSessaoItens() === uid && obterGeracaoSessaoItens() === geracaoAntes;
     const email = (session.user.email || '').toLowerCase();
-
-    // Modo offline: só permite acesso limitado aos dados locais da PRÓPRIA conta mediante
-    // comprovante assinado criptograficamente pelo servidor (ES256) dentro de 72h. Sem garantia suficiente, bloqueia.
-    const fallbackOfflineSeguro = async (motivoSemGrant: 'offline_sem_autorizacao' | 'erro_verificacao'): Promise<EstadoAcesso> => {
-      const grant = await verificarGrantOfflineSeguro(uid, email);
-      if (grant) return grant;
-      return {
-        verificado: true,
-        aprovado: false,
-        status: motivoSemGrant,
-        plano: 'teste',
-        feedbackAtivo: false,
-        flags: {},
-      };
-    };
-
-    if (estaOffline() || !session.access_token) {
-      const resOff = await fallbackOfflineSeguro('offline_sem_autorizacao');
-      if (aindaMesmaConta()) setAcesso(resOff);
+    const tentativaAtual = () => !controller.signal.aborted && tentativaAcessoRef.current === controller && chaveAcessoRef.current === chave;
+    setResultadoAcesso({ chave, estado: ACESSO_INICIAL });
+    // O efeito do filho roda antes da hidratação do Provider. Aguarda o fim dos efeitos
+    // síncronos do commit para capturar a geração correta da sessão.
+    await Promise.resolve();
+    if (!tentativaAtual()) return;
+    const geracao = obterGeracaoSessaoItens();
+    if (obterUidSessaoItens() !== uid) {
+      if (tentativaAtual()) setResultadoAcesso({ chave, estado: acessoNegado('erro_verificacao') });
       return;
     }
-    try {
-      const r = await fetch(`/api/acesso?aparelho=${encodeURIComponent(aparelhoAtual())}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (!aindaMesmaConta()) return;
-      if (r.status === 401) {
-        limparGrantOffline(uid);
-        setAcesso({ verificado: true, aprovado: false, status: 'sessao_expirada', plano: 'teste', feedbackAtivo: false, flags: {} });
-        return;
+    const resultado = await consultarAcessoInicial({
+      uid, token: session.access_token, aparelho: aparelhoAtual(), offline: estaOffline,
+      verificarGrant: () => verificarGrantOfflineSeguro(uid, email), signal: controller.signal,
+    });
+    if (!tentativaAtual()) return;
+    if (obterUidSessaoItens() !== uid || obterGeracaoSessaoItens() !== geracao) {
+      setResultadoAcesso({ chave, estado: acessoNegado('erro_verificacao') });
+      return;
+    }
+    if (resultado.limparGrant) limparGrantOffline(uid);
+    setResultadoAcesso({ chave, estado: resultado.estado });
+    if (resultado.online && resultado.estado.aprovado) {
+      salvarGrantOfflineAssinado(uid, resultado.grantToken ?? null);
+      enviarUso({ abertura: true, tela: route.screen });
+      const aviso = resultado.aviso;
+      if (aviso && lerItemConta('tempus.aviso_visto', uid) !== aviso.id) {
+        salvarItemConta('tempus.aviso_visto', aviso.id, uid);
+        toast(`${aviso.titulo}: ${aviso.mensagem}`);
       }
-      if (r.status === 403) {
-        limparGrantOffline(uid);
-        const j = await r.json().catch(() => ({}));
-        if (!aindaMesmaConta()) return;
-        setAcesso({ verificado: true, aprovado: false, status: String(j.status || 'bloqueado'), plano: 'teste', feedbackAtivo: false, flags: {} });
-        return;
-      }
-      if (!r.ok) {
-        // Falha do servidor/API nunca aprova conta automaticamente.
-        const resErr = await fallbackOfflineSeguro('erro_verificacao');
-        if (aindaMesmaConta()) setAcesso(resErr);
-        return;
-      }
-      const j = await r.json();
-      if (!aindaMesmaConta()) return;
-      const aprovado = Boolean(j.aprovado);
-      const novo: EstadoAcesso = {
-        verificado: true,
-        aprovado,
-        status: String(j.status || 'sem_convite'),
-        plano: String(j.plano || 'teste'),
-        feedbackAtivo: Boolean(j.feedback_ativo),
-        flags: (j.flags as Record<string, boolean>) || {},
-      };
-      setAcesso(novo);
-      if (aprovado) {
-        salvarGrantOfflineAssinado(uid, typeof j.offline_grant_token === 'string' ? j.offline_grant_token : null);
-        enviarUso({ abertura: true, tela: route.screen });
-        if (j.aviso?.id && lerItemConta('tempus.aviso_visto', uid) !== String(j.aviso.id)) {
-          salvarItemConta('tempus.aviso_visto', String(j.aviso.id), uid);
-          toast(`${j.aviso.titulo}: ${j.aviso.mensagem}`);
-        }
-      } else {
-        limparGrantOffline(uid);
-      }
-    } catch {
-      // Falha de conexão nunca aprova conta automaticamente.
-      const resCatch = await fallbackOfflineSeguro(estaOffline() ? 'offline_sem_autorizacao' : 'erro_verificacao');
-      if (aindaMesmaConta()) setAcesso(resCatch);
     }
   };
 
   useEffect(() => {
-    if (!session?.access_token) {
-      setAcesso(ACESSO_INICIAL);
-      return;
-    }
-    setAcesso(ACESSO_INICIAL);
-    checarAcesso();
-    const aoReconectar = () => { checarAcesso(); };
+    if (!loading && chaveAcesso) checarAcesso();
+    else setResultadoAcesso(null);
+    const aoReconectar = () => { if (!loading && chaveAcesso) checarAcesso(); };
     window.addEventListener('online', aoReconectar);
-    return () => window.removeEventListener('online', aoReconectar);
-  }, [session?.access_token, session?.user?.id]);
+    return () => {
+      tentativaAcessoRef.current?.abort();
+      window.removeEventListener('online', aoReconectar);
+    };
+  }, [chaveAcesso, loading]);
 
   useEffect(() => {
     if (!session?.access_token || !acesso.aprovado) return;
@@ -375,11 +339,12 @@ export function App() {
     };
   }, [session?.access_token]);
 
-  if (loading) return null;
+  if (loading && reautenticarAbertura) return <Login erroInicial="Não conseguimos recuperar sua sessão. Entre novamente; seus dados locais serão preservados." />;
+  if (loading) return <TelaAbertura etapa="sessao" falhou={erroInicializacao} />;
   if (recuperandoSenha) return <Login modoInicial="redefinir" erroInicial={erroRecuperacao} aoConcluirRedefinicao={concluirRecuperacaoSenha} />;
   if (!session) return <Login erroInicial={erroRecuperacao} />;
   if (!acesso.verificado) {
-    return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}><div className="card muted">Verificando acesso…</div></div>;
+    return <TelaAbertura etapa="acesso" />;
   }
   if (!acesso.aprovado) {
     return <AcessoRestrito email={session.user.email || ''} status={acesso.status} aoVerificar={checarAcesso} />;

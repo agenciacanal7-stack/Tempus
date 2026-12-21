@@ -224,11 +224,11 @@ async function aquecerCache() {
     const lista = Array.isArray(j.arquivos) ? j.arquivos : [];
     if (!lista.length) return;
     const c = await caches.open(CACHE);
-    const urlsValidas = new Set(lista.map((u) => new URL(u, self.location.origin).href));
+    const shells = lista.filter((u) => u === '/' || u === '/index.html');
+    const assets = lista.filter((u) => !shells.includes(u));
     const faltam = [];
-    for (const u of lista) {
-      const existe = await c.match(u);
-      if (!existe) faltam.push(u);
+    for (const u of assets) {
+      if (!await c.match(u)) faltam.push(u);
     }
     for (let i = 0; i < faltam.length; i += 6) {
       await Promise.all(
@@ -239,12 +239,13 @@ async function aquecerCache() {
         ),
       );
     }
-    const keys = await c.keys();
-    await Promise.all(
-      keys
-        .filter((k) => new URL(k.url).pathname.startsWith('/assets/') && !urlsValidas.has(k.url))
-        .map((k) => c.delete(k)),
-    );
+    // Só atualiza o shell no aquecimento após garantir os arquivos da versão.
+    for (const u of assets) if (!await c.match(u)) return;
+    await Promise.all(shells.map((u) => fetch(u, { cache: 'no-store' })
+      .then((res) => respostaPodeIrParaCache(res) ? c.put(u, res) : null)
+      .catch(() => null)));
+    // Não remover bundles de uma versão ainda referenciada por HTML offline ou abas abertas.
+    // O navegador pode desalojar cache público de assets por quota; nunca limpar dados da conta.
   } catch {
     /* sem rede agora: tenta de novo na próxima abertura */
   }

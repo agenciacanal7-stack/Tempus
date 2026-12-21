@@ -3,7 +3,7 @@ import { Titulo } from '../components/Titulo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTempus, openTasks, type Task } from '../store';
-import { useAssistente, falar, type RespostaIA } from '../ia';
+import { useAssistente, falar, falarRoteiroPublico, momentoVozAgora, type RespostaIA } from '../ia';
 import { RespostaCard, useChamada } from '../components/RespostaIA';
 import { Mic, type Ditado, type StatusGravacao } from '../components/Mic';
 import { VozOnda } from '../components/Dump';
@@ -67,8 +67,8 @@ export function Assistente({ go }: { go: (s: string) => void }) {
         <button className="btn primary principal" disabled={!!carregando || !duvida.trim()}>Me ajude a escolher</button></form>{resultado('decidir')}</> },
     { id: 'detetive', grupo: 'destravar', icone: '🕵️', nome: 'O que ando adiando?', faz: 'Mostra o que está sendo empurrado e por quê, sem bronca.',
       corpo: () => <>{botao('detetive', 'detetive', 'Investigar', true)}{resultado('detetive')}</> },
-    { id: 'resumo', grupo: 'conversar', icone: '🎙️', nome: 'Resumo do dia falado', faz: 'A IA lê em voz alta como está o seu dia.',
-      corpo: () => <><button className="btn primary principal" disabled={!!carregando} onClick={() => rodar('resumo', async () => { const r = await pedir('resumo'); falar(r.texto, 'Resumo do dia'); return r; })}>Ouvir o resumo</button>{resultado('resumo')}</> },
+    { id: 'resumo', grupo: 'conversar', icone: '🎙️', nome: 'Resumo e áudio do dia', faz: 'Confira seu resumo e ouça uma mensagem em voz natural.',
+      corpo: () => <><button className="btn primary principal" disabled={!!carregando} onClick={() => rodar('resumo', async () => { const r = await pedir('resumo'); if (r.origem !== 'local') void falar(r.texto, 'Resumo do dia'); else if (r.vozPublica) void falarRoteiroPublico(momentoVozAgora()); return r; })}>Ver resumo e ouvir</button>{resultado('resumo')}{resposta?.chave === 'resumo' && resposta.r.origem === 'local' && resposta.r.vozPublica && <div className="small muted">A voz da IA oferece uma mensagem geral; o resumo pessoal fica no Dito.</div>}</> },
     { id: 'conversa', grupo: 'conversar', icone: '💬', nome: 'Conversar por voz', faz: 'Toque no microfone e pergunte, por exemplo: "o que eu tenho hoje?"',
       corpo: () => <><div className="row conversa" style={{ gap: 10 }}><span className="grow small muted">{gravandoVoz.gravando ? <><VozOnda nivel={gravandoVoz.nivel} />Gravando {Math.floor(gravandoVoz.segundos / 60)}:{String(gravandoVoz.segundos % 60).padStart(2, '0')} · toque no quadrado para enviar.</> : 'Toque no microfone e fale.'}</span>
         <Mic onText={setOuvindo} onStatus={setGravandoVoz} onFinal={(d) => { setOuvindo(''); setGravandoVoz({ gravando: false, segundos: 0, nivel: 0, temVoz: false }); if (d.text.trim() || d.audio) rodar('conversa', async () => { const r = await pedir('conversa', d.text.trim(), d.audio); falar(r.texto, 'Conversa'); return r; }); }} /></div>

@@ -210,11 +210,21 @@ export async function processarAcesso(
   const userDb = obterUserDb();
   if (!userDb) return res.status(500).json({ erro: 'Configuração de segurança do servidor incompleta.' });
 
+  // A abertura só precisa de identidade aprovada, flags, grant e aviso. A rota completa
+  // continua disponível em Ajustes, incluindo catálogo, limites e consumo.
+  const abertura = req.query?.modo === 'abertura';
   const dia = diaHoje();
+  const aparelho = typeof req.query?.aparelho === 'string' ? req.query.aparelho.slice(0, 120) : '';
+  const versao = typeof req.query?.versao === 'string' ? req.query.versao.slice(0, 40) : '';
   const [avisosRes, { data: cfg }, { data: usoHoje }] = await Promise.all([
     userDb.from('avisos_globais').select('id, titulo, mensagem, destino, destino_user_id, created_at').order('created_at', { ascending: false }).limit(20),
-    db.from('admin_config').select('*').eq('id', 1).maybeSingle(),
-    db.from('uso_diario').select('voz_usos, ia_usos').eq('user_id', acesso.user.id).eq('dia', dia).maybeSingle(),
+    db.from('admin_config').select(abertura ? 'feedback_ativo' : '*').eq('id', 1).maybeSingle(),
+    abertura ? Promise.resolve({ data: null }) : db.from('uso_diario').select('voz_usos, ia_usos').eq('user_id', acesso.user.id).eq('dia', dia).maybeSingle(),
+    acesso.conviteId ? db.from('convites').update({
+      ultimo_acesso: new Date().toISOString(),
+      ...(aparelho ? { ultimo_aparelho: aparelho } : {}),
+      ...(versao ? { versao_app: versao } : {}),
+    }).eq('id', acesso.conviteId) : Promise.resolve(),
   ]);
 
   let listaAvisos = (avisosRes.data || []) as Array<{ id: string; titulo: string; mensagem: string; destino: string; destino_user_id?: string | null; created_at: string }>;
@@ -229,18 +239,34 @@ export async function processarAcesso(
     ? { id: avisoEncontrado.id, titulo: avisoEncontrado.titulo, mensagem: avisoEncontrado.mensagem, destino: avisoEncontrado.destino, created_at: avisoEncontrado.created_at }
     : null;
 
+  const agora = Date.now();
+  const feedbackAtivo = Boolean(cfg?.feedback_ativo ?? true);
+  const grantAssinado = emitirGrantOfflineAssinado({
+    uid: acesso.user.id,
+    email: acesso.email,
+    plano: acesso.planoRaw,
+    feedbackAtivo,
+    flags: acesso.flags,
+    agoraMs: agora,
+  });
+  const respostaBase = {
+    aprovado: true,
+    uid: acesso.user.id,
+    email: acesso.email,
+    dono: acesso.dono,
+    status: 'aprovado',
+    plano: acesso.planoRaw,
+    plano_estrutura: acesso.plano,
+    flags: acesso.flags,
+    verificado_em: agora,
+    valido_ate: agora + JANELA_OFFLINE_MS,
+    offline_grant_token: grantAssinado?.token ?? null,
+    feedback_ativo: feedbackAtivo,
+    aviso: avisoParaUsuario,
+  };
+  if (abertura) return res.status(200).json(respostaBase);
+
   const iaPausada = typeof cfg?.ia_pausada === 'boolean' ? cfg.ia_pausada : true;
-
-  if (acesso.conviteId) {
-    const aparelho = typeof req.query?.aparelho === 'string' ? req.query.aparelho.slice(0, 120) : '';
-    const versao = typeof req.query?.versao === 'string' ? req.query.versao.slice(0, 40) : '';
-    await db.from('convites').update({
-      ultimo_acesso: new Date().toISOString(),
-      ...(aparelho ? { ultimo_aparelho: aparelho } : {}),
-      ...(versao ? { versao_app: versao } : {}),
-    }).eq('id', acesso.conviteId);
-  }
-
   const planoEfetivo = await resolverPlanoEfetivoConta(db, {
     userId: acesso.user.id,
     planoLegado: acesso.planoRaw,
@@ -252,31 +278,9 @@ export async function processarAcesso(
     ehProprietarioApp: acesso.dono,
   });
 
-  const agora = Date.now();
-  const feedbackAtivo = Boolean(cfg?.feedback_ativo ?? true);
-  const grantAssinado = emitirGrantOfflineAssinado({
-    uid: acesso.user.id,
-    email: acesso.email,
-    plano: acesso.planoRaw,
-    feedbackAtivo,
-    flags: acesso.flags,
-    agoraMs: agora,
-  });
   return res.status(200).json({
-    aprovado: true,
-    uid: acesso.user.id,
-    email: acesso.email,
-    dono: acesso.dono,
-    status: 'aprovado',
-    plano: acesso.planoRaw,
-    plano_estrutura: acesso.plano,
+    ...respostaBase,
     plano_efetivo: planoEfetivo,
-    flags: acesso.flags,
-    verificado_em: agora,
-    valido_ate: agora + JANELA_OFFLINE_MS,
-    offline_grant_token: grantAssinado?.token ?? null,
-    feedback_ativo: feedbackAtivo,
-    aviso: avisoParaUsuario,
     limites: {
       ia_pausada: iaPausada,
       voz_usos: planoEfetivo.ferramentas.voz?.consumo ?? (usoHoje?.voz_usos || 0),
