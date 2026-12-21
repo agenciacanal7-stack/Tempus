@@ -7,8 +7,15 @@
     "errorPath": "index.html",
     "allowNavigation": [
       "tempus-mu-three.vercel.app",
+      "*.supabase.co",
       "accounts.google.com",
-      "*.supabase.co"
+      "*.google.com",
+      "*.google.com.br",
+      "accounts.youtube.com",
+      "*.youtube.com",
+      "*.gstatic.com",
+      "*.googleusercontent.com",
+      "*.googleapis.com"
     ]
   },
   "ios": {
