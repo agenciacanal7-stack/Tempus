@@ -3,6 +3,7 @@
 import { supabase } from './supabase';
 import type { Task } from './store';
 import { isIOSApp } from './ios';
+import { isDesktop } from './desktop';
 
 export type GEvent = { id: string; title: string; date: string; endDate?: string | null; time: string | null; end: string | null; calendar: string };
 
@@ -18,12 +19,13 @@ export type ResultadoConexaoGoogle = 'renovado' | 'conectado' | 'cancelado' | 'r
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
 const CHAVE_HASH_RETORNO = 'dito.google.retorno_hash';
 const MSG_OAUTH_TIPO = 'dito-google-oauth';
+const NOME_POPUP_OAUTH = 'dito_google_oauth';
 
 let conexaoEmAndamento: Promise<ResultadoConexaoGoogle> | null = null;
 
 function ehAppNativoOuStandalone(): boolean {
   if (typeof window === 'undefined') return false;
-  if (isIOSApp()) return true;
+  if (isIOSApp() || isDesktop()) return true;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
   if (cap?.isNativePlatform?.()) return true;
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches
@@ -33,16 +35,29 @@ function ehAppNativoOuStandalone(): boolean {
 
 /**
  * Executa antes da montagem do app quando a janela atual é o popup de retorno do OAuth.
- * Notifica a janela principal (mesma origem) e fecha o popup sem reiniciar o aplicativo.
+ * Suporta COOP do Google (quando window.opener é zerado) usando window.name + BroadcastChannel.
  */
 export function tratarRetornoPopupGoogle(): boolean {
   if (typeof window === 'undefined') return false;
   if (!window.location.search.includes('google=')) return false;
-  if (!window.opener || window.opener === window) return false;
+  const temOpener = Boolean(window.opener && window.opener !== window);
+  const ehNomePopup = window.name === NOME_POPUP_OAUTH;
+  if (!temOpener && !ehNomePopup) return false;
   try {
     const params = new URLSearchParams(window.location.search);
     const status = params.get('google') || 'erro';
-    window.opener.postMessage({ type: MSG_OAUTH_TIPO, status }, window.location.origin);
+    if (temOpener) {
+      try {
+        window.opener.postMessage({ type: MSG_OAUTH_TIPO, status }, window.location.origin);
+      } catch { /* fallback abaixo */ }
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel(MSG_OAUTH_TIPO);
+        ch.postMessage({ type: MSG_OAUTH_TIPO, status });
+        ch.close();
+      } catch { /* ignora */ }
+    }
     window.close();
     return true;
   } catch {
@@ -96,10 +111,12 @@ async function chamarGoogleBackend<T>(body: Record<string, unknown>): Promise<T>
 function aguardarPopupOAuth(popup: Window): Promise<string> {
   return new Promise((resolve) => {
     let concluido = false;
+    let canal: BroadcastChannel | null = null;
     const finalizar = (status: string) => {
       if (concluido) return;
       concluido = true;
       window.removeEventListener('message', onMsg);
+      try { canal?.close(); } catch { /* ignora */ }
       clearInterval(timerFechado);
       clearTimeout(timerLimite);
       resolve(status);
@@ -112,6 +129,17 @@ function aguardarPopupOAuth(popup: Window): Promise<string> {
       }
     };
     window.addEventListener('message', onMsg);
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        canal = new BroadcastChannel(MSG_OAUTH_TIPO);
+        canal.onmessage = (ev) => {
+          const d = ev.data as { type?: string; status?: string } | null;
+          if (d?.type === MSG_OAUTH_TIPO && typeof d.status === 'string') {
+            finalizar(d.status);
+          }
+        };
+      } catch { /* ignora */ }
+    }
     const timerFechado = setInterval(() => {
       try {
         if (popup.closed) finalizar('cancelado');
