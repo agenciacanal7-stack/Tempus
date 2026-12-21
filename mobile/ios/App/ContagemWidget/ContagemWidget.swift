@@ -4,12 +4,23 @@ import ActivityKit
 
 // Contagem regressiva grande na tela bloqueada e na Dynamic Island.
 // O relógio corre sozinho (Text com timerInterval), sem o app precisar estar aberto.
+// Tarefa 1.6.4 (M3): por padrão exibe apenas resumo genérico; quando o usuário autoriza
+// título completo por conta, ainda aplica `.privacySensitive()` para respeitar a privacidade
+// da tela bloqueada configurada no iOS.
 @main
 struct ContagemWidgets: WidgetBundle {
     var body: some Widget { ContagemAoVivoWidget() }
 }
 
 private let verde = Color(red: 0.36, green: 0.55, blue: 0.45)
+
+private func textoSeguroLiveActivity(_ attr: ContagemAtributos) -> String {
+    if attr.modoPrivado {
+        return attr.taskId == "foco" ? "Foco em andamento" : "Contagem em andamento"
+    }
+    let limpo = attr.titulo.trimmingCharacters(in: .whitespacesAndNewlines)
+    return limpo.isEmpty ? "Contagem em andamento" : limpo
+}
 
 struct ContagemAoVivoWidget: Widget {
     var body: some WidgetConfiguration {
@@ -19,6 +30,7 @@ struct ContagemAoVivoWidget: Widget {
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { ctx in
             let faixa = ctx.attributes.inicio...max(ctx.state.fim, ctx.attributes.inicio.addingTimeInterval(1))
+            let rotulo = textoSeguroLiveActivity(ctx.attributes)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label("Contagem", systemImage: "timer").font(.caption).foregroundStyle(.secondary)
@@ -32,7 +44,11 @@ struct ContagemAoVivoWidget: Widget {
                         .multilineTextAlignment(.center)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(ctx.attributes.titulo).font(.headline).lineLimit(1)
+                    if ctx.attributes.modoPrivado {
+                        Text(rotulo).font(.headline).lineLimit(1)
+                    } else {
+                        Text(rotulo).font(.headline).lineLimit(1).privacySensitive()
+                    }
                 }
             } compactLeading: {
                 Image(systemName: "timer").foregroundStyle(verde)
@@ -50,6 +66,7 @@ struct TelaBloqueada: View {
     var body: some View {
         let fim = ctx.state.fim
         let inicio = ctx.attributes.inicio
+        let rotulo = textoSeguroLiveActivity(ctx.attributes)
         // Antes do início o relógio fica parado no tempo escolhido; a partir dele, corre sozinho.
         let faixa = inicio...max(fim, inicio.addingTimeInterval(1))
         let hm = DateFormatter()
@@ -57,7 +74,11 @@ struct TelaBloqueada: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "timer")
-                Text(ctx.attributes.titulo).lineLimit(1)
+                if ctx.attributes.modoPrivado {
+                    Text(rotulo).lineLimit(1)
+                } else {
+                    Text(rotulo).lineLimit(1).privacySensitive()
+                }
                 Spacer()
                 Text(ctx.attributes.hora).foregroundStyle(.white.opacity(0.75))
             }

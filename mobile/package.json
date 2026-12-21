@@ -1,7 +1,7 @@
 {
   "name": "tempus-ios",
   "private": true,
-  "version": "1.0.9",
+  "version": "1.0.10",
   "scripts": {
     "cap": "cap"
   },

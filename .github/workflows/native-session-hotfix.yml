@@ -1,0 +1,96 @@
+name: Dito — compilar hotfix nativo isolado
+on:
+  push:
+    branches: [hotfix/native-session-20261221]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-session-hotfix-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Dependências iOS
+        working-directory: mobile
+        run: npm ci && npx cap sync ios
+      - name: Compilar iPhone sem assinatura
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Verificar identidade, cofre e extensão
+        working-directory: mobile/ios/App
+        run: |
+          set -euo pipefail
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          A=Payload/App.app
+          test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Info.plist")" = app.tempus.micael
+          test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$A/Info.plist")" = 1.0.10
+          grep -q 'https://tempus-mu-three.vercel.app/' "$A/capacitor.config.json"
+          test -f "$A/public/index.html"
+          strings "$A/App" > /tmp/dito-ios-symbols.txt
+          grep -q CofreSessaoPlugin /tmp/dito-ios-symbols.txt
+          grep -q CofreConteudoPlugin /tmp/dito-ios-symbols.txt
+          grep -q LocalNotificationsPlugin /tmp/dito-ios-symbols.txt
+          test -d "$A/PlugIns/ContagemWidget.appex"
+          zip -qry Dito_1.0.10.ipa Payload
+          shasum -a 256 Dito_1.0.10.ipa > Dito_1.0.10.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dito-iPhone-1.0.10
+          path: |
+            mobile/ios/App/Dito_1.0.10.ipa
+            mobile/ios/App/Dito_1.0.10.ipa.sha256
+          retention-days: 3
+          if-no-files-found: error
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DITO_SUPABASE_ORIGIN: https://hcvaeffqxqucjiqihtyl.supabase.co
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Dependências Mac
+        working-directory: desktop
+        run: npm ci
+      - name: Testes locais da migração
+        working-directory: desktop/src-tauri
+        run: cargo test --locked --lib
+      - name: Compilar app universal, sem publicar release
+        working-directory: desktop
+        run: npx tauri build --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Verificar identidade e empacotamento
+        working-directory: desktop/src-tauri
+        run: |
+          set -euo pipefail
+          A=target/universal-apple-darwin/release/bundle/macos/Dito.app
+          test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Contents/Info.plist")" = app.tempus.micael
+          test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$A/Contents/Info.plist")" = 1.4.1
+          lipo -verify_arch arm64 x86_64 "$A/Contents/MacOS/dito"
+          strings "$A/Contents/MacOS/dito" > /tmp/dito-mac-symbols.txt
+          grep -q session_storage_status /tmp/dito-mac-symbols.txt
+          mkdir -p entrega
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg entrega/
+          (cd entrega && shasum -a 256 *.dmg > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dito-Mac-1.4.1
+          path: desktop/src-tauri/entrega/*
+          retention-days: 3
+          if-no-files-found: error

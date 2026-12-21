@@ -1,10 +1,36 @@
 import SwiftUI
+import WebKit
 import Capacitor
 
-// Tela do Capacitor + plugins próprios do Tempus (contagem ao vivo).
+// Tela do Capacitor + plugins próprios do Dito + proteção nativa da ponte (Tarefa 1.7.2).
 class TempusViewController: CAPBridgeViewController {
+    private var proxyBridgeSeguro: ProxyMensagemBridgeCapacitor?
+
     override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(SegurancaNavegacaoPlugin())
         bridge?.registerPluginInstance(ContagemAoVivoPlugin())
+        bridge?.registerPluginInstance(CofreSessaoPlugin())
+        bridge?.registerPluginInstance(CofreConteudoPlugin())
+        instalarProxySegurancaBridge()
+    }
+
+    private func instalarProxySegurancaBridge() {
+        guard let wv = self.webView,
+              let innerHandler = wv.navigationDelegate as? WKScriptMessageHandler else {
+            // Fail-closed: sem acesso ao CapacitorBridge/WKWebView, mantém o guardião inativo
+            // para bloquear automaticamente qualquer operação privilegiada.
+            return
+        }
+        let proxy = ProxyMensagemBridgeCapacitor(innerHandler: innerHandler, expectedWebView: wv)
+        let ucc = wv.configuration.userContentController
+        ucc.removeScriptMessageHandler(forName: "bridge")
+        ucc.add(proxy, name: "bridge")
+        self.proxyBridgeSeguro = proxy
+        GuardiaoPonteNativa.shared.registrarWebViewEProxy(webView: wv, ativo: true)
+    }
+
+    deinit {
+        self.webView?.configuration.userContentController.removeScriptMessageHandler(forName: "bridge")
     }
 }
 

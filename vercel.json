@@ -41,5 +41,8 @@
       "source": "/admin",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
