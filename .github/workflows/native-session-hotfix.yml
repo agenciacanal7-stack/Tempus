@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           A=target/universal-apple-darwin/release/bundle/macos/Dito.app
-          test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Contents/Info.plist")" = app.tempus.micael
+          test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Contents/Info.plist")" = app.tempus.mikael
           test "$( /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$A/Contents/Info.plist")" = 1.4.1
           lipo -verify_arch arm64 x86_64 "$A/Contents/MacOS/dito"
           strings "$A/Contents/MacOS/dito" > /tmp/dito-mac-symbols.txt
