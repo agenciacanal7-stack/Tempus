@@ -113,13 +113,12 @@ export function Sonhos({ param }: { param?: string }) {
       },
       { sumirEm: 3500, aoErrar: () => { setPensando(false); return {}; } }).catch(() => setPensando(false));
   };
-  // Uma provocação nova por dia, sozinha, ao abrir o mural.
+  // Carrega o último estado salvo do coach ao abrir o mural, sem disparar chamada automática de IA.
   const pediuHoje = useRef(false);
   useEffect(() => {
     if (!sonhos.pronto || pediuHoje.current) return;
     pediuHoje.current = true;
-    if (!coach || coach.data !== today()) provocar();
-    else setNovasOn(coach.r.novas.map(() => true));
+    if (coach) setNovasOn(coach.r.novas.map(() => true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sonhos.pronto]);
 
