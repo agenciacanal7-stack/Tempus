@@ -1,7 +1,7 @@
 name: Dito — compilar hotfix nativo isolado
 on:
   push:
-    branches: [hotfix/native-session-20261221]
+    branches: [hotfix/native-session-20261221, fix/native-p0-p1-20261221]
   workflow_dispatch:
 permissions:
   contents: read
