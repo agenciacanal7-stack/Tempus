@@ -10,6 +10,7 @@ import { listaVisual } from '../listas';
 import { useItensCompartilhado } from '../itens';
 import { topicos, type FotoTarefa } from './TaskRow';
 import { AvisosAoVivo } from './AvisosTarefa';
+import { ehImagemAnexo, formatarTamanhoAnexo, type AnexoTarefa } from '../anexos';
 
 const diaBonito = (d: string) => (d === today() ? 'Hoje' : d === tomorrow() ? 'Amanhã' : shortDate(d));
 
@@ -22,6 +23,7 @@ export function TaskView({ task: inicial, onClose }: { task: Task; onClose: () =
   const [confirmar, setConfirmar] = useState(false);
   const prog = useProgresso(task.id);
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((f) => f.dados.task_id === task.id);
+  const anexos = useItensCompartilhado<AnexoTarefa>('anexo').filter((a) => a.dados.task_id === task.id);
   const premio = useItensCompartilhado<{ task_id: string; texto: string }>('recompensa').find((r) => r.dados.task_id === task.id)?.dados.texto;
   const done = Boolean(task.done_at);
   const nota = task.kind === 'nota';
@@ -113,6 +115,22 @@ export function TaskView({ task: inicial, onClose }: { task: Task; onClose: () =
           )}
           {premio && !done && <div className="ver-bloco small"><Ic e="🎁" /> Depois: {premio}</div>}
           {foto && <img src={foto.dados.foto} alt={`Foto de ${task.title}`} style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 12, alignSelf: 'flex-start' }} />}
+          {anexos.length > 0 && (
+            <div className="ver-bloco col" style={{ gap: 8 }}>
+              <div className="small muted">Anexos · {anexos.length}</div>
+              <div className="col" style={{ gap: 6 }}>
+                {anexos.map((ax) => (
+                  <a key={ax.id} href={ax.dados.dataUrl} download={ax.dados.nome} className="row" style={{ gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, background: 'var(--soft)', textDecoration: 'none', color: 'inherit' }}>
+                    {ehImagemAnexo(ax.dados.mime)
+                      ? <img src={ax.dados.dataUrl} alt={ax.dados.nome} style={{ width: 42, height: 42, objectFit: 'cover', borderRadius: 8, flex: 'none' }} />
+                      : <Ic e="📄" size={18} />}
+                    <span className="small grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ax.dados.nome}</span>
+                    <span className="small muted" style={{ fontSize: 11 }}>{formatarTamanhoAnexo(ax.dados.tamanho)}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           {!nota && (
             <div className="painel-rodape ver-acoes">

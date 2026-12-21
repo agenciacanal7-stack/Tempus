@@ -93,7 +93,8 @@ function systemOrganizar(limite: number, tempo: ContextoTempo) {
 - Só data (sem hora e sem dia_inteiro) em tarefa/compromisso: mantenha a data exata, escolha horário livre na agenda (07:00–21:30, folga 15–30 min; se hoje, após ${tempo.horaAtual}) e marque sugerido=true.
 - Sem data e sem hora em tarefa: encaixe nos próximos dias livres (essenciais hoje após ${tempo.horaAtual} ou amanhã; demais na semana, até ${limite}/dia, difíceis de manhã), sugerido=true. Notas ficam sem data/hora, duracao_min=0, sugerido=false.
 
-6) TÍTULO, DURAÇÃO E PRIORIDADE:
+6) TÍTULO, ORTOGRAFIA, DURAÇÃO E PRIORIDADE:
+- Revise rigorosamente ortografia, acentuação, concordância e pontuação em português do Brasil tanto na transcrição quanto nos títulos, subtarefas e notas. Remova vícios de fala ("ãh", "tipo assim", "né") sem alterar o sentido do que foi dito.
 - Duração falada = exata; senão estime (15 min rápida, 30–45 min média, 60–90 min foco/reunião; 0 para nota/aniversário).
 - Prioridade: essencial (urgente/prazo imediato/"é prioridade"), importante, normal ou pode_esperar.
 - Títulos até ~8 palavras, primeira letra maiúscula, sem ponto final, sem repetir data/hora. 1 a 3 tags minúsculas.`;
@@ -312,9 +313,9 @@ export async function processarOrganizar(req: Req, res: Res, deps?: DepsOrganiza
   }
 
   const t0 = Date.now();
-  const RAPIDOS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'];
+  const RAPIDOS = ['gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-flash-latest'];
   const pedido = String(body?.modelo || '');
-  const baseModelos = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'];
+  const baseModelos = ['gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-flash-latest'];
   const modelos = Array.from(new Set(RAPIDOS.includes(pedido) ? [pedido, ...baseModelos] : baseModelos));
 
   const chamarGemini = deps?.chamarGeminiFn ?? chamarGeminiComRodizio;
@@ -326,7 +327,7 @@ export async function processarOrganizar(req: Req, res: Res, deps?: DepsOrganiza
     parts,
     generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: SCHEMA },
     thinkingPreferido: 'off',
-    timeoutMs: 40000,
+    timeoutMs: 25000,
     checarPausa: async () => (await verificarEstadoIAPausada(db)).pausada,
   });
 

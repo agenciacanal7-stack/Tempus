@@ -12,10 +12,25 @@ import { listaVisual } from '../listas';
 import { addDays, shortDate, today, ymd } from '../dates';
 
 export function Tarefas() {
-  const { tasks, setStatus, deleteTask, updateTask } = useTempus();
+  const { tasks, setStatus, deleteTask, updateTask, addTask } = useTempus();
   const guardadas = setAsideTasks(tasks);
   const notas = notesOf(tasks);
   const [list, setList] = useState<string>('Todas');
+  const [criando, setCriando] = useState<null | 'tarefa' | 'nota'>(null);
+  const [novoTitulo, setNovoTitulo] = useState('');
+  const salvarRapido = async () => {
+    const t = novoTitulo.trim();
+    if (!t || !criando) return;
+    if (criando === 'nota') {
+      await addTask(t, { kind: 'nota', due_date: null, due_time: null });
+      toast('Nota salva');
+    } else {
+      await addTask(t, { kind: 'tarefa', list: list === 'Todas' ? 'Geral' : list });
+      toast('Tarefa criada');
+    }
+    setNovoTitulo('');
+    setCriando(null);
+  };
   const open = openTasks(tasks);
   const lists = ['Todas', ...Array.from(new Set(open.map((t) => t.list || 'Geral')))];
   const [filtro, setFiltroState] = useState<string>(() => localStorage.getItem('tempus.filtro') || '');
@@ -48,6 +63,28 @@ export function Tarefas() {
   return (
     <>
       <Titulo id="tarefas" />
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" className="btn primary principal" onClick={() => setCriando(criando === 'tarefa' ? null : 'tarefa')}>
+          <Ic e="✓" cor="currentColor" /> Nova tarefa
+        </button>
+        <button type="button" className="btn ghost" onClick={() => setCriando(criando === 'nota' ? null : 'nota')}>
+          <Ic e="📝" /> Nova nota
+        </button>
+      </div>
+      {criando && (
+        <div className="card row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input
+            className="input grow"
+            autoFocus
+            value={novoTitulo}
+            onChange={(e) => setNovoTitulo(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); salvarRapido(); } if (e.key === 'Escape') setCriando(null); }}
+            placeholder={criando === 'nota' ? 'Escreva sua nota…' : 'Nova tarefa…'}
+          />
+          <button type="button" className="btn ghost" disabled={!novoTitulo.trim()} onClick={salvarRapido}>Salvar</button>
+          <button type="button" className="btn link" onClick={() => setCriando(null)}>Cancelar</button>
+        </div>
+      )}
       <div className="pills" style={{ alignItems: 'center' }}>
         {lists.map((l) => <button key={l} className={`btn ${l === list ? 'primary' : ''}`} style={{ minHeight: 40, padding: '8px 14px', borderRadius: 999 }} onClick={() => setList(l)}><Ic e={listaVisual(l).icone} /> {l}</button>)}
         <Help label="Como funcionam as listas?">Toque na tarefa e dê um nome de lista (ex.: Trabalho, Casa).</Help>

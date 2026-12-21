@@ -18,11 +18,12 @@ import { remediosDoDia } from '../cuidados';
 import { estadoAgendaGoogle } from '../agendaEstado';
 import { connectGoogle } from '../google';
 import { useHojeLocal } from '../useHojeLocal';
+import { HoraPicker } from '../components/HoraPicker';
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export function Agenda() {
-  const { tasks, events, google, reloadGoogle, updateTask, settings } = useTempus();
+  const { tasks, events, google, reloadGoogle, updateTask, addTask, settings } = useTempus();
   const open = openTasks(tasks);
   const [vista, setVistaState] = useState<string>(() => localStorage.getItem('tempus.agenda') || 'lista');
   const setVista = (v: string) => { setVistaState(v); localStorage.setItem('tempus.agenda', v); };
@@ -31,6 +32,24 @@ export function Agenda() {
   const [sobre, setSobre] = useState('');
   const d0 = useHojeLocal();
   const agendaGoogle = estadoAgendaGoogle(google);
+  const [criando, setCriando] = useState<null | 'compromisso' | 'nota'>(null);
+  const [novoTitulo, setNovoTitulo] = useState('');
+  const [novaData, setNovaData] = useState(() => ymd(new Date()));
+  const [novaHora, setNovaHora] = useState('');
+  const salvarRapido = async () => {
+    const t = novoTitulo.trim();
+    if (!t || !criando) return;
+    if (criando === 'nota') {
+      await addTask(t, { kind: 'nota', due_date: null, due_time: null });
+      toast('Nota salva');
+    } else {
+      await addTask(t, { kind: 'compromisso', due_date: novaData || ymd(new Date()), due_time: novaHora || null });
+      toast('Compromisso criado na agenda');
+    }
+    setNovoTitulo('');
+    setNovaHora('');
+    setCriando(null);
+  };
 
   const mover = async (id: string, dia: string) => {
     const t = tasks.find((x) => x.id === id);
@@ -88,8 +107,14 @@ export function Agenda() {
           {agendaGoogle.acao === 'tentar' && <button type="button" className="btn link" onClick={() => reloadGoogle()}>Tentar novamente</button>}
         </div>
       )}
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <div className="segmentos">{[['lista', 'Próximos dias'], ['semana', 'Semana'], ['mes', 'Mês']].map(([v, n]) => <button key={v} type="button" className={vista === v ? 'on' : ''} onClick={() => setVista(v)}>{n}</button>)}</div>
+        <button type="button" className="btn primary principal" onClick={() => { setCriando(criando === 'compromisso' ? null : 'compromisso'); setNovaData(ymd(new Date())); }}>
+          <Ic e="📅" cor="currentColor" /> Novo compromisso
+        </button>
+        <button type="button" className="btn ghost" onClick={() => setCriando(criando === 'nota' ? null : 'nota')}>
+          <Ic e="📝" /> Nova nota
+        </button>
         {vista !== 'lista' && (
           <div className="row" style={{ gap: 4, marginLeft: 'auto' }}>
             <button className="btn ghost" onClick={() => passo(-1)} aria-label="Anterior">‹</button>
@@ -99,6 +124,29 @@ export function Agenda() {
           </div>
         )}
       </div>
+
+      {criando && (
+        <div className="card col" style={{ gap: 10 }}>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input
+              className="input grow"
+              autoFocus
+              value={novoTitulo}
+              onChange={(e) => setNovoTitulo(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); salvarRapido(); } if (e.key === 'Escape') setCriando(null); }}
+              placeholder={criando === 'nota' ? 'Escreva sua nota…' : 'Título do compromisso…'}
+            />
+            {criando === 'compromisso' && (
+              <>
+                <input className="input" type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} style={{ width: 'auto' }} />
+                <HoraPicker value={novaHora} onChange={setNovaHora} rotulo="Horário do compromisso" />
+              </>
+            )}
+            <button type="button" className="btn ghost" disabled={!novoTitulo.trim()} onClick={salvarRapido}>Salvar</button>
+            <button type="button" className="btn link" onClick={() => setCriando(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
 
       {vista === 'lista' && (
         <div className="grid3">

@@ -12,6 +12,7 @@ import { HoraPicker } from './HoraPicker';
 import type { FotoTarefa } from './TaskRow';
 import { useAlertas, alertaDe, salvarAlerta } from '../alertas';
 import { AvisosEscolha } from './AvisosTarefa';
+import { ehImagemAnexo, formatarTamanhoAnexo, prepararAnexoArquivo, type AnexoTarefa } from '../anexos';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const { tasks, events, updateTask, deleteTask } = useTempus();
@@ -27,15 +28,24 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const [subs, setSubs] = useState<Subtarefa[]>(task.subtasks || []);
   const [novaSub, setNovaSub] = useState('');
   const novaSubRef = useRef<HTMLInputElement>(null);
+  const subRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const focarSub = (idx: number) => {
+    requestAnimationFrame(() => subRefs.current[idx]?.focus());
+  };
+  const inserirSubAbaixo = (k: number) => {
+    setSubs((xs) => [...xs.slice(0, k + 1), { t: '', done: false }, ...xs.slice(k + 1)]);
+    focarSub(k + 1);
+  };
   const adicionarSubtarefa = () => {
     const t = novaSub.trim();
     if (!t) return;
     setSubs((xs) => [...xs, { t, done: false }]);
     setNovaSub('');
-    novaSubRef.current?.focus();
+    requestAnimationFrame(() => novaSubRef.current?.focus());
   };
   const pedir = useAssistente();
   const foto = useItensCompartilhado<FotoTarefa>('foto').find((x) => x.dados.task_id === task.id);
+  const anexos = useItensCompartilhado<AnexoTarefa>('anexo').filter((x) => x.dados.task_id === task.id);
   const recomp = useItensCompartilhado<{ task_id: string; texto: string }>('recompensa').find((x) => x.dados.task_id === task.id);
   const alerta = alertaDe(useAlertas(), task.id);
   const [antes, setAntes] = useState<number[]>(alerta?.dados.antes || []);
@@ -65,6 +75,21 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
       mexerCompartilhado<FotoTarefa>('foto', (xs) => [...xs.filter((x) => x.id !== salvo.id), salvo]);
     }
     toast('Foto guardada na tarefa');
+  };
+  const anexarDocumentoOuFoto = async (file: File) => {
+    try {
+      const dados = await prepararAnexoArquivo(file, task.id);
+      const salvo = await criarItemOffline('anexo', dados);
+      mexerCompartilhado<AnexoTarefa>('anexo', (xs) => [...xs.filter((x) => x.id !== salvo.id), salvo]);
+      toast('Anexo guardado');
+    } catch (e) {
+      toast((e as Error).message || 'Não foi possível anexar o arquivo.');
+    }
+  };
+  const removerAnexo = async (id: string) => {
+    mexerCompartilhado<AnexoTarefa>('anexo', (xs) => xs.filter((x) => x.id !== id));
+    await apagarItemOffline('anexo', id);
+    toast('Anexo removido');
   };
   const [iaOcupada, setIaOcupada] = useState('');
   const [iaTexto, setIaTexto] = useState('');
@@ -102,7 +127,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     const lista = tags.split(',').map((x) => x.trim()).filter(Boolean);
     setTags((chata ? lista.filter((x) => x.replace(/^#/, '').toLowerCase() !== 'chata') : [...lista, 'chata']).join(', '));
   };
-  const temDetalhes = !!(f.first_step || f.notes || subs.length || foto || premio);
+  const temDetalhes = !!(f.first_step || f.notes || subs.length || foto || anexos.length || premio);
   return (
     <div className="overlay painel-fundo" onClick={onClose} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div className="modal painel" role="dialog" aria-label="Editar tarefa" onClick={(e) => e.stopPropagation()}>
@@ -158,14 +183,22 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
                   <li key={k}>
                     <button type="button" className={`caixinha ${x.done ? 'ok' : ''}`} style={{ width: 18, height: 18, padding: 0 }} aria-label={x.done ? 'Desmarcar' : 'Marcar'} onClick={() => setSubs(subs.map((y, z) => (z === k ? { ...y, done: !y.done } : y)))} />
                     <input
+                      ref={(el) => { subRefs.current[k] = el; }}
                       value={x.t}
                       onChange={(e) => setSubs(subs.map((y, z) => (z === k ? { ...y, t: e.target.value } : y)))}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          novaSubRef.current?.focus();
+                          if (x.t.trim()) inserirSubAbaixo(k);
+                          else novaSubRef.current?.focus();
+                        } else if (e.key === 'Backspace' && !x.t) {
+                          e.preventDefault();
+                          setSubs(subs.filter((_, z) => z !== k));
+                          if (k > 0) focarSub(k - 1);
+                          else novaSubRef.current?.focus();
                         }
                       }}
+                      placeholder="Digite a subtarefa e aperte Enter…"
                       aria-label="Subtarefa"
                     />
                     <button type="button" aria-label="Tirar subtarefa" onClick={() => setSubs(subs.filter((_, z) => z !== k))}>×</button>
@@ -215,11 +248,27 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
             </div>
             <label className="col small">Tags (separe por vírgula)<input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="trabalho, carisma" /></label>
             <button type="button" className={`tag add ${chata ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} aria-pressed={chata} onClick={alternarChata}><Ic e="🗝️" /> {chata ? 'É chata: vale +15 XP' : 'É chata? (vira tesouro, +15 XP)'}</button>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <label className="btn ghost"><Ic e="📷" /> {foto ? 'Trocar foto' : 'Lembrete com foto'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) anexar(f); }} /></label>
+              <label className="btn ghost"><Ic e="📎" /> Anexar foto ou documento<input type="file" accept="image/*,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx" style={{ display: 'none' }} onChange={(e) => { const fl = e.target.files?.[0]; if (fl) anexarDocumentoOuFoto(fl); e.target.value = ''; }} /></label>
               {foto && <img src={foto.dados.foto} alt="" style={{ height: 48, borderRadius: 8 }} />}
               {foto && <button type="button" className="btn link" onClick={async () => { mexerCompartilhado<FotoTarefa>('foto', (xs) => xs.filter((x) => x.id !== foto.id)); await apagarItemOffline('foto', foto.id); toast('Foto tirada'); }}>Tirar foto</button>}
             </div>
+            {anexos.length > 0 && (
+              <div className="col" style={{ gap: 6 }}>
+                <span className="small muted">Anexos ({anexos.length})</span>
+                {anexos.map((ax) => (
+                  <div key={ax.id} className="row" style={{ gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, background: 'var(--soft)' }}>
+                    {ehImagemAnexo(ax.dados.mime)
+                      ? <img src={ax.dados.dataUrl} alt={ax.dados.nome} style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 6, flex: 'none' }} />
+                      : <Ic e="📄" size={18} />}
+                    <a href={ax.dados.dataUrl} download={ax.dados.nome} className="small grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ax.dados.nome}</a>
+                    <span className="small muted" style={{ fontSize: 11 }}>{formatarTamanhoAnexo(ax.dados.tamanho)}</span>
+                    <button type="button" className="btn ghost pequeno" aria-label="Remover anexo" onClick={() => removerAnexo(ax.id)}>×</button>
+                  </div>
+                ))}
+              </div>
+            )}
             <label className="col small"><Ic e="🎁" /> Recompensa depois (opcional)<input className="input" value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Ex.: 15 min de série, um café gostoso" /></label>
             <label className="col small">Notas<textarea className="input" rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
           </div>
