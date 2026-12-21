@@ -13,7 +13,7 @@ export type NotifPrefs = {
   live_activity_titulo?: boolean;
 };
 export type AguaPrefs = { peso: number; treino: boolean; calor: boolean };
-export type PerfilPrefs = { nomeCompleto: string; nascimento: string; whatsapp?: string };
+export type PerfilPrefs = { nomeCompleto: string; nascimento: string; whatsapp?: string; profissao?: string };
 export type PrivacidadePrefs = {
   memoria_ia: boolean;
   personalizacao_ia: boolean;
@@ -32,7 +32,7 @@ export const NOTIF_PADRAO: NotifPrefs = {
   live_activity_titulo: false,
 };
 export const AGUA_PADRAO: AguaPrefs = { peso: 0, treino: false, calor: false };
-export const PERFIL_PADRAO: PerfilPrefs = { nomeCompleto: '', nascimento: '', whatsapp: '' };
+export const PERFIL_PADRAO: PerfilPrefs = { nomeCompleto: '', nascimento: '', whatsapp: '', profissao: '' };
 export const PRIVACIDADE_PADRAO: PrivacidadePrefs = {
   memoria_ia: true,
   personalizacao_ia: true,

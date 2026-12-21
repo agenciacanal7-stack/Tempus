@@ -97,7 +97,12 @@ function systemOrganizar(limite: number, tempo: ContextoTempo) {
 - Revise rigorosamente ortografia, acentuação, concordância e pontuação em português do Brasil tanto na transcrição quanto nos títulos, subtarefas e notas. Remova vícios de fala ("ãh", "tipo assim", "né") sem alterar o sentido do que foi dito.
 - Duração falada = exata; senão estime (15 min rápida, 30–45 min média, 60–90 min foco/reunião; 0 para nota/aniversário).
 - Prioridade: essencial (urgente/prazo imediato/"é prioridade"), importante, normal ou pode_esperar.
-- Títulos até ~8 palavras, primeira letra maiúscula, sem ponto final, sem repetir data/hora. 1 a 3 tags minúsculas.`;
+- Títulos até ~8 palavras, primeira letra maiúscula, sem ponto final, sem repetir data/hora. 1 a 3 tags minúsculas.
+
+7) ENTREGAS COM PRAZO FINAL ("até X horas") E PROFISSÃO:
+- Quando a pessoa disser que precisa ENTREGAR ou FINALIZAR um trabalho/projeto "até HH:MM" (ex.: "entregar vídeo até 14h"), considere a profissão informada no contexto e a complexidade real do trabalho para estimar a duração necessária em duracao_min (ex.: edição de vídeo = 120 a 180 min).
+- Calcule automaticamente o HORÁRIO DE INÍCIO subtraindo duracao_min do prazo final (ex.: prazo 14:00 - 3h = hora "11:00" e duracao_min 180, nunca antes de ${tempo.horaAtual} se for hoje) e registre o prazo final nas notas ("Entrega até 14:00").
+- Quebre o trabalho em 3 a 6 subtarefas práticas e sequenciais do processo daquela profissão (ex.: separar material, montagem inicial, ajustes finais, revisão e envio) para que nenhuma etapa seja esquecida.`;
 }
 
 export type TarefaBruta = {
@@ -247,7 +252,7 @@ export async function processarOrganizar(req: Req, res: Res, deps?: DepsOrganiza
   let body: {
     texto?: string; audio?: string; arquivo?: string; mime?: string;
     agenda?: string; limite?: number; glossario?: string; modelo?: string;
-    hoje_local?: string; hora_local?: string; fuso?: string;
+    hoje_local?: string; hora_local?: string; fuso?: string; profissao?: string;
   };
   try {
     body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as typeof body;
@@ -287,9 +292,10 @@ export async function processarOrganizar(req: Req, res: Res, deps?: DepsOrganiza
   if (!perm.permitido) return res.status(perm.status || 429).json({ erro: perm.erro });
   const tempo = contextoTempo({ hojeLocal: body?.hoje_local, horaLocal: body?.hora_local, fuso: body?.fuso });
   const glos = body?.glossario ? `\nGlossário pessoal (nomes/termos da pessoa):\n${String(body.glossario).slice(0, 1500)}` : '';
+  const prof = body?.profissao ? `\nProfissão da pessoa: ${String(body.profissao).trim().slice(0, 100)}` : '';
   const agenda = String(body?.agenda || '').slice(0, 4500);
   const limite = Math.max(1, Math.min(20, Number(body?.limite) || 5));
-  const contexto = `Agora: ${tempo.agoraTexto} (hoje=${tempo.hoje}, hora=${tempo.horaAtual}, fuso=${tempo.fuso}).\nCalendário dos próximos 14 dias:\n${tempo.tabela14Dias}${glos}\n\nAgenda ocupada (próximos 14 dias):\n${agenda || '(livre)'}`;
+  const contexto = `Agora: ${tempo.agoraTexto} (hoje=${tempo.hoje}, hora=${tempo.horaAtual}, fuso=${tempo.fuso}).${prof}\nCalendário dos próximos 14 dias:\n${tempo.tabela14Dias}${glos}\n\nAgenda ocupada (próximos 14 dias):\n${agenda || '(livre)'}`;
 
   const parts: unknown[] = [];
 

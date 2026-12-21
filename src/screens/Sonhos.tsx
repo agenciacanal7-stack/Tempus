@@ -207,6 +207,8 @@ export function Sonhos({ param }: { param?: string }) {
 
       <Jornada ativos={ativos} abrir={setAberto} novo={novo} setNovo={setNovo} criar={async (t, h) => { const it = await criar(t, h); setNovo(null); setAberto(it.id); }} />
 
+      <GaleriaMural />
+
       {conquistados.length > 0 && (
         <details className="card col">
           <summary className="h2" style={{ cursor: 'pointer' }}><Ic e="🏆" /> Sonhos conquistados ({conquistados.length})</summary>
@@ -235,6 +237,78 @@ function Sugeridos({ lista, criar }: { lista: NonNullable<RespostaIA['sonhos']>;
         </div>
       ))}
     </div>
+  );
+}
+
+const MAX_FOTOS_MURAL = 8;
+type FotoMural = { foto: string; legenda?: string };
+
+function GaleriaMural() {
+  const galeria = useItens<FotoMural>('mural_foto');
+  const [ampliada, setAmpliada] = useState<Item<FotoMural> | null>(null);
+  const [subindo, setSubindo] = useState(false);
+
+  const adicionarFotos = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    const livres = Math.max(0, MAX_FOTOS_MURAL - galeria.itens.length);
+    if (!livres) { toast(`Seu mural já tem ${MAX_FOTOS_MURAL} fotos.`); return; }
+    setSubindo(true);
+    try {
+      const lista = Array.from(files).slice(0, livres);
+      for (const fl of lista) {
+        const foto = await fotoPequena(fl);
+        await galeria.criar({ foto, legenda: '' });
+      }
+      toast(lista.length === 1 ? 'Foto adicionada ao mural' : `${lista.length} fotos adicionadas ao mural`);
+    } catch {
+      toast('Não foi possível adicionar a foto agora.');
+    } finally {
+      setSubindo(false);
+    }
+  };
+
+  return (
+    <section className="card col" style={{ gap: 12 }}>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div className="col" style={{ gap: 2 }}>
+          <h2 className="h2" style={{ margin: 0 }}><Ic e="🖼️" /> Galeria do seu mural</h2>
+          <span className="small muted">Suba até {MAX_FOTOS_MURAL} imagens que representam a vida que você quer construir ({galeria.itens.length}/{MAX_FOTOS_MURAL}).</span>
+        </div>
+        {galeria.itens.length < MAX_FOTOS_MURAL && (
+          <label className="btn ghost" style={{ cursor: 'pointer' }}>
+            <Ic e="📷" /> {subindo ? 'Salvando…' : 'Adicionar fotos'}
+            <input type="file" accept="image/*" multiple style={{ display: 'none' }} disabled={subindo} onChange={(e) => { adicionarFotos(e.target.files); e.target.value = ''; }} />
+          </label>
+        )}
+      </div>
+
+      <div className="mural-galeria-grid">
+        {galeria.itens.map((item) => (
+          <button key={item.id} type="button" className="mural-galeria-quad" onClick={() => setAmpliada(item)} aria-label="Ampliar foto do mural">
+            <img src={item.dados.foto} alt={item.dados.legenda || 'Imagem do mural de sonhos'} />
+          </button>
+        ))}
+        {galeria.itens.length < MAX_FOTOS_MURAL && (
+          <label className="mural-galeria-quad mural-galeria-add" aria-label="Adicionar foto ao mural">
+            <Ic e="📷" size={22} />
+            <span className="small muted">Adicionar</span>
+            <input type="file" accept="image/*" multiple style={{ display: 'none' }} disabled={subindo} onChange={(e) => { adicionarFotos(e.target.files); e.target.value = ''; }} />
+          </label>
+        )}
+      </div>
+
+      {ampliada && (
+        <div className="priv-modal-fundo" role="dialog" aria-modal="true" aria-label="Foto do mural" onClick={() => setAmpliada(null)}>
+          <div className="card col mural-lightbox" onClick={(e) => e.stopPropagation()}>
+            <img src={ampliada.dados.foto} alt={ampliada.dados.legenda || 'Foto do mural'} className="mural-lightbox-img" />
+            <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+              <button type="button" className="btn link" onClick={async () => { await galeria.apagar(ampliada.id); setAmpliada(null); toast('Foto removida do mural'); }}>Remover foto</button>
+              <button type="button" className="btn ghost" onClick={() => setAmpliada(null)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

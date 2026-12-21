@@ -42,7 +42,7 @@ async function toBase64(b: Blob) {
 }
 
 export type Resultado = { transcricao: string; plano: string; itens: Proposta[] };
-type Ctx = { tasks: Task[]; events: { date: string; endDate?: string | null; time?: string | null; end?: string | null; title: string }[]; settings: { daily_limit: number } };
+type Ctx = { tasks: Task[]; events: { date: string; endDate?: string | null; time?: string | null; end?: string | null; title: string }[]; settings: { daily_limit: number; prefs?: Record<string, unknown> } };
 
 // Fila de revisões prontas: a central da IA abre o pop-up quando a IA termina.
 let revisoes: Resultado[] = [];
@@ -87,12 +87,15 @@ async function pedirIA(ditado: Ditado, ctx: Ctx): Promise<Resultado> {
       }),
   ].sort().slice(0, 60).join('\n');
   const { data } = await supabase.auth.getSession();
+  const perfilPrefs = (ctx.settings.prefs as { perfil?: { profissao?: string } } | null | undefined)?.perfil;
+  const profissao = String(perfilPrefs?.profissao || '').trim();
   const body: Record<string, unknown> = {
     agenda: busy,
     limite: ctx.settings.daily_limit,
     hoje_local: d0,
     hora_local: horaLocal,
     fuso,
+    ...(profissao ? { profissao } : {}),
   };
   const MAX_BYTES = 3_200_000;
   if (ditado.arquivo) {

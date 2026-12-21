@@ -69,7 +69,8 @@ export function Ajustes() {
   const [nomeCompleto, setNomeCompleto] = useState(prefs.perfil.nomeCompleto);
   const [nascimento, setNascimento] = useState(prefs.perfil.nascimento);
   const [whatsapp, setWhatsapp] = useState(prefs.perfil.whatsapp || '');
-  const [editPerfil, setEditPerfil] = useState<'chamado' | 'completo' | 'nascimento' | 'whatsapp' | null>(null);
+  const [profissao, setProfissao] = useState(prefs.perfil.profissao || '');
+  const [editPerfil, setEditPerfil] = useState<'chamado' | 'completo' | 'nascimento' | 'whatsapp' | 'profissao' | null>(null);
   const [busy, setBusy] = useState('');
   const [confirmarSaidaGlobal, setConfirmarSaidaGlobal] = useState(false);
   const [saindoGlobal, setSaindoGlobal] = useState(false);
@@ -87,7 +88,8 @@ export function Ajustes() {
     setNomeCompleto(prefs.perfil.nomeCompleto);
     setNascimento(prefs.perfil.nascimento);
     setWhatsapp(prefs.perfil.whatsapp || '');
-  }, [prefs.perfil.nomeCompleto, prefs.perfil.nascimento, prefs.perfil.whatsapp]);
+    setProfissao(prefs.perfil.profissao || '');
+  }, [prefs.perfil.nomeCompleto, prefs.perfil.nascimento, prefs.perfil.whatsapp, prefs.perfil.profissao]);
 
   const desk = isDesktop();
   const ios = isIOSApp();
@@ -293,6 +295,36 @@ export function Ajustes() {
                   }}
                   aoCancelar={() => setEditPerfil(null)}
                 />
+              )}
+            </div>
+
+            <div className="ajuste-item">
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div className="col" style={{ gap: 2 }}>
+                  <b className="small">Profissão</b>
+                  {editPerfil !== 'profissao' && (
+                    <span className="muted">{profissao || 'Não informada · ajuda a IA a calcular prazos e etapas das suas entregas'}</span>
+                  )}
+                </div>
+                {editPerfil !== 'profissao' && (
+                  <button type="button" className="btn ghost" onClick={() => { setProfissao(prefs.perfil.profissao || ''); setEditPerfil('profissao'); }}>Editar</button>
+                )}
+              </div>
+              {editPerfil === 'profissao' && (
+                <div className="col" style={{ gap: 8 }}>
+                  <input className="input" autoFocus value={profissao} onChange={(e) => setProfissao(e.target.value)} placeholder="Ex.: Editor de vídeo, Designer, Desenvolvedor, Médico…" maxLength={80} />
+                  <span className="small muted">Quando você pedir para entregar algo até X horas, a IA usa sua profissão para calcular o horário de início e as subtarefas.</span>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn primary" onClick={() => {
+                      const limpo = profissao.trim();
+                      setProfissao(limpo);
+                      salvarPerfil({ profissao: limpo });
+                      setEditPerfil(null);
+                      toast(limpo ? 'Profissão salva no seu perfil' : 'Profissão removida');
+                    }}>Salvar</button>
+                    <button type="button" className="btn ghost" onClick={() => { setProfissao(prefs.perfil.profissao || ''); setEditPerfil(null); }}>Cancelar</button>
+                  </div>
+                </div>
               )}
             </div>
           </section>
