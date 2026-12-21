@@ -277,7 +277,9 @@ public final class GuardiaoPonteNativa {
             return .failure("webview_ausente")
         }
         let wvId = ObjectIdentifier(wv)
-        let cbId = call.callbackId
+        guard let cbId = call.callbackId, !cbId.isEmpty else {
+            return .failure("callback_ausente")
+        }
         let agora = Date().timeIntervalSince1970
 
         lock.lock()

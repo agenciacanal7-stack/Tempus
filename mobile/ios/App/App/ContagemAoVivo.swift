@@ -542,8 +542,8 @@ public class CofreConteudoPlugin: CAPPlugin, CAPBridgedPlugin {
         case .success(nil):
             call.resolve(["estado": "ausente", "key_version": version])
         case .failure(let st):
-            let bloqueada = (st == errSecInteractionNotAllowed)
-            call.resolve(["estado": bloqueada ? "temporariamente_indisponivel" : "erro_cofre", "status": Int(st), "key_version": version])
+            let bloqueada = (st.status == errSecInteractionNotAllowed)
+            call.resolve(["estado": bloqueada ? "temporariamente_indisponivel" : "erro_cofre", "status": Int(st.status), "key_version": version])
         }
     }
 
