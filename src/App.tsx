@@ -182,11 +182,16 @@ export function App() {
   }), []);
 
   // A aprovação é vinculada ao usuário E token atuais, já no render (sem flash de outra conta).
-  const chaveAcesso = session?.user?.id ? session.user.id + ':' + (session.access_token || '') : '';
+  const uidAcesso = session?.user?.id || '';
+  const chaveAcesso = uidAcesso ? uidAcesso + ':' + (session?.access_token || '') : '';
   const chaveAcessoRef = useRef(chaveAcesso);
   chaveAcessoRef.current = chaveAcesso;
-  const [resultadoAcesso, setResultadoAcesso] = useState<{ chave: string; estado: EstadoAcesso } | null>(null);
-  const acesso = resultadoAcesso?.chave === chaveAcesso ? resultadoAcesso.estado : ACESSO_INICIAL;
+  const [resultadoAcesso, setResultadoAcesso] = useState<{ uid: string; chave: string; estado: EstadoAcesso } | null>(null);
+  const acesso = resultadoAcesso?.chave === chaveAcesso
+    ? resultadoAcesso.estado
+    : (uidAcesso && resultadoAcesso?.uid === uidAcesso && resultadoAcesso.estado.aprovado === true
+      ? resultadoAcesso.estado
+      : ACESSO_INICIAL);
   const tentativaAcessoRef = useRef<AbortController | null>(null);
   const [feedbackAberto, setFeedbackAberto] = useState(false);
 
@@ -227,14 +232,16 @@ export function App() {
     const uid = session.user.id;
     const email = (session.user.email || '').toLowerCase();
     const tentativaAtual = () => !controller.signal.aborted && tentativaAcessoRef.current === controller && chaveAcessoRef.current === chave;
-    setResultadoAcesso({ chave, estado: ACESSO_INICIAL });
+    // Mantém a tela estável durante renovação de token/reconexão da MESMA conta já aprovada;
+    // troca de conta ou primeira abertura continua bloqueada até validação real.
+    setResultadoAcesso((prev) => (prev && prev.uid === uid && prev.estado.aprovado ? prev : { uid, chave, estado: ACESSO_INICIAL }));
     // O efeito do filho roda antes da hidratação do Provider. Aguarda o fim dos efeitos
     // síncronos do commit para capturar a geração correta da sessão.
     await Promise.resolve();
     if (!tentativaAtual()) return;
     const geracao = obterGeracaoSessaoItens();
     if (obterUidSessaoItens() !== uid) {
-      if (tentativaAtual()) setResultadoAcesso({ chave, estado: acessoNegado('erro_verificacao') });
+      if (tentativaAtual()) setResultadoAcesso({ uid, chave, estado: acessoNegado('erro_verificacao') });
       return;
     }
     const resultado = await consultarAcessoInicial({
@@ -243,11 +250,11 @@ export function App() {
     });
     if (!tentativaAtual()) return;
     if (obterUidSessaoItens() !== uid || obterGeracaoSessaoItens() !== geracao) {
-      setResultadoAcesso({ chave, estado: acessoNegado('erro_verificacao') });
+      setResultadoAcesso({ uid, chave, estado: acessoNegado('erro_verificacao') });
       return;
     }
     if (resultado.limparGrant) limparGrantOffline(uid);
-    setResultadoAcesso({ chave, estado: resultado.estado });
+    setResultadoAcesso({ uid, chave, estado: resultado.estado });
     if (resultado.online && resultado.estado.aprovado) {
       salvarGrantOfflineAssinado(uid, resultado.grantToken ?? null);
       enviarUso({ abertura: true, tela: route.screen });
