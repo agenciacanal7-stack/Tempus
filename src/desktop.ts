@@ -90,7 +90,16 @@ export async function renovarSessaoDesktopCoordenada(force = false): Promise<Res
   try {
     const r = await call<RespostaRenovacaoDesktop>('refresh_session_coordinated', { force });
     return r || { status: 'network_error' };
-  } catch {
+  } catch (e) {
+    // App Mac antigo (sem o coordenador nativo): renova pelo próprio navegador embutido,
+    // para a sessão não expirar após 1 hora.
+    const msg = String((e as { message?: unknown })?.message ?? e ?? '').toLowerCase();
+    if (/not found|not allowed|unknown|undefined|nao encontrado/.test(msg)) {
+      try {
+        const { data, error } = await supabase.auth.refreshSession();
+        if (!error && data.session) return { status: 'refreshed', uid: data.session.user.id, expires_at: data.session.expires_at ?? null };
+      } catch { /* cai no retorno abaixo */ }
+    }
     return { status: 'network_error' };
   }
 }

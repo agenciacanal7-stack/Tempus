@@ -1,6 +1,7 @@
 import { comIcone } from './components/Ic';
 import { Protecao } from './components/Protecao';
 import { prefsLocais } from './prefs';
+import { supabase } from './supabase';
 import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
 import { MiniPlayerMusica } from './components/MiniPlayerMusica';
@@ -244,11 +245,26 @@ export function App() {
       if (tentativaAtual()) setResultadoAcesso({ uid, chave, estado: acessoNegado('erro_verificacao') });
       return;
     }
-    const resultado = await consultarAcessoInicial({
+    let resultado = await consultarAcessoInicial({
       uid, token: session.access_token, aparelho: aparelhoAtual(), offline: estaOffline,
       verificarGrant: () => verificarGrantOfflineSeguro(uid, email), signal: controller.signal,
     });
     if (!tentativaAtual()) return;
+    if (resultado.estado.status === 'sessao_expirada' && !estaOffline()) {
+      try {
+        const { data: renovado, error: errRenovar } = await supabase.auth.refreshSession();
+        if (!tentativaAtual()) return;
+        const novoToken = renovado?.session?.access_token;
+        const novoUid = renovado?.session?.user?.id;
+        if (!errRenovar && novoToken && novoUid === uid && novoToken !== session.access_token) {
+          resultado = await consultarAcessoInicial({
+            uid, token: novoToken, aparelho: aparelhoAtual(), offline: estaOffline,
+            verificarGrant: () => verificarGrantOfflineSeguro(uid, email), signal: controller.signal,
+          });
+          if (!tentativaAtual()) return;
+        }
+      } catch { /* mantém sessao_expirada abaixo se falhar */ }
+    }
     if (obterUidSessaoItens() !== uid || obterGeracaoSessaoItens() !== geracao) {
       setResultadoAcesso({ uid, chave, estado: acessoNegado('erro_verificacao') });
       return;
