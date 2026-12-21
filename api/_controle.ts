@@ -7,8 +7,8 @@ import { consumirRecursoSeguro, resolverPlanoEfetivoConta } from './_planos.js';
 export const DONO_EMAIL = 'agenciacanal7@gmail.com';
 export const DONO_ID = '3bbf9411-45dc-47b2-af2a-185206033a52';
 
-const ADMIN_MFA_MAX_AGE_DEFAULT = 14400; // 4 horas
-const ADMIN_IDLE_TIMEOUT_DEFAULT = 1800; // 30 minutos
+const ADMIN_MFA_MAX_AGE_DEFAULT = 43200; // 12 horas
+const ADMIN_IDLE_TIMEOUT_DEFAULT = 14400; // 4 horas
 const MFA_AMR_METHODS = new Set(['totp', 'mfa/totp', 'webauthn', 'mfa/webauthn', 'phone', 'mfa/phone']);
 
 function contaExcluida(user: { deleted_at?: string | null } | null | undefined): boolean {
