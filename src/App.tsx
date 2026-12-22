@@ -265,6 +265,16 @@ export function App() {
         }
       } catch { /* mantém sessao_expirada abaixo se falhar */ }
     }
+    if (resultado.estado.status === 'dispositivo_desconectado') {
+      limparGrantOffline(uid);
+      toast('Este aparelho foi desconectado da sua conta.');
+      try {
+        const { renovarDeviceIdLocal } = await import('./dispositivos');
+        renovarDeviceIdLocal();
+      } catch { /* ignora */ }
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      return;
+    }
     if (obterUidSessaoItens() !== uid || obterGeracaoSessaoItens() !== geracao) {
       setResultadoAcesso({ uid, chave, estado: acessoNegado('erro_verificacao') });
       return;

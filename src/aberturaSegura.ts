@@ -1,5 +1,6 @@
 // Prazos e decisão da abertura. Uma falha nunca concede acesso por si só.
 import type { EstadoAcesso } from './acessoOffline';
+import { obterDeviceIdLocal } from './dispositivos';
 
 export const PRAZO_SESSAO_MS = 12_000;
 export const PRAZO_ACESSO_MS = 8_000;
@@ -70,7 +71,7 @@ export async function consultarAcessoInicial(opts: {
   try {
     const { status, ok, dados } = await comPrazo(async (signal) => {
       const r = await (opts.fetcher ?? fetch)(`/api/acesso?modo=abertura&aparelho=${encodeURIComponent(opts.aparelho)}`, {
-        headers: { Authorization: `Bearer ${opts.token}` }, cache: 'no-store', signal,
+        headers: { Authorization: `Bearer ${opts.token}`, 'X-Dito-Device-Id': obterDeviceIdLocal() }, cache: 'no-store', signal,
       });
       // 401/403 não dependem de body bem formado para negar acesso.
       if (r.status === 401) return { status: 401, ok: false, dados: {} };

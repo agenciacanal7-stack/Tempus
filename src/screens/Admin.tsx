@@ -81,6 +81,14 @@ type DadosAdmin = {
   };
   convites: Convite[];
   aparelhos: Aparelho[];
+  regioesConexao?: Array<{
+    cidade: string;
+    estado: string;
+    pais: string;
+    aparelhos: number;
+    contas: number;
+    ultimoAcesso: string | null;
+  }>;
   erros: ErroAparelho[];
   avisos: AvisoGlobal[];
   usuarios: UsuarioAuth[];
@@ -1470,28 +1478,65 @@ export function Admin() {
           )}
 
           {aba === 'aparelhos' && (
-            <div className="adm-grid-2">
+            <div className="col" style={{ gap: 16 }}>
               <div className="adm-card">
-                <h2 className="h2">Aparelhos com notificação ligada</h2>
-                {(dados?.aparelhos || []).length === 0 && <p className="adm-sub">Nenhum aparelho registrado ainda.</p>}
-                {(dados?.aparelhos || []).map((a) => (
-                  <div key={a.id} className="adm-box">
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <strong>{a.email}</strong>
-                      <span className="adm-chip">{a.tipo}</span>
+                <h2 className="h2">Principais conexões por cidade e estado</h2>
+                <p className="adm-sub" style={{ marginTop: 4 }}>
+                  Resumo agregado dos aparelhos ativos (sem IP bruto nem dados pessoais).
+                </p>
+                {(() => {
+                  const regioes = dados?.regioesConexao || [];
+                  const maxAparelhos = Math.max(1, ...regioes.map((r) => r.aparelhos || 0));
+                  if (regioes.length === 0) {
+                    return <p className="adm-sub" style={{ marginTop: 8 }}>Nenhuma conexão com localização registrada ainda.</p>;
+                  }
+                  return (
+                    <div className="col" style={{ gap: 10, marginTop: 10 }}>
+                      {regioes.map((r, i) => {
+                        const local = [r.cidade, r.estado].filter(Boolean).join(', ') || 'Não informada';
+                        const rotulo = r.pais ? `${local} · ${r.pais}` : local;
+                        const pct = Math.max(6, Math.round((r.aparelhos / maxAparelhos) * 100));
+                        return (
+                          <div key={`${r.pais}-${r.estado}-${r.cidade}-${i}`} className="adm-box" style={{ gap: 6 }}>
+                            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <strong>{rotulo}</strong>
+                              <span className="adm-sub">
+                                {r.aparelhos} {r.aparelhos === 1 ? 'aparelho' : 'aparelhos'} · {r.contas} {r.contas === 1 ? 'conta' : 'contas'}
+                              </span>
+                            </div>
+                            <div style={{ height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: 'var(--accent)' }} />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <span className="adm-sub">Fuso {a.tz} · desde {formatarData(a.created_at)}</span>
-                  </div>
-                ))}
+                  );
+                })()}
               </div>
-              <div className="adm-card">
-                <h2 className="h2">Contas Google registradas</h2>
-                {(dados?.usuarios || []).map((u) => (
-                  <div key={u.id} className="adm-box">
-                    <strong>{u.email}</strong>
-                    <span className="adm-sub">Último login: {formatarData(u.last_sign_in_at)}</span>
-                  </div>
-                ))}
+              <div className="adm-grid-2">
+                <div className="adm-card">
+                  <h2 className="h2">Aparelhos com notificação ligada</h2>
+                  {(dados?.aparelhos || []).length === 0 && <p className="adm-sub">Nenhum aparelho registrado ainda.</p>}
+                  {(dados?.aparelhos || []).map((a) => (
+                    <div key={a.id} className="adm-box">
+                      <div className="row" style={{ justifyContent: 'space-between' }}>
+                        <strong>{a.email}</strong>
+                        <span className="adm-chip">{a.tipo}</span>
+                      </div>
+                      <span className="adm-sub">Fuso {a.tz} · desde {formatarData(a.created_at)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="adm-card">
+                  <h2 className="h2">Contas Google registradas</h2>
+                  {(dados?.usuarios || []).map((u) => (
+                    <div key={u.id} className="adm-box">
+                      <strong>{u.email}</strong>
+                      <span className="adm-sub">Último login: {formatarData(u.last_sign_in_at)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}

@@ -767,7 +767,7 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
 
   if (metodo === 'GET') {
     // M2: Projeção explícita de colunas mínimas em todas as tabelas (zero select('*')).
-    const [convRes, subRes, errRes, aviRes, usuariosRes, cfgRes, usoRes, tasksRes, fbRes, auditRes, privRes] = await Promise.all([
+    const [convRes, subRes, errRes, aviRes, usuariosRes, cfgRes, usoRes, tasksRes, fbRes, auditRes, privRes, sessDispRes] = await Promise.all([
       db.from('convites').select('id, nome, email, plataforma, status, plano, limite_voz_dia, limite_ia_dia, observacao, flags, ultimo_acesso, ultimo_aparelho, versao_app, created_at').order('created_at', { ascending: false }),
       db.from('push_subscriptions').select('id, user_id, endpoint, tz, created_at').order('created_at', { ascending: false }),
       db.from('erros_aparelho').select('id, aparelho, tela, mensagem, resolvido, created_at').order('created_at', { ascending: false }).limit(50),
@@ -784,6 +784,13 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
           .order('criado_em', { ascending: false })
           .limit(100)
       ).catch(() => ({ data: [], error: { code: '42P01', message: 'solicitacoes_privacidade unavailable' } })),
+      Promise.resolve(
+        db.from('sessoes_dispositivos')
+          .select('user_id, aparelho, cidade, estado, pais, ultimo_acesso')
+          .is('revogado_em', null)
+          .order('ultimo_acesso', { ascending: false })
+          .limit(500)
+      ).catch(() => ({ data: [], error: { code: '42P01', message: 'sessoes_dispositivos unavailable' } })),
     ]);
 
     // A2 + A4: Falha em qualquer consulta administrativa retorna 503 explícito (nunca lista vazia como 200).
@@ -963,6 +970,40 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
       concluido_em: typeof s.concluido_em === 'string' ? s.concluido_em : null,
     }));
 
+    const sessListaBruta = sessDispRes && !sessDispRes.error && Array.isArray(sessDispRes.data) ? sessDispRes.data : [];
+    const mapaRegioes = new Map<string, { cidade: string; estado: string; pais: string; aparelhos: number; usuarios: Set<string>; ultimoAcesso: string | null }>();
+    for (const s of sessListaBruta as Array<Record<string, unknown>>) {
+      const cidade = String(s.cidade || '').trim() || 'Não informada';
+      const estado = String(s.estado || '').trim();
+      const pais = String(s.pais || '').trim().toUpperCase();
+      const chave = `${pais}|${estado}|${cidade}`.toLowerCase();
+      const atual = mapaRegioes.get(chave) || {
+        cidade,
+        estado,
+        pais,
+        aparelhos: 0,
+        usuarios: new Set<string>(),
+        ultimoAcesso: null,
+      };
+      atual.aparelhos += 1;
+      if (typeof s.user_id === 'string' && s.user_id) atual.usuarios.add(s.user_id);
+      if (typeof s.ultimo_acesso === 'string' && (!atual.ultimoAcesso || s.ultimo_acesso > atual.ultimoAcesso)) {
+        atual.ultimoAcesso = s.ultimo_acesso;
+      }
+      mapaRegioes.set(chave, atual);
+    }
+    const regioesConexao = Array.from(mapaRegioes.values())
+      .map((r) => ({
+        cidade: r.cidade,
+        estado: r.estado,
+        pais: r.pais,
+        aparelhos: r.aparelhos,
+        contas: r.usuarios.size,
+        ultimoAcesso: r.ultimoAcesso,
+      }))
+      .sort((a, b) => b.aparelhos - a.aparelhos || b.contas - a.contas)
+      .slice(0, 20);
+
     return res.status(200).json({
       adminInfo: {
         email: adminAuth.email,
@@ -973,6 +1014,7 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
       },
       convites: convRes.data || [],
       aparelhos,
+      regioesConexao,
       erros: errRes.data || [],
       avisos: aviRes.data || [],
       usuarios,

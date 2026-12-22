@@ -1,6 +1,8 @@
 import { isIOSApp, topicoNtfy, ntfyLigado, ligarNtfy } from '../ios';
 import { Ic, comIcone } from '../components/Ic';
 import { Titulo } from '../components/Titulo';
+import { DispositivosConectados } from '../components/DispositivosConectados';
+import { renovarDeviceIdLocal } from '../dispositivos';
 import { useEffect, useState } from 'react';
 import { connectGoogle } from '../google';
 import { enablePush, pushActive, pushOn, pushSupported, testPush } from '../push';
@@ -483,6 +485,16 @@ export function Ajustes() {
               </button>
             </div>
           </section>
+          <DispositivosConectados
+            accessToken={session?.access_token}
+            onToast={(msg) => toast(msg)}
+            onSairEste={async () => {
+              renovarDeviceIdLocal();
+              await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+              await limparSessaoNativaSegura().catch(() => {});
+              toast('Este aparelho foi desconectado.');
+            }}
+          />
         </div>
       )}
 

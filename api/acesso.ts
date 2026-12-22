@@ -38,6 +38,118 @@ function lerBody(req: Req): Record<string, unknown> {
   return req.body as Record<string, unknown>;
 }
 
+function lerHeader(req: Req, nome: string): string {
+  const alvo = nome.toLowerCase();
+  for (const [k, v] of Object.entries(req.headers || {})) {
+    if (k.toLowerCase() === alvo) {
+      const val = Array.isArray(v) ? v[0] : v;
+      return typeof val === 'string' ? val.trim() : '';
+    }
+  }
+  return '';
+}
+
+function sanitizarDeviceId(bruto: string): string {
+  const limpo = String(bruto || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  return limpo.length >= 8 ? limpo : '';
+}
+
+function decodificarHeaderGeo(bruto: string, max: number): string {
+  if (!bruto) return '';
+  try {
+    return decodeURIComponent(bruto).trim().slice(0, max);
+  } catch {
+    return bruto.trim().slice(0, max);
+  }
+}
+
+function lerLocalizacaoVercel(req: Req): { cidade: string; estado: string; pais: string } {
+  return {
+    cidade: decodificarHeaderGeo(lerHeader(req, 'x-vercel-ip-city'), 120),
+    estado: decodificarHeaderGeo(lerHeader(req, 'x-vercel-ip-country-region'), 60),
+    pais: decodificarHeaderGeo(lerHeader(req, 'x-vercel-ip-country'), 10).toUpperCase(),
+  };
+}
+
+function descreverAparelho(ua: string, aparelho: string): string {
+  const u = (ua || '').toLowerCase();
+  const a = (aparelho || '').toLowerCase();
+  if (u.includes('tempusdesktop') || a.includes('mac')) return 'Dito para Mac';
+  if (u.includes('tempusios') || a === 'iphone' || a.includes('ios')) return 'Dito para iPhone';
+  const nav = u.includes('edg/')
+    ? 'Edge'
+    : u.includes('chrome/') && !u.includes('edg/')
+      ? 'Chrome'
+      : u.includes('firefox/')
+        ? 'Firefox'
+        : u.includes('safari/') && !u.includes('chrome/')
+          ? 'Safari'
+          : 'Navegador';
+  const so = u.includes('iphone')
+    ? 'iPhone'
+    : u.includes('ipad')
+      ? 'iPad'
+      : u.includes('android')
+        ? 'Android'
+        : u.includes('mac os')
+          ? 'Mac'
+          : u.includes('windows')
+            ? 'Windows'
+            : u.includes('linux')
+              ? 'Linux'
+              : 'Web';
+  return `${nav} no ${so}`.slice(0, 120);
+}
+
+function ehTabelaSessoesAusente(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  const txt = `${String(e?.code || '')} ${String(e?.message || '')}`.toLowerCase();
+  return txt.includes('42p01') || txt.includes('pgrst205') || txt.includes('sessoes_dispositivos');
+}
+
+async function registrarSessaoDispositivo(
+  db: SupabaseClient,
+  req: Req,
+  userId: string,
+  aparelho: string,
+  versao: string,
+): Promise<{ revogado: boolean }> {
+  const deviceId = sanitizarDeviceId(lerHeader(req, 'x-dito-device-id'));
+  if (!deviceId) return { revogado: false };
+  try {
+    const { data: existente, error: selErr } = await db
+      .from('sessoes_dispositivos')
+      .select('id, revogado_em, cidade, estado, pais')
+      .eq('user_id', userId)
+      .eq('device_id', deviceId)
+      .maybeSingle();
+    if (selErr) {
+      if (ehTabelaSessoesAusente(selErr)) return { revogado: false };
+      return { revogado: false };
+    }
+    if (existente?.revogado_em) return { revogado: true };
+
+    const geo = lerLocalizacaoVercel(req);
+    const ua = lerHeader(req, 'user-agent');
+    const descricao = descreverAparelho(ua, aparelho);
+    const payload = {
+      user_id: userId,
+      device_id: deviceId,
+      aparelho: (aparelho || 'web').slice(0, 40),
+      descricao,
+      versao_app: (versao || '').slice(0, 40),
+      cidade: geo.cidade || (typeof existente?.cidade === 'string' ? existente.cidade : ''),
+      estado: geo.estado || (typeof existente?.estado === 'string' ? existente.estado : ''),
+      pais: geo.pais || (typeof existente?.pais === 'string' ? existente.pais : ''),
+      ultimo_acesso: new Date().toISOString(),
+    };
+    await db.from('sessoes_dispositivos').upsert(payload, { onConflict: 'user_id,device_id' });
+    return { revogado: false };
+  } catch {
+    return { revogado: false };
+  }
+}
+
 export async function processarAcesso(
   req: Req,
   res: Res,
@@ -186,6 +298,56 @@ export async function processarAcesso(
       return res.status(200).json({ ok: true });
     }
 
+    if (acao === 'listar_dispositivos') {
+      const deviceAtual = sanitizarDeviceId(lerHeader(req, 'x-dito-device-id'));
+      const { data, error } = await db
+        .from('sessoes_dispositivos')
+        .select('id, device_id, aparelho, descricao, versao_app, cidade, estado, pais, ultimo_acesso, created_at')
+        .eq('user_id', acesso.user.id)
+        .is('revogado_em', null)
+        .order('ultimo_acesso', { ascending: false })
+        .limit(30);
+      if (error) {
+        if (ehTabelaSessoesAusente(error)) {
+          return res.status(200).json({ ok: true, dispositivos: [], migracaoPendente: true });
+        }
+        return res.status(503).json({ erro: 'Não foi possível carregar os dispositivos conectados.' });
+      }
+      const dispositivos = (data || []).map((d: Record<string, unknown>) => ({
+        id: String(d.id || ''),
+        device_id: String(d.device_id || ''),
+        aparelho: String(d.aparelho || 'web'),
+        descricao: String(d.descricao || 'Dispositivo'),
+        versao_app: String(d.versao_app || ''),
+        cidade: String(d.cidade || ''),
+        estado: String(d.estado || ''),
+        pais: String(d.pais || ''),
+        ultimo_acesso: typeof d.ultimo_acesso === 'string' ? d.ultimo_acesso : null,
+        atual: Boolean(deviceAtual && d.device_id === deviceAtual),
+      }));
+      return res.status(200).json({ ok: true, dispositivos, migracaoPendente: false });
+    }
+
+    if (acao === 'desconectar_dispositivo') {
+      const alvoId = String(b.id || '').trim();
+      const alvoDeviceId = sanitizarDeviceId(String(b.device_id || ''));
+      if (!alvoId && !alvoDeviceId) {
+        return res.status(400).json({ erro: 'Informe qual dispositivo deseja desconectar.' });
+      }
+      let query = db
+        .from('sessoes_dispositivos')
+        .update({ revogado_em: new Date().toISOString() })
+        .eq('user_id', acesso.user.id)
+        .is('revogado_em', null);
+      query = alvoId ? query.eq('id', alvoId) : query.eq('device_id', alvoDeviceId);
+      const { error } = await query;
+      if (error) {
+        if (ehTabelaSessoesAusente(error)) return res.status(200).json({ ok: true });
+        return res.status(503).json({ erro: 'Não foi possível desconectar este dispositivo.' });
+      }
+      return res.status(200).json({ ok: true });
+    }
+
     return res.status(400).json({ erro: 'Ação inválida.' });
   }
 
@@ -216,16 +378,29 @@ export async function processarAcesso(
   const dia = diaHoje();
   const aparelho = typeof req.query?.aparelho === 'string' ? req.query.aparelho.slice(0, 120) : '';
   const versao = typeof req.query?.versao === 'string' ? req.query.versao.slice(0, 40) : '';
-  const [avisosRes, { data: cfg }, { data: usoHoje }] = await Promise.all([
+  const [avisosRes, { data: cfg }, { data: usoHoje }, sessaoDisp] = await Promise.all([
     userDb.from('avisos_globais').select('id, titulo, mensagem, destino, destino_user_id, created_at').order('created_at', { ascending: false }).limit(20),
     db.from('admin_config').select(abertura ? 'feedback_ativo' : '*').eq('id', 1).maybeSingle(),
     abertura ? Promise.resolve({ data: null }) : db.from('uso_diario').select('voz_usos, ia_usos').eq('user_id', acesso.user.id).eq('dia', dia).maybeSingle(),
+    registrarSessaoDispositivo(db, req, acesso.user.id, aparelho, versao),
     acesso.conviteId ? db.from('convites').update({
       ultimo_acesso: new Date().toISOString(),
       ...(aparelho ? { ultimo_aparelho: aparelho } : {}),
       ...(versao ? { versao_app: versao } : {}),
     }).eq('id', acesso.conviteId) : Promise.resolve(),
   ]);
+  if (sessaoDisp.revogado) {
+    return res.status(200).json({
+      aprovado: false,
+      dono: false,
+      status: 'dispositivo_desconectado',
+      plano: 'teste',
+      plano_estrutura: normalizarPlano('teste'),
+      flags: {},
+      feedback_ativo: false,
+      aviso: null,
+    });
+  }
 
   let listaAvisos = (avisosRes.data || []) as Array<{ id: string; titulo: string; mensagem: string; destino: string; destino_user_id?: string | null; created_at: string }>;
   if (avisosRes.error) {
