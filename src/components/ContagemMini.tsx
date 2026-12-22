@@ -41,7 +41,6 @@ export function ContagemMini() {
   const alertas = useAlertas();
   const [agora, setAgora] = useState(Date.now());
   const [remoto, setRemoto] = useState<PayloadMini | null>(() => lerDestaqueSalvo());
-  const [minimizada, setMinimizada] = useState(false);
   const [demorou, setDemorou] = useState(false);
 
   useEffect(() => {
@@ -129,37 +128,6 @@ export function ContagemMini() {
   const pct = Math.min(100, Math.max(0, ((agora - c.inicio) / duracao) * 100));
   const textoRelogio = c.falta > 0 ? relogio(c.falta) : c.foco ? 'Tempo!' : 'Agora!';
 
-  if (minimizada) {
-    return (
-      <div className={`mini-contagem minimizada ${nivel}`} data-tauri-drag-region>
-        <div className="mini-linha" data-tauri-drag-region>
-          <span className="mini-ponto" aria-hidden="true" data-tauri-drag-region />
-          <span className="mini-relogio-compacto" data-tauri-drag-region>{textoRelogio}</span>
-          <span className="mini-acoes">
-            <button
-              type="button"
-              className="mini-fechar"
-              aria-label="Expandir a janelinha"
-              title="Expandir contagem"
-              onClick={() => setMinimizada(false)}
-            >
-              □
-            </button>
-            <button
-              type="button"
-              className="mini-fechar"
-              aria-label="Fechar a janelinha"
-              title="Fechar (a contagem continua no app e na barra de menus)"
-              onClick={fechar}
-            >
-              ✕
-            </button>
-          </span>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={`mini-contagem ${nivel}`} data-tauri-drag-region>
       <div className="mini-linha" data-tauri-drag-region>
@@ -170,8 +138,8 @@ export function ContagemMini() {
             type="button"
             className="mini-fechar"
             aria-label="Minimizar a janelinha"
-            title="Minimizar (a contagem continua ativa)"
-            onClick={() => setMinimizada(true)}
+            title="Esconder janelinha (a contagem continua no app e na barra de menus)"
+            onClick={fechar}
           >
             —
           </button>
