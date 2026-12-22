@@ -254,10 +254,41 @@ export function onTrayAction(cb: (action: string) => void) {
 }
 
 // Janelinha flutuante da contagem regressiva (app de Mac 1.2.6 em diante).
+export const CHAVE_MINI_DESTAQUE = 'tempus.mini.destaque';
+export const CANAL_MINI_CONTAGEM = 'dito-contagem-mini';
+let canalMini: BroadcastChannel | null = null;
+function publicarContagemMini(c: Destaque | null) {
+  try {
+    if (c) {
+      const payload = {
+        chave: c.chave,
+        titulo: c.titulo,
+        hora: c.hora,
+        inicio: c.inicio,
+        fim: c.fim,
+        foco: c.foco,
+        atualizadoEm: Date.now(),
+      };
+      localStorage.setItem(CHAVE_MINI_DESTAQUE, JSON.stringify(payload));
+      if (typeof BroadcastChannel !== 'undefined') {
+        canalMini = canalMini || new BroadcastChannel(CANAL_MINI_CONTAGEM);
+        canalMini.postMessage(payload);
+      }
+    } else {
+      localStorage.removeItem(CHAVE_MINI_DESTAQUE);
+      if (typeof BroadcastChannel !== 'undefined') {
+        canalMini = canalMini || new BroadcastChannel(CANAL_MINI_CONTAGEM);
+        canalMini.postMessage(null);
+      }
+    }
+  } catch { /* ignora se storage bloqueado */ }
+}
+
 export function fecharJanelaContagem() { call('janela_contagem', { abrir: false }).catch(() => {}); }
 let janelaAberta = '';
 export function janelaContagem(c: Destaque | null) {
   if (!isDesktop() || window.location.hash.startsWith('#contagem-mini')) return;
+  publicarContagemMini(c);
   const chave = c ? c.chave : '';
   if (chave === janelaAberta) return;
   janelaAberta = chave;

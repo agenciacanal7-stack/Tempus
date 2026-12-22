@@ -5,6 +5,7 @@ import { supabase } from './supabase';
 import { CentralIA } from './components/CentralIA';
 import { MiniPlayer } from './components/MiniPlayer';
 import { MiniPlayerMusica } from './components/MiniPlayerMusica';
+import { ContagemFlutuante } from './components/ContagemFlutuante';
 import { PuxarAtualizar } from './components/PuxarAtualizar';
 import { Ansiedade } from './components/Ansiedade';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
@@ -521,6 +522,7 @@ export function App() {
         <CentralIA />
         <MiniPlayer />
         <MiniPlayerMusica />
+        <ContagemFlutuante esconder={s === 'foco'} onAbrirFoco={() => go('foco')} />
         <Ansiedade />
         <Tour go={go} />
       </Protecao>
