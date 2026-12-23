@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTempus } from '../store';
 import { useAlertas, destaque, relogio, type Destaque } from '../alertas';
-import { CANAL_MINI_CONTAGEM, CHAVE_MINI_DESTAQUE, fecharJanelaContagem } from '../desktop';
+import { CANAL_MINI_CONTAGEM, CHAVE_MINI_DESTAQUE, CHAVE_MINI_FECHADA, fecharJanelaContagem } from '../desktop';
 import { salvarItemConta } from '../storageConta';
 
 type PayloadMini = {
@@ -58,8 +58,9 @@ export function ContagemMini() {
       if (typeof BroadcastChannel !== 'undefined') {
         bc = new BroadcastChannel(CANAL_MINI_CONTAGEM);
         bc.onmessage = (ev) => {
-          const d = ev.data as PayloadMini | null;
+          const d = ev.data as (PayloadMini & { acao?: string }) | null;
           if (!d) { setRemoto(null); return; }
+          if (d.acao === 'fechar') return;
           if (typeof d.chave === 'string' && typeof d.inicio === 'number' && typeof d.fim === 'number') {
             setRemoto(d);
           }
@@ -88,16 +89,36 @@ export function ContagemMini() {
       }
     : direto;
 
+  const solicitarFechamento = (chave?: string) => {
+    const alvo = chave || c?.chave || '';
+    if (alvo) {
+      try { localStorage.setItem(CHAVE_MINI_FECHADA, alvo); } catch { /* ignora */ }
+      try { salvarItemConta(CHAVE_MINI_FECHADA, alvo); } catch { /* ignora */ }
+    }
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel(CANAL_MINI_CONTAGEM);
+        bc.postMessage({ acao: 'fechar', chave: alvo });
+        setTimeout(() => { try { bc.close(); } catch { /* ignora */ } }, 150);
+      }
+    } catch { /* ignora */ }
+    fecharJanelaContagem();
+  };
+
   // Sem contagem por um tempo (tarefa feita, apagada ou passou): fecha sozinha.
   useEffect(() => {
     if ((loading && !remoto) || c) return;
-    const id = setTimeout(() => fecharJanelaContagem(), 15000);
+    const id = setTimeout(() => solicitarFechamento(''), 15000);
     return () => clearTimeout(id);
   }, [loading, !!c, !!remoto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fechar = () => {
-    if (c) salvarItemConta('tempus.mini.fechada', c.chave);
-    fecharJanelaContagem();
+  const fechar = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    e?.stopPropagation();
+    solicitarFechamento(c?.chave);
+  };
+
+  const pararDrag = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
   };
 
   if (!c) {
@@ -113,6 +134,8 @@ export function ContagemMini() {
             className="mini-fechar"
             aria-label="Fechar a janelinha"
             title="Fechar (a contagem continua no app)"
+            onMouseDown={pararDrag}
+            onPointerDown={pararDrag}
             onClick={fechar}
           >
             ✕
@@ -133,12 +156,14 @@ export function ContagemMini() {
       <div className="mini-linha" data-tauri-drag-region>
         <span className="mini-ponto" aria-hidden="true" data-tauri-drag-region />
         <span className="mini-titulo" data-tauri-drag-region>{c.titulo}{c.hora ? ` · ${c.foco ? 'até ' : ''}${c.hora}` : ''}</span>
-        <span className="mini-acoes">
+        <span className="mini-acoes" onMouseDown={pararDrag} onPointerDown={pararDrag}>
           <button
             type="button"
             className="mini-fechar"
             aria-label="Minimizar a janelinha"
             title="Esconder janelinha (a contagem continua no app e na barra de menus)"
+            onMouseDown={pararDrag}
+            onPointerDown={pararDrag}
             onClick={fechar}
           >
             —
@@ -148,6 +173,8 @@ export function ContagemMini() {
             className="mini-fechar"
             aria-label="Fechar a janelinha"
             title="Fechar (a contagem continua no app e na barra de menus)"
+            onMouseDown={pararDrag}
+            onPointerDown={pararDrag}
             onClick={fechar}
           >
             ✕

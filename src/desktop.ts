@@ -255,10 +255,67 @@ export function onTrayAction(cb: (action: string) => void) {
 
 // Janelinha flutuante da contagem regressiva (app de Mac 1.2.6 em diante).
 export const CHAVE_MINI_DESTAQUE = 'tempus.mini.destaque';
+export const CHAVE_MINI_FECHADA = 'tempus.mini.fechada';
 export const CANAL_MINI_CONTAGEM = 'dito-contagem-mini';
 let canalMini: BroadcastChannel | null = null;
+let ouvinteMiniAtivo = false;
+let fechadaLocal = '';
+
+function garantirCanalMini(): BroadcastChannel | null {
+  try {
+    if (typeof BroadcastChannel === 'undefined') return null;
+    if (!canalMini) canalMini = new BroadcastChannel(CANAL_MINI_CONTAGEM);
+    return canalMini;
+  } catch {
+    return null;
+  }
+}
+
+function lerMiniFechada(): string {
+  if (fechadaLocal) return fechadaLocal;
+  try {
+    const direta = localStorage.getItem(CHAVE_MINI_FECHADA) || '';
+    if (direta) return direta;
+  } catch { /* ignora */ }
+  return lerItemConta(CHAVE_MINI_FECHADA) || '';
+}
+
+function marcarMiniFechada(chave: string) {
+  fechadaLocal = chave;
+  try {
+    localStorage.setItem(CHAVE_MINI_FECHADA, chave);
+  } catch { /* ignora */ }
+  try {
+    salvarItemConta(CHAVE_MINI_FECHADA, chave);
+  } catch { /* ignora */ }
+}
+
+function iniciarOuvinteMainMini() {
+  if (ouvinteMiniAtivo || !isDesktop() || window.location.hash.startsWith('#contagem-mini')) return;
+  ouvinteMiniAtivo = true;
+  const processarFechamento = (chaveRaw?: string) => {
+    const chave = typeof chaveRaw === 'string' && chaveRaw ? chaveRaw : janelaAberta;
+    if (chave) marcarMiniFechada(chave);
+    janelaAberta = chave || '';
+    fecharJanelaContagem();
+  };
+  const bc = garantirCanalMini();
+  if (bc) {
+    bc.addEventListener('message', (ev) => {
+      const msg = ev.data as { acao?: string; chave?: string } | null;
+      if (msg && msg.acao === 'fechar') processarFechamento(msg.chave);
+    });
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key === CHAVE_MINI_FECHADA && e.newValue) {
+      processarFechamento(e.newValue);
+    }
+  });
+}
+
 function publicarContagemMini(c: Destaque | null) {
   try {
+    const bc = garantirCanalMini();
     if (c) {
       const payload = {
         chave: c.chave,
@@ -270,16 +327,10 @@ function publicarContagemMini(c: Destaque | null) {
         atualizadoEm: Date.now(),
       };
       localStorage.setItem(CHAVE_MINI_DESTAQUE, JSON.stringify(payload));
-      if (typeof BroadcastChannel !== 'undefined') {
-        canalMini = canalMini || new BroadcastChannel(CANAL_MINI_CONTAGEM);
-        canalMini.postMessage(payload);
-      }
+      bc?.postMessage(payload);
     } else {
       localStorage.removeItem(CHAVE_MINI_DESTAQUE);
-      if (typeof BroadcastChannel !== 'undefined') {
-        canalMini = canalMini || new BroadcastChannel(CANAL_MINI_CONTAGEM);
-        canalMini.postMessage(null);
-      }
+      bc?.postMessage(null);
     }
   } catch { /* ignora se storage bloqueado */ }
 }
@@ -288,11 +339,19 @@ export function fecharJanelaContagem() { call('janela_contagem', { abrir: false 
 let janelaAberta = '';
 export function janelaContagem(c: Destaque | null) {
   if (!isDesktop() || window.location.hash.startsWith('#contagem-mini')) return;
+  iniciarOuvinteMainMini();
   publicarContagemMini(c);
   const chave = c ? c.chave : '';
+  const fechada = lerMiniFechada();
+  if (!c || (fechada && fechada === chave)) {
+    if (janelaAberta !== '__fechada__') {
+      janelaAberta = '__fechada__';
+      fecharJanelaContagem();
+    }
+    return;
+  }
   if (chave === janelaAberta) return;
   janelaAberta = chave;
-  if (!c || lerItemConta('tempus.mini.fechada') === chave) { fecharJanelaContagem(); return; }
   call('janela_contagem', { abrir: true }).catch(() => {});
 }
 
