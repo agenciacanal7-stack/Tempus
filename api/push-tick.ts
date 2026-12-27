@@ -1,6 +1,7 @@
 // Roda a cada minuto (chamado pelo relógio do Supabase) e envia as notificações.
 import * as webpush from 'web-push';
 import { createClient } from '@supabase/supabase-js';
+import { chavesGemini } from './_controle.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -34,19 +35,23 @@ async function enviarNtfy(endpoint: string, m: { title: string; body: string; ur
 
 // Texto curto do coach para a notificação, sempre novo. Se a IA não responder, usa uma frase pronta.
 async function fraseCoach(contexto: string, reserva: string) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return reserva;
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
-      method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Você é o coach pessoal, carinhoso e próximo, de uma pessoa com TDAH e ansiedade, dentro do app Dito. Escreva UMA notificação curta (até 120 caracteres), em português do Brasil, falando direto com a pessoa (palavras neutras de gênero, sem emoji, sem aspas). Puxe conversa: pergunte como ela está, se travou em algo ou se quer ajuda, usando a situação real abaixo. Nunca cobre nem culpe. Situação: ${contexto}` }] }], generationConfig: { temperature: 1, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } } }),
-    });
-    clearTimeout(t);
-    const j = await r.json();
-    const txt = String(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '').replace(/["“”]/g, '').trim();
-    return txt && txt.length <= 180 ? txt : reserva;
-  } catch { return reserva; }
+  const chaves = chavesGemini();
+  if (!chaves.length) return reserva;
+  for (const key of chaves) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', {
+        method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Você é o coach pessoal, carinhoso e próximo, de uma pessoa com TDAH e ansiedade, dentro do app Dito. Escreva UMA notificação curta (até 120 caracteres), em português do Brasil, falando direto com a pessoa (palavras neutras de gênero, sem emoji, sem aspas). Puxe conversa: pergunte como ela está, se travou em algo ou se quer ajuda, usando a situação real abaixo. Nunca cobre nem culpe. Situação: ${contexto}` }] }], generationConfig: { temperature: 1, maxOutputTokens: 80, thinkingConfig: { thinkingBudget: 0 } } }),
+      });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const j = await r.json();
+      const txt = String(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '').replace(/["“”]/g, '').trim();
+      if (txt && txt.length <= 180) return txt;
+    } catch { continue; }
+  }
+  return reserva;
 }
 
 export default async function handler(req: { headers: Record<string, string | undefined> }, res: { status: (n: number) => { json: (b: unknown) => void } }) {

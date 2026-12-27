@@ -30,7 +30,7 @@ export function calcularBadge(
     return ess.length ? ess.length : Math.min(1, abertasHoje.length);
   }
   const hm = `${p(agora.getHours())}:${p(agora.getMinutes())}`;
-  const dosesPendentes = doses.filter((x) => !x.tomado && x.hora <= hm).length;
+  const dosesPendentes = doses.filter((x) => !x.tomado && (x.hora || '').slice(0, 5) <= hm).length;
   const tarefasNaHora = abertasHoje.filter((t) => t.due_time && t.due_time.slice(0, 5) <= hm).length;
   return dosesPendentes + tarefasNaHora;
 }

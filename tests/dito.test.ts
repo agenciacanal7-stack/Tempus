@@ -126,4 +126,28 @@ test('calcularBadge: modos nao, atividades e notificacoes', () => {
   assert.equal(calcularBadge('atividades', tasks, doses, true, agora), 1);
   // Modo notificacoes: 1 dose pendente até 10:30 + 1 tarefa com horário até 10:30 = 2
   assert.equal(calcularBadge('notificacoes', tasks, doses, false, agora), 2);
+
+  // Doses com formato contendo segundos (HH:MM:SS) são devidamente fatiadas e consideradas
+  const dosesComSegundos = [
+    { tomado: false, hora: '10:30:00' },
+    { tomado: false, hora: '10:31:00' },
+  ];
+  assert.equal(calcularBadge('notificacoes', [], dosesComSegundos, false, agora), 1);
 });
+
+test('chavesGemini: retorna chaves configuradas em ordem e filtra vazias', async () => {
+  const { chavesGemini } = await import('../api/_controle.ts');
+  const backup = { ...process.env };
+  try {
+    process.env.GEMINI_API_KEY = 'chave-1';
+    process.env.GEMINI_API_KEY_2 = '  ';
+    process.env.GEMINI_API_KEY_3 = 'chave-3';
+    const keys = chavesGemini();
+    assert.ok(keys.includes('chave-1'));
+    assert.ok(keys.includes('chave-3'));
+    assert.ok(!keys.includes('  '));
+  } finally {
+    process.env = backup;
+  }
+});
+

@@ -1,6 +1,7 @@
 // Biblioteca de música: recebe links do YouTube/YouTube Music, busca título e capa (oEmbed)
 // e pede ao Gemini um nome curto, o estilo e para que serve (trabalhar, relaxar...).
 import { createClient } from '@supabase/supabase-js';
+import { chavesGemini } from './_controle.js';
 
 export const config = { maxDuration: 30 };
 type Req = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
@@ -73,21 +74,25 @@ export default async function handler(req: Req, res: Res) {
   if (!validos.length) return res.status(400).json({ erro: 'Nenhum link do YouTube ou YouTube Music.' });
 
   let ia: { i: number; nome: string; genero: string; usos: string[]; emoji: string; descricao: string }[] = [];
-  const gkey = process.env.GEMINI_API_KEY || '';
-  if (gkey) {
+  const chaves = chavesGemini();
+  if (chaves.length) {
     const prompt = `Classifique estas músicas/playlists do YouTube para uma biblioteca pessoal de um app de foco (pessoa com TDAH). Para cada uma, dê um nome curto, o gênero, para que serve (1 a 3 usos) e um emoji. Use o título e o canal; se não houver título, deduza pelo que der e use genero "Outro".
 ${validos.map((x, i) => `${i}. título: "${x.titulo || '(sem título)'}" · canal: "${x.autor || '?'}" · tipo: ${x.list ? 'playlist' : 'vídeo'}`).join('\n')}`;
     const model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
-    const chamar = (extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gkey },
+    const chamar = (key: string, extra: Record<string, unknown>) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json', responseSchema: SCHEMA, ...extra } }),
     });
-    try {
-      let r = await chamar({ thinkingConfig: { thinkingLevel: 'minimal' } });
-      if (r.status === 400) r = await chamar({});
-      const j = await r.json();
-      ia = JSON.parse(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '[]');
-    } catch { /* sem IA, usa o título */ }
+    for (const key of chaves) {
+      try {
+        let r = await chamar(key, { thinkingConfig: { thinkingLevel: 'minimal' } });
+        if (r.status === 400) r = await chamar(key, {});
+        if (!r.ok) continue;
+        const j = await r.json();
+        ia = JSON.parse(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '[]');
+        if (Array.isArray(ia) && ia.length) break;
+      } catch { /* tenta próxima chave */ }
+    }
   }
   const itens = validos.map((x, i) => {
     const c = ia.find((y) => y.i === i);
