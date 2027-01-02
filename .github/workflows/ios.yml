@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths: ['mobile/**', '.github/workflows/ios.yml']
   push:
-    branches: [main, 'claude/**', 'fix/**']
+    branches: [main, 'claude/**']
     paths: ['mobile/**', '.github/workflows/ios.yml']
 
 permissions:
