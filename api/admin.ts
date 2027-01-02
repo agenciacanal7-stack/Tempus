@@ -768,7 +768,7 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
 
   if (metodo === 'GET') {
     // M2: Projeção explícita de colunas mínimas em todas as tabelas (zero select('*')).
-    const [convRes, subRes, errRes, aviRes, usuariosRes, cfgRes, usoRes, tasksRes, fbRes, auditRes, privRes, sessDispRes] = await Promise.all([
+    const [convRes, subRes, errRes, aviRes, usuariosRes, cfgRes, usoRes, tasksRes, fbRes, auditRes, privRes, sessDispRes, adminMembrosRes] = await Promise.all([
       db.from('convites').select('id, nome, email, plataforma, status, plano, limite_voz_dia, limite_ia_dia, observacao, flags, ultimo_acesso, ultimo_aparelho, versao_app, created_at').order('created_at', { ascending: false }),
       db.from('push_subscriptions').select('id, user_id, endpoint, tz, created_at').order('created_at', { ascending: false }),
       db.from('erros_aparelho').select('id, aparelho, tela, mensagem, resolvido, created_at').order('created_at', { ascending: false }).limit(50),
@@ -792,6 +792,13 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
           .order('ultimo_acesso', { ascending: false })
           .limit(500)
       ).catch(() => ({ data: [], error: { code: '42P01', message: 'sessoes_dispositivos unavailable' } })),
+      Promise.resolve(
+        db.from('admin_membros')
+          .select('id, email, nome, ativo, revogado_em, created_at')
+          .eq('ativo', true)
+          .is('revogado_em', null)
+          .order('created_at', { ascending: false })
+      ).catch(() => ({ data: [], error: { code: '42P01', message: 'admin_membros unavailable' } })),
     ]);
 
     // A2 + A4: Falha em qualquer consulta administrativa retorna 503 explícito (nunca lista vazia como 200).
@@ -1005,15 +1012,30 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
       .sort((a, b) => b.aparelhos - a.aparelhos || b.contas - a.contas)
       .slice(0, 20);
 
+    const adminsListaBruta = adminMembrosRes && !adminMembrosRes.error && Array.isArray(adminMembrosRes.data) ? adminMembrosRes.data : [];
+    const adminMembrosErrTxt = `${String((adminMembrosRes?.error as { code?: unknown } | null)?.code || '')} ${String((adminMembrosRes?.error as { message?: unknown } | null)?.message || '')}`.toLowerCase();
+    const adminMembrosMigracaoPendente = Boolean(adminMembrosRes?.error && (adminMembrosErrTxt.includes('42p01') || adminMembrosErrTxt.includes('pgrst205') || adminMembrosErrTxt.includes('admin_membros')));
+    const adminsConvidados = adminAuth.ehDono
+      ? adminsListaBruta.map((m: Record<string, unknown>) => ({
+          id: String(m.id || ''),
+          email: String(m.email || ''),
+          nome: String(m.nome || ''),
+          created_at: typeof m.created_at === 'string' ? m.created_at : null,
+        }))
+      : [];
+
     return res.status(200).json({
       adminInfo: {
         email: adminAuth.email,
         userId: user.id,
+        ehDono: adminAuth.ehDono,
         mfaVerifiedAt: adminAuth.mfaVerifiedAt,
         mfaMaxAgeSeconds: adminAuth.mfaMaxAgeSeconds,
         idleTimeoutSeconds: adminAuth.idleTimeoutSeconds,
         emailConfigurado: emailConfigurado(),
       },
+      adminsConvidados,
+      adminMembrosMigracaoPendente,
       convites: convRes.data || [],
       aparelhos,
       regioesConexao,
@@ -1288,6 +1310,82 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
       }
     }
     return res.status(200).json({ ok: true, enviados, falhas, naoConfigurado: false, ...(detalheErro ? { detalheErro } : {}) });
+  }
+
+  if (acao === 'adicionar_admin') {
+    const check = verificarCamposPermitidos(b, ['acao', 'email', 'nome']);
+    if (!check.ok) return res.status(400).json({ erro: check.erro, code: check.code });
+    if (!adminAuth.ehDono) {
+      return res.status(403).json({ erro: 'Apenas o dono do Dito pode adicionar administradores.', code: 'OWNER_ONLY' });
+    }
+    const email = typeof b.email === 'string' ? b.email.trim().toLowerCase().slice(0, 160) : '';
+    const nome = typeof b.nome === 'string' ? b.nome.trim().slice(0, 120) : '';
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ erro: 'Informe um e-mail válido.', code: 'INVALID_EMAIL' });
+    }
+    if (email === DONO_EMAIL) {
+      return res.status(400).json({ erro: 'O dono já tem acesso total ao portal.', code: 'OWNER_ALREADY_ADMIN' });
+    }
+    const { data: salvo, error: errSalvo } = await db
+      .from('admin_membros')
+      .upsert(
+        {
+          email,
+          nome,
+          ativo: true,
+          revogado_em: null,
+          concedido_por: user.id,
+        },
+        { onConflict: 'email' }
+      )
+      .select('id, email, nome, created_at')
+      .single();
+    if (errSalvo) {
+      return res.status(503).json({ erro: 'Não foi possível salvar o administrador. Verifique se a migration 032 foi aplicada.' });
+    }
+    await registrarAuditoriaAdmin(db, {
+      admin_user_id: user.id,
+      acao: 'adicionar_admin',
+      resultado: 'ok',
+      alvo_id: String(salvo?.id || ''),
+      detalhes_codigo: 'ADMIN_CONCEDIDO',
+    });
+    return res.status(200).json({ ok: true, admin: salvo });
+  }
+
+  if (acao === 'remover_admin') {
+    const check = verificarCamposPermitidos(b, ['acao', 'id']);
+    if (!check.ok) return res.status(400).json({ erro: check.erro, code: check.code });
+    if (!adminAuth.ehDono) {
+      return res.status(403).json({ erro: 'Apenas o dono do Dito pode remover administradores.', code: 'OWNER_ONLY' });
+    }
+    const id = validarUuidEstrito(b.id);
+    if (!id) {
+      return res.status(400).json({ erro: 'ID de administrador inválido.', code: 'INVALID_INPUT' });
+    }
+    const { data: alvo } = await db
+      .from('admin_membros')
+      .select('id, email')
+      .eq('id', id)
+      .maybeSingle();
+    if (alvo?.email && String(alvo.email).toLowerCase() === DONO_EMAIL) {
+      return res.status(403).json({ erro: 'O dono do Dito não pode ser removido.', code: 'OWNER_PROTECTED' });
+    }
+    const { error: errRem } = await db
+      .from('admin_membros')
+      .update({ ativo: false, revogado_em: new Date().toISOString() })
+      .eq('id', id);
+    if (errRem) {
+      return res.status(503).json({ erro: 'Não foi possível remover o acesso de administrador.' });
+    }
+    await registrarAuditoriaAdmin(db, {
+      admin_user_id: user.id,
+      acao: 'remover_admin',
+      resultado: 'ok',
+      alvo_id: id,
+      detalhes_codigo: 'ADMIN_REVOGADO',
+    });
+    return res.status(200).json({ ok: true });
   }
 
   if (acao === 'salvar_convite') {

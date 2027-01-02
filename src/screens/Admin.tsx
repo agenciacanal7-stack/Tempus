@@ -79,7 +79,15 @@ type DadosAdmin = {
     mfaMaxAgeSeconds?: number;
     idleTimeoutSeconds?: number;
     emailConfigurado?: boolean;
+    ehDono?: boolean;
   };
+  adminsConvidados?: Array<{
+    id: string;
+    email: string;
+    nome: string;
+    created_at: string | null;
+  }>;
+  adminMembrosMigracaoPendente?: boolean;
   convites: Convite[];
   aparelhos: Aparelho[];
   regioesConexao?: Array<{
@@ -194,6 +202,8 @@ export function Admin() {
   const [selecionadosEmail, setSelecionadosEmail] = useState<string[]>([]);
   const [previaEmailAberta, setPreviaEmailAberta] = useState(false);
   const [enviandoEmails, setEnviandoEmails] = useState(false);
+  const [novoAdminNome, setNovoAdminNome] = useState('');
+  const [novoAdminEmail, setNovoAdminEmail] = useState('');
 
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [obsEdit, setObsEdit] = useState('');
@@ -1565,48 +1575,148 @@ export function Admin() {
           )}
 
           {aba === 'regras' && (
-            <form
-              className="adm-card"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const ok = await postAdmin({
-                  acao: 'salvar_config',
-                  limite_vagas: Number(cfgVagas) || 5,
-                  limite_voz_dia: Number(cfgVoz) || 5,
-                  limite_ia_dia: Number(cfgIA) || 40,
-                  link_convite: cfgLink,
-                  feedback_ativo: cfgFeedback,
-                });
-                if (ok) setAvisoTela('Regras gerais atualizadas.');
-              }}
-            >
-              <h2 className="h2">Limites padrão e convite</h2>
-              <div className="adm-grid-3">
-                <div className="col" style={{ gap: 4 }}>
-                  <label className="adm-sub">Máximo de vagas</label>
-                  <input className="adm-input" type="number" min={1} max={500} value={cfgVagas} onChange={(e) => setCfgVagas(e.target.value)} />
+            <div className="col" style={{ gap: 16 }}>
+              <form
+                className="adm-card"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ok = await postAdmin({
+                    acao: 'salvar_config',
+                    limite_vagas: Number(cfgVagas) || 5,
+                    limite_voz_dia: Number(cfgVoz) || 5,
+                    limite_ia_dia: Number(cfgIA) || 40,
+                    link_convite: cfgLink,
+                    feedback_ativo: cfgFeedback,
+                  });
+                  if (ok) setAvisoTela('Regras gerais atualizadas.');
+                }}
+              >
+                <h2 className="h2">Limites padrão e convite</h2>
+                <div className="adm-grid-3">
+                  <div className="col" style={{ gap: 4 }}>
+                    <label className="adm-sub">Máximo de vagas</label>
+                    <input className="adm-input" type="number" min={1} max={500} value={cfgVagas} onChange={(e) => setCfgVagas(e.target.value)} />
+                  </div>
+                  <div className="col" style={{ gap: 4 }}>
+                    <label className="adm-sub">Voz de IA por dia</label>
+                    <input className="adm-input" type="number" min={0} max={200} value={cfgVoz} onChange={(e) => setCfgVoz(e.target.value)} />
+                  </div>
+                  <div className="col" style={{ gap: 4 }}>
+                    <label className="adm-sub">Pedidos de IA por dia</label>
+                    <input className="adm-input" type="number" min={0} max={500} value={cfgIA} onChange={(e) => setCfgIA(e.target.value)} />
+                  </div>
                 </div>
                 <div className="col" style={{ gap: 4 }}>
-                  <label className="adm-sub">Voz de IA por dia</label>
-                  <input className="adm-input" type="number" min={0} max={200} value={cfgVoz} onChange={(e) => setCfgVoz(e.target.value)} />
+                  <label className="adm-sub">Link de convite</label>
+                  <input className="adm-input" value={cfgLink} onChange={(e) => setCfgLink(e.target.value)} />
                 </div>
-                <div className="col" style={{ gap: 4 }}>
-                  <label className="adm-sub">Pedidos de IA por dia</label>
-                  <input className="adm-input" type="number" min={0} max={500} value={cfgIA} onChange={(e) => setCfgIA(e.target.value)} />
+                <label className="row" style={{ gap: 8, fontSize: 14 }}>
+                  <input type="checkbox" checked={cfgFeedback} onChange={(e) => setCfgFeedback(e.target.checked)} />
+                  Mostrar botão "Enviar opinião" no menu do Dito
+                </label>
+                <div>
+                  <button type="submit" className="adm-btn primary" disabled={ocupado}>Salvar regras gerais</button>
                 </div>
-              </div>
-              <div className="col" style={{ gap: 4 }}>
-                <label className="adm-sub">Link de convite</label>
-                <input className="adm-input" value={cfgLink} onChange={(e) => setCfgLink(e.target.value)} />
-              </div>
-              <label className="row" style={{ gap: 8, fontSize: 14 }}>
-                <input type="checkbox" checked={cfgFeedback} onChange={(e) => setCfgFeedback(e.target.checked)} />
-                Mostrar botão "Enviar opinião" no menu do Dito
-              </label>
-              <div>
-                <button type="submit" className="adm-btn primary" disabled={ocupado}>Salvar regras gerais</button>
-              </div>
-            </form>
+              </form>
+
+              {dados?.adminInfo?.ehDono !== false && (
+                <div className="adm-card" style={{ gap: 14 }}>
+                  <div className="col" style={{ gap: 4 }}>
+                    <h2 className="h2">Administradores do portal (/admin)</h2>
+                    <span className="adm-sub">
+                      Dê acesso a outras contas de confiança para gerenciar o portal. Quem for adicionado também precisa estar aprovado nos convites e ativar o 2FA (autenticador). Só você (dono) pode adicionar ou remover administradores.
+                    </span>
+                  </div>
+
+                  {dados?.adminMembrosMigracaoPendente ? (
+                    <div className="adm-box">
+                      <span className="adm-sub">Aplique a atualização do banco (migration 032) para ativar a lista de administradores convidados.</span>
+                    </div>
+                  ) : (
+                    <>
+                      <form
+                        className="adm-grid-3"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const ok = await postAdmin({
+                            acao: 'adicionar_admin',
+                            nome: novoAdminNome.trim(),
+                            email: novoAdminEmail.trim().toLowerCase(),
+                          });
+                          if (ok) {
+                            setNovoAdminNome('');
+                            setNovoAdminEmail('');
+                            setAvisoTela('Acesso de administrador concedido.');
+                          }
+                        }}
+                      >
+                        <input
+                          className="adm-input"
+                          placeholder="Nome (opcional)"
+                          value={novoAdminNome}
+                          onChange={(e) => setNovoAdminNome(e.target.value)}
+                        />
+                        <input
+                          className="adm-input"
+                          type="email"
+                          placeholder="E-mail Google da pessoa"
+                          value={novoAdminEmail}
+                          onChange={(e) => setNovoAdminEmail(e.target.value)}
+                          required
+                        />
+                        <button type="submit" className="adm-btn primary" disabled={ocupado}>
+                          Conceder acesso admin
+                        </button>
+                      </form>
+
+                      <div className="col" style={{ gap: 8 }}>
+                        <div className="adm-box">
+                          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <div className="col" style={{ gap: 2 }}>
+                              <strong>{dados?.adminInfo?.email || 'agenciacanal7@gmail.com'}</strong>
+                              <span className="adm-sub">Proprietário principal (protegido, não pode ser removido)</span>
+                            </div>
+                            <span className="adm-chip ok">Dono</span>
+                          </div>
+                        </div>
+
+                        {(dados?.adminsConvidados || []).length === 0 ? (
+                          <span className="adm-sub">Nenhum outro administrador adicionado ainda.</span>
+                        ) : (
+                          (dados?.adminsConvidados || []).map((adm) => (
+                            <div key={adm.id} className="adm-box">
+                              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <div className="col" style={{ gap: 2 }}>
+                                  <strong>{adm.nome || adm.email}</strong>
+                                  <span className="adm-sub">
+                                    {adm.email}
+                                    {adm.created_at ? ` · desde ${formatarData(adm.created_at)}` : ''}
+                                  </span>
+                                </div>
+                                <div className="adm-actions">
+                                  <span className="adm-chip">Admin</span>
+                                  <button
+                                    type="button"
+                                    className="adm-btn ghost"
+                                    disabled={ocupado}
+                                    onClick={async () => {
+                                      const ok = await postAdmin({ acao: 'remover_admin', id: adm.id });
+                                      if (ok) setAvisoTela(`Acesso admin removido de ${adm.email}.`);
+                                    }}
+                                  >
+                                    Remover acesso
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {aba === 'aparelhos' && (

@@ -609,6 +609,7 @@ export type ResultadoAcessoAdmin =
     mfaMaxAgeSeconds: number;
     idleTimeoutSeconds: number;
     sessaoChave: string;
+    ehDono: boolean;
   }
   | {
     ok: false;
@@ -685,12 +686,28 @@ export async function verificarAcessoAdmin(
     emailConfirmadoValido(user) &&
     !estaBanida;
 
-  if (!ehDonoVerificado) {
+  let adminConvidadoOk = false;
+  if (!ehDonoVerificado && emailVerificado && emailConfirmadoValido(user) && !estaBanida) {
+    try {
+      const { data: membro, error: membroErr } = await db
+        .from('admin_membros')
+        .select('id, ativo, revogado_em')
+        .eq('email', emailVerificado)
+        .maybeSingle();
+      if (!membroErr && membro && membro.ativo === true && !membro.revogado_em) {
+        adminConvidadoOk = true;
+      }
+    } catch {
+      adminConvidadoOk = false;
+    }
+  }
+
+  if (!ehDonoVerificado && !adminConvidadoOk) {
     return {
       ok: false,
       httpStatus: 403,
       code: 'ADMIN_FORBIDDEN',
-      erro: 'Acesso restrito ao dono do Dito.',
+      erro: 'Acesso restrito aos administradores do Dito.',
       userId: user.id,
     };
   }
@@ -874,6 +891,7 @@ export async function verificarAcessoAdmin(
     mfaMaxAgeSeconds: politica.mfaMaxAgeSeconds,
     idleTimeoutSeconds: politica.idleTimeoutSeconds,
     sessaoChave,
+    ehDono: ehDonoVerificado,
   };
 }
 
