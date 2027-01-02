@@ -14,7 +14,7 @@ function escaparHtml(s: string): string {
 }
 
 function obterRemetente(): { email: string; nome: string } {
-  const email = (process.env.EMAIL_REMETENTE || 'agenciacanal7@gmail.com').trim();
+  const email = (process.env.EMAIL_REMETENTE || 'suportedito@gmail.com').trim();
   const nome = (process.env.EMAIL_REMETENTE_NOME || 'Dito').trim();
   return { email, nome };
 }
