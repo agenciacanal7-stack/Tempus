@@ -8,6 +8,7 @@
     "allowNavigation": [
       "tempus-mu-three.vercel.app",
       "accounts.google.com",
+      "accounts.youtube.com",
       "*.supabase.co"
     ]
   },
