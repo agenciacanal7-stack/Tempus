@@ -153,7 +153,14 @@ export async function enviarEmailAprovacao(params: {
         }),
       });
       if (!r.ok) {
-        return { ok: false, erro: `Falha ao enviar (${r.status}).` };
+        let detalhe = '';
+        try {
+          const j = (await r.json()) as { code?: unknown; message?: unknown };
+          const cod = typeof j?.code === 'string' ? j.code : '';
+          const msg = typeof j?.message === 'string' ? j.message.slice(0, 140) : '';
+          detalhe = [cod, msg].filter(Boolean).join(': ');
+        } catch { /* sem corpo JSON */ }
+        return { ok: false, erro: `Brevo ${r.status}${detalhe ? ` — ${detalhe}` : ''}` };
       }
       return { ok: true };
     }
@@ -174,7 +181,12 @@ export async function enviarEmailAprovacao(params: {
       }),
     });
     if (!r.ok) {
-      return { ok: false, erro: `Falha ao enviar (${r.status}).` };
+      let detalhe = '';
+      try {
+        const j = (await r.json()) as { message?: unknown };
+        if (typeof j?.message === 'string') detalhe = j.message.slice(0, 140);
+      } catch { /* sem corpo JSON */ }
+      return { ok: false, erro: `Resend ${r.status}${detalhe ? ` — ${detalhe}` : ''}` };
     }
     return { ok: true };
   } catch {

@@ -1277,13 +1277,17 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
     }
     let enviados = 0;
     let falhas = 0;
+    let detalheErro = '';
     for (const c of (lista || []) as Array<{ id: string; nome?: string | null; email?: string | null }>) {
       if (!c.email) { falhas += 1; continue; }
       const r = await enviarEmailAprovacao({ para: c.email, nome: c.nome ?? null });
       if (r.ok) enviados += 1;
-      else falhas += 1;
+      else {
+        falhas += 1;
+        if (!detalheErro && r.erro) detalheErro = r.erro;
+      }
     }
-    return res.status(200).json({ ok: true, enviados, falhas, naoConfigurado: false });
+    return res.status(200).json({ ok: true, enviados, falhas, naoConfigurado: false, ...(detalheErro ? { detalheErro } : {}) });
   }
 
   if (acao === 'salvar_convite') {

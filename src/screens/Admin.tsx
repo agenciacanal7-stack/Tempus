@@ -1252,7 +1252,8 @@ export function Admin() {
                           if (j?.naoConfigurado) {
                             setAvisoTela('Configure a chave gratuita BREVO_API_KEY na Vercel para ativar o envio.');
                           } else if (r.ok && j?.ok) {
-                            setAvisoTela(`${j.enviados || 0} e-mail(s) de aprovação enviado(s)${j.falhas ? ` (${j.falhas} falha)` : ''}.`);
+                            const extraErro = j.detalheErro ? ` Motivo: ${String(j.detalheErro)}` : '';
+                            setAvisoTela(`${j.enviados || 0} e-mail(s) de aprovação enviado(s)${j.falhas ? ` (${j.falhas} falha).${extraErro}` : '.'}`);
                             setSelecionadosEmail([]);
                           } else {
                             setAvisoTela(String(j?.erro || 'Não foi possível enviar os e-mails agora.'));
