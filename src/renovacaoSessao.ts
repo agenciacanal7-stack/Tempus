@@ -243,6 +243,11 @@ export async function renovarSessaoCoordenada(
 
     // Caminho 2: iOS, futuro Android ou Web — lê cofre seguro nativo (se nativo) e renova via mecanismo oficial do Supabase.
     const nativo = plataforma !== 'web';
+    if (!nativo && !forcar) {
+      // Na Web/PWA (Safari, Chrome, Edge), o Supabase JS já mantém autoRefreshToken + persistSession em localStorage.
+      // Forçar refreshSession() a cada focus/visibilitychange causa corrida de refresh_token e derruba a sessão.
+      return { ok: true, motivo: 'ainda_valida' };
+    }
     let sessaoAtual: SessaoNativaSegura | null = null;
     if (nativo) {
       const lida = await carregarSessaoNativaSegura({ bridge: deps.bridge, uidEsperado: uidAntes });
