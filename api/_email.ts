@@ -19,8 +19,12 @@ function obterRemetente(): { email: string; nome: string } {
   return { email, nome };
 }
 
+function obterChaveBrevo(): string {
+  return (process.env.BREVO_API_KEY || process.env.brevo_mail || '').trim();
+}
+
 export function provedorEmailAtivo(): 'brevo' | 'resend' | null {
-  if ((process.env.BREVO_API_KEY || '').trim()) return 'brevo';
+  if (obterChaveBrevo()) return 'brevo';
   if ((process.env.RESEND_API_KEY || '').trim()) return 'resend';
   return null;
 }
@@ -133,7 +137,7 @@ export async function enviarEmailAprovacao(params: {
 
   try {
     if (provedor === 'brevo') {
-      const apiKey = (process.env.BREVO_API_KEY || '').trim();
+      const apiKey = obterChaveBrevo();
       const r = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
