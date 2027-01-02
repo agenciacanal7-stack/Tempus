@@ -78,6 +78,7 @@ type DadosAdmin = {
     mfaVerifiedAt?: string;
     mfaMaxAgeSeconds?: number;
     idleTimeoutSeconds?: number;
+    emailConfigurado?: boolean;
   };
   convites: Convite[];
   aparelhos: Aparelho[];
@@ -190,6 +191,9 @@ export function Admin() {
   const [novoNome, setNovoNome] = useState('');
   const [novoEmail, setNovoEmail] = useState('');
   const [novaPlat, setNovaPlat] = useState('android');
+  const [selecionadosEmail, setSelecionadosEmail] = useState<string[]>([]);
+  const [previaEmailAberta, setPreviaEmailAberta] = useState(false);
+  const [enviandoEmails, setEnviandoEmails] = useState(false);
 
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [obsEdit, setObsEdit] = useState('');
@@ -1201,6 +1205,104 @@ export function Admin() {
                 </div>
               </form>
 
+              <div className="adm-card" style={{ gap: 10 }}>
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div className="col" style={{ gap: 2 }}>
+                    <strong style={{ fontSize: 15 }}>E-mail de aprovação (com logo do Dito)</strong>
+                    <span className="adm-sub">
+                      {dados?.adminInfo?.emailConfigurado
+                        ? 'Envio ativo: também dispara automaticamente quando você aprovar um convite.'
+                        : 'Falta ativar a chave gratuita do Brevo na Vercel para enviar e-mails de verdade.'}
+                    </span>
+                  </div>
+                  <div className="adm-actions">
+                    <button type="button" className="adm-btn ghost" onClick={() => setPreviaEmailAberta(true)}>
+                      Ver modelo
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-btn ghost"
+                      onClick={() => {
+                        const todos = (dados?.convites || []).filter((x) => x.status === 'aprovado').map((x) => x.id);
+                        setSelecionadosEmail(todos);
+                      }}
+                    >
+                      Selecionar aprovados
+                    </button>
+                    {selecionadosEmail.length > 0 && (
+                      <button type="button" className="adm-btn ghost" onClick={() => setSelecionadosEmail([])}>
+                        Limpar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="adm-btn primary"
+                      disabled={enviandoEmails || selecionadosEmail.length === 0 || !session?.access_token}
+                      onClick={async () => {
+                        if (!session?.access_token) return;
+                        setEnviandoEmails(true);
+                        setAvisoTela('');
+                        try {
+                          const r = await fetch('/api/admin', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                            body: JSON.stringify({ acao: 'enviar_email_aprovacao', ids: selecionadosEmail }),
+                          });
+                          const j = await r.json().catch(() => ({}));
+                          if (j?.naoConfigurado) {
+                            setAvisoTela('Configure a chave gratuita BREVO_API_KEY na Vercel para ativar o envio.');
+                          } else if (r.ok && j?.ok) {
+                            setAvisoTela(`${j.enviados || 0} e-mail(s) de aprovação enviado(s)${j.falhas ? ` (${j.falhas} falha)` : ''}.`);
+                            setSelecionadosEmail([]);
+                          } else {
+                            setAvisoTela(String(j?.erro || 'Não foi possível enviar os e-mails agora.'));
+                          }
+                        } catch {
+                          setAvisoTela('Sem conexão para enviar os e-mails agora.');
+                        } finally {
+                          setEnviandoEmails(false);
+                        }
+                      }}
+                    >
+                      {enviandoEmails ? 'Enviando…' : `Enviar e-mail (${selecionadosEmail.length})`}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {previaEmailAberta && (
+                <div
+                  role="dialog"
+                  aria-label="Prévia do e-mail de aprovação"
+                  onClick={() => setPreviaEmailAberta(false)}
+                  style={{ position: 'fixed', inset: 0, zIndex: 950, background: 'rgba(0,0,0,0.55)', display: 'grid', placeItems: 'center', padding: 16 }}
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ width: '100%', maxWidth: 480, background: '#FFFFFF', color: '#1F2B26', borderRadius: 22, overflow: 'hidden', border: '1px solid #E6E0D3', boxShadow: '0 18px 48px rgba(0,0,0,0.28)' }}
+                  >
+                    <div style={{ padding: '20px 24px 16px', background: '#FBF9F4', borderBottom: '1px solid #EFEAE0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <img src="/logo-claro.png" alt="Dito" style={{ height: 30, width: 'auto', display: 'block' }} />
+                        <div style={{ fontSize: 12, color: '#5D6B64', marginTop: 4 }}>Pensou. Falou. Feito.</div>
+                      </div>
+                      <button type="button" className="adm-btn ghost" style={{ color: '#1F2B26' }} onClick={() => setPreviaEmailAberta(false)}>Fechar</button>
+                    </div>
+                    <div style={{ padding: '22px 24px' }}>
+                      <span style={{ display: 'inline-block', padding: '4px 10px', borderRadius: 999, background: '#E8F1EC', color: '#3E644B', fontSize: 12, fontWeight: 700 }}>Acesso aprovado</span>
+                      <h3 style={{ margin: '12px 0 8px', fontSize: 20, color: '#1F2B26' }}>Olá, Nome da pessoa!</h3>
+                      <p style={{ margin: '0 0 16px', fontSize: 14, lineHeight: 1.55, color: '#3D4A44' }}>
+                        Boa notícia: sua conta no <strong>Dito</strong> acabou de ser aprovada. Agora você já pode entrar e organizar seu dia com leveza — uma coisa de cada vez.
+                      </p>
+                      <span style={{ display: 'inline-block', padding: '11px 20px', borderRadius: 12, background: '#4F7A5E', color: '#FFFFFF', fontWeight: 700, fontSize: 14 }}>Abrir o Dito</span>
+                      <div style={{ marginTop: 16, padding: '10px 12px', borderRadius: 12, background: '#F6F3EC', fontSize: 12, color: '#516058', lineHeight: 1.45 }}>
+                        <strong>Dica rápida no iPhone:</strong> abra o link no Safari, toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="adm-grid-2">
                 {(dados?.convites || []).map((c) => {
                   const editando = editandoId === c.id;
@@ -1210,12 +1312,24 @@ export function Admin() {
                   const limVoz = c.limite_voz_dia ?? dados?.config?.limite_voz_dia ?? 5;
                   const limIA = c.limite_ia_dia ?? dados?.config?.limite_ia_dia ?? 40;
                   const bloqueados = PERMISSOES_RECURSOS.filter((p) => c.flags?.[p.key] === false).length;
+                  const marcado = selecionadosEmail.includes(c.id);
 
                   return (
                     <div key={c.id} className="adm-card" style={editando ? { gridColumn: '1 / -1' } : undefined}>
                       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <div className="col" style={{ gap: 4 }}>
-                          <div className="row" style={{ gap: 8 }}>
+                          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                            {c.status === 'aprovado' && (
+                              <input
+                                type="checkbox"
+                                checked={marcado}
+                                aria-label={`Selecionar ${c.email} para envio de e-mail`}
+                                onChange={(e) => {
+                                  if (e.target.checked) setSelecionadosEmail((prev) => Array.from(new Set([...prev, c.id])));
+                                  else setSelecionadosEmail((prev) => prev.filter((id) => id !== c.id));
+                                }}
+                              />
+                            )}
                             <strong style={{ fontSize: 16 }}>{c.nome || c.email}</strong>
                             <span className="adm-chip">{c.plataforma}</span>
                             <span className={`adm-chip ${c.status === 'aprovado' ? 'ok' : c.status === 'bloqueado' ? 'bad' : 'warn'}`}>
@@ -1228,7 +1342,24 @@ export function Admin() {
 
                         <div className="adm-actions">
                           {c.status !== 'aprovado' && (
-                            <button type="button" className="adm-btn" disabled={ocupado} onClick={() => postAdmin({ acao: 'status_convite', id: c.id, status: 'aprovado' })}>
+                            <button
+                              type="button"
+                              className="adm-btn"
+                              disabled={ocupado}
+                              onClick={async () => {
+                                const res = await postAdmin({ acao: 'status_convite', id: c.id, status: 'aprovado' });
+                                if (res) {
+                                  const rEmail = res as { emailEnviado?: boolean; emailNaoConfigurado?: boolean };
+                                  setAvisoTela(
+                                    rEmail?.emailEnviado
+                                      ? 'Aprovado e e-mail de boas-vindas enviado!'
+                                      : rEmail?.emailNaoConfigurado
+                                        ? 'Aprovado! (Ative o Brevo para enviar e-mail automático.)'
+                                        : 'Convite aprovado.'
+                                  );
+                                }
+                              }}
+                            >
                               Aprovar
                             </button>
                           )}

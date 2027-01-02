@@ -14,6 +14,7 @@ import {
 
 export { extrairNivelAALJwtVerificado as extrairNivelAAL };
 import { criarPayloadPushGlobal, criarPayloadPushIndividual, validarEndpointPushSeguro } from './_push_seguro.js';
+import { emailConfigurado, enviarEmailAprovacao } from './_email.js';
 import {
   listarCatalogoPlanos,
   resolverPlanoEfetivoConta,
@@ -1011,6 +1012,7 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
         mfaVerifiedAt: adminAuth.mfaVerifiedAt,
         mfaMaxAgeSeconds: adminAuth.mfaMaxAgeSeconds,
         idleTimeoutSeconds: adminAuth.idleTimeoutSeconds,
+        emailConfigurado: emailConfigurado(),
       },
       convites: convRes.data || [],
       aparelhos,
@@ -1222,7 +1224,66 @@ export async function processarAdmin(req: AdminReq, res: AdminRes, deps?: AdminD
       }
       return res.status(resRpc.status).json({ erro: resRpc.erro, code: resRpc.code });
     }
-    return res.status(200).json({ ok: true });
+    let emailEnviado = false;
+    let emailNaoConfigurado = false;
+    if (status === 'aprovado') {
+      const { data: conv } = await db
+        .from('convites')
+        .select('nome, email')
+        .eq('id', id)
+        .maybeSingle();
+      if (conv?.email) {
+        const resEmail = await enviarEmailAprovacao({
+          para: String(conv.email),
+          nome: typeof conv.nome === 'string' ? conv.nome : null,
+        });
+        emailEnviado = resEmail.ok;
+        emailNaoConfigurado = Boolean(resEmail.naoConfigurado);
+      }
+    }
+    return res.status(200).json({ ok: true, emailEnviado, emailNaoConfigurado });
+  }
+
+  if (acao === 'enviar_email_aprovacao') {
+    const check = verificarCamposPermitidos(b, ['acao', 'ids']);
+    if (!check.ok) return res.status(400).json({ erro: check.erro, code: check.code });
+    if (!emailConfigurado()) {
+      return res.status(200).json({
+        ok: false,
+        naoConfigurado: true,
+        enviados: 0,
+        falhas: 0,
+        erro: 'Configure a chave gratuita BREVO_API_KEY na Vercel para ativar o envio de e-mails.',
+      });
+    }
+    const idsBrutos = Array.isArray(b.ids) ? b.ids : [];
+    const idsValidos = Array.from(
+      new Set(
+        idsBrutos
+          .map((x) => validarUuidEstrito(x))
+          .filter((x): x is string => Boolean(x))
+      )
+    ).slice(0, 50);
+    if (idsValidos.length === 0) {
+      return res.status(400).json({ erro: 'Selecione pelo menos uma conta aprovada.', code: 'INVALID_INPUT' });
+    }
+    const { data: lista, error: errLista } = await db
+      .from('convites')
+      .select('id, nome, email, status')
+      .in('id', idsValidos)
+      .eq('status', 'aprovado');
+    if (errLista) {
+      return res.status(503).json({ erro: 'Não foi possível consultar os e-mails selecionados.' });
+    }
+    let enviados = 0;
+    let falhas = 0;
+    for (const c of (lista || []) as Array<{ id: string; nome?: string | null; email?: string | null }>) {
+      if (!c.email) { falhas += 1; continue; }
+      const r = await enviarEmailAprovacao({ para: c.email, nome: c.nome ?? null });
+      if (r.ok) enviados += 1;
+      else falhas += 1;
+    }
+    return res.status(200).json({ ok: true, enviados, falhas, naoConfigurado: false });
   }
 
   if (acao === 'salvar_convite') {
