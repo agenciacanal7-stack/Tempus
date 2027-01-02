@@ -20,7 +20,7 @@ function obterRemetente(): { email: string; nome: string } {
 }
 
 function obterChaveBrevo(): string {
-  return (process.env.BREVO_API_KEY || process.env.brevo_mail || '').trim();
+  return (process.env.BREVO_API_KEY || process.env.Mail_Dito || process.env.brevo_mail || '').trim();
 }
 
 export function provedorEmailAtivo(): 'brevo' | 'resend' | null {
