@@ -718,6 +718,22 @@ export async function processarPushTick(req: PushTickReq, res: PushTickRes, deps
     }),
   );
 
+  // Limpeza preventiva e não bloqueante apenas de registros vencidos (FIX-02).
+  // Margem de 1h em desktop_queue (além dos 15 min do /api/avisos) para evitar corrida de relógio.
+  if (!semOrcamento() && db) {
+    try {
+      const agoraMs = agoraMsFn();
+      const agoraIso = new Date(agoraMs).toISOString();
+      const limiteFilaIso = new Date(agoraMs - 60 * 60 * 1000).toISOString();
+      const delFila = db.from('desktop_queue').delete() as { lt?: (col: string, val: string) => PromiseLike<unknown> };
+      if (typeof delFila?.lt === 'function') await delFila.lt('created_at', limiteFilaIso);
+      const delOauth = db.from('google_oauth_states').delete() as { lt?: (col: string, val: string) => PromiseLike<unknown> };
+      if (typeof delOauth?.lt === 'function') await delOauth.lt('expires_at', agoraIso);
+    } catch {
+      // Falha na poda não deve afetar o envio de notificações.
+    }
+  }
+
   const parcial = errosLog > 0 || falhasEnvio > 0 || timeouts > 0 || truncados > 0;
   return res.status(parcial ? 207 : 200).json({
     ok: !parcial,
